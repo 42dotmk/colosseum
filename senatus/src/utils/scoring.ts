@@ -1,8 +1,13 @@
 import { isExecutionPassed, shouldUseTestCaseInLiveScore, getSafeWeight, round2 } from '../api/event/controllers/event';
 export const DEFAULT_POINTS = 100;
+
+type ScoringProblem = Parameters<typeof shouldUseTestCaseInLiveScore>[0];
+type ScoringExecution = NonNullable<Parameters<typeof isExecutionPassed>[0]>;
+type ScoredSubmission = { score: number; maxScore: number };
+
 export const calculateSubmissionScore = (
-  problem: { documentId: string; points?: number; testCases?: any[] },
-  executions: any[],
+  problem: ScoringProblem,
+  executions: ScoringExecution[],
   eventEnded: boolean,
 ) => {
     const scopedCases = (problem.testCases || []).filter((testCase) =>
@@ -51,7 +56,7 @@ export const calculateSubmissionScore = (
                 allProcessed
             }
 };
-export const calculateProblemSubmissionStats = (submissions: any[]) => {
+export const calculateProblemSubmissionStats = (submissions: ScoredSubmission[]) => {
 	if (submissions.length === 0) {
         return {
             lastSubmission: null,
