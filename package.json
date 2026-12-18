@@ -2,10 +2,16 @@
   "name": "colosseum",
   "version": "1.0.0",
   "devDependencies": {
+    "@types/react-syntax-highlighter": "^15.5.13",
     "husky": "^9.0.10"
   },
   "scripts": {
     "prepareClientHusky": "husky client/.husky",
-    "prepareSenatusHusky": "husky senatus/.husky"
+    "prepareSenatusHusky": "husky senatus/.husky",
+    "dev": "node scripts/dev.mjs",
+    "seed:build": "node scripts/build-seed-data.mjs"
+  },
+  "dependencies": {
+    "react-syntax-highlighter": "^16.1.1"
   }
 }
