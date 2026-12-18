@@ -23,9 +23,11 @@ type TestCaseLike = {
 type ExecutionLike = {
 	processed?: boolean;
 	passed?: boolean;
+	stdout?: string;
 	executionTime?: number;
 	testCase?: {
 		documentId: string;
+		output?: string;
 	};
 };
 
@@ -40,6 +42,9 @@ type ProblemLike = {
 type SubmissionLike = {
 	documentId: string;
 	createdAt?: string;
+	metadata?: {
+		mode?: string;
+	};
 	user?: {
 		documentId: string;
 		username?: string;
@@ -49,6 +54,11 @@ type SubmissionLike = {
 		documentId: string;
 	};
 	executions?: ExecutionLike[];
+};
+
+type TrainingProblemLike = {
+	documentId: string;
+	testCases?: TestCaseLike[];
 };
 
 type EventRegistrationLike = {
@@ -73,12 +83,44 @@ type EventLike = {
 	problems?: ProblemLike[];
 };
 
+type EventQuestionLike = {
+	documentId: string;
+	question?: string;
+	answer?: string;
+	answeredAt?: string;
+	createdAt?: string;
+	user?: {
+		documentId?: string;
+		username?: string;
+		email?: string;
+	};
+	answeredBy?: {
+		documentId?: string;
+		username?: string;
+		email?: string;
+	};
+};
+
 const DEFAULT_POINTS = 100;
 
 const getSafeWeight = (value?: number) =>
 	typeof value === 'number' && value > 0 ? value : 1;
 
 const round2 = (value: number) => Math.round(value * 100) / 100;
+
+const isExecutionPassed = (execution?: ExecutionLike) => {
+	if (!execution?.processed) {
+		return false;
+	}
+
+	if (typeof execution.passed === 'boolean') {
+		return execution.passed;
+	}
+
+	const stdout = (execution.stdout || '').trim();
+	const expected = (execution.testCase?.output || '').trim();
+	return stdout.length > 0 && stdout === expected;
+};
 
 const shouldUseTestCaseInLiveScore = (
 	problem: ProblemLike,
@@ -356,6 +398,334 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 		};
 	},
 
+	async questions(ctx) {
+		const eventId = ctx.params.id as string;
+		if (!eventId) {
+			return ctx.badRequest('Missing event id');
+		}
+
+		const user = await getCurrentUser(strapi, ctx);
+		if (!user) {
+			return ctx.unauthorized('Authentication required');
+		}
+
+		const event = (await strapi.documents('api::event.event').findOne({
+			documentId: eventId,
+		})) as EventLike | null;
+
+		if (!event) {
+			return ctx.notFound('Event not found');
+		}
+
+		const visible = await ensureEventIsVisibleForUser(strapi, event, user);
+		if (!visible) {
+			return ctx.notFound('Event not found');
+		}
+
+		const records = (await strapi.documents('api::event-question.event-question').findMany({
+			filters: {
+				event: {
+					documentId: event.documentId,
+				},
+				answer: {
+					$notNull: true,
+				},
+			},
+			populate: ['user', 'answeredBy'],
+			sort: ['answeredAt:desc', 'createdAt:desc'],
+			pagination: {
+				page: 1,
+				pageSize: 10000,
+			},
+		})) as EventQuestionLike[];
+
+		ctx.body = {
+			data: (records || []).map((record) => ({
+				documentId: record.documentId,
+				question: record.question || '',
+				answer: record.answer || '',
+				answeredAt: record.answeredAt || record.createdAt,
+				askedBy: {
+					documentId: record.user?.documentId,
+					displayName: record.user?.username || record.user?.email || 'participant',
+				},
+				answeredBy: {
+					documentId: record.answeredBy?.documentId,
+					displayName: record.answeredBy?.username || record.answeredBy?.email || 'organizer',
+				},
+			})),
+		};
+	},
+
+	async askQuestion(ctx) {
+		const eventId = ctx.params.id as string;
+		if (!eventId) {
+			return ctx.badRequest('Missing event id');
+		}
+
+		const user = await getCurrentUser(strapi, ctx);
+		if (!user) {
+			return ctx.unauthorized('Authentication required');
+		}
+
+		const event = (await strapi.documents('api::event.event').findOne({
+			documentId: eventId,
+		})) as EventLike | null;
+
+		if (!event) {
+			return ctx.notFound('Event not found');
+		}
+
+		const visible = await ensureEventIsVisibleForUser(strapi, event, user);
+		if (!visible) {
+			return ctx.notFound('Event not found');
+		}
+
+		const registrations = await getEventRegistrations(strapi, event.documentId);
+		if (!isUserRegisteredForEvent(registrations, user)) {
+			return ctx.forbidden('You must register for this event before posting questions');
+		}
+
+		const rawQuestion =
+			ctx.request.body?.data?.question ||
+			ctx.request.body?.question ||
+			'';
+		const question = String(rawQuestion).trim();
+
+		if (!question) {
+			return ctx.badRequest('Question is required');
+		}
+
+		if (question.length > 2000) {
+			return ctx.badRequest('Question is too long');
+		}
+
+		const created = await strapi.documents('api::event-question.event-question').create({
+			data: {
+				question,
+				event: event.documentId,
+				user: user.documentId || user.id,
+			},
+		});
+
+		ctx.body = {
+			data: {
+				documentId: created.documentId,
+				question: created.question,
+				createdAt: created.createdAt,
+				status: 'pending_answer',
+			},
+		};
+	},
+
+	async trainingLeaderboard(ctx) {
+		const user = await getCurrentUser(strapi, ctx);
+		if (!user) {
+			return ctx.unauthorized('Authentication required');
+		}
+
+		const now = Date.now();
+
+		const endedEvents = await strapi.documents('api::event.event').findMany({
+			filters: {
+				end: {
+					$lt: new Date(now).toISOString(),
+				},
+			},
+			populate: {
+				problems: {
+					populate: {
+						testCases: true,
+					},
+				},
+			},
+			pagination: {
+				page: 1,
+				pageSize: 10000,
+			},
+		});
+
+		const trainingProblems = ((endedEvents || []) as any[])
+			.flatMap((event) => event.problems || [])
+			.filter((problem: any) => !!problem?.documentId) as TrainingProblemLike[];
+
+		const uniqueProblems = Array.from(
+			new Map(trainingProblems.map((problem) => [problem.documentId, problem])).values(),
+		);
+
+		const eligibleProblemIds = uniqueProblems
+			.filter((problem) => (problem.testCases || []).some((testCase) => !testCase.hidden && !testCase.locked))
+			.map((problem) => problem.documentId);
+
+		if (eligibleProblemIds.length === 0) {
+			ctx.body = {
+				totals: {
+					problems: 0,
+				},
+				leaderboard: [],
+			};
+			return;
+		}
+
+		const submissions = (await strapi.documents('api::submission.submission').findMany({
+			filters: {
+				problem: {
+					documentId: {
+						$in: eligibleProblemIds,
+					},
+				},
+			},
+			populate: ['user', 'problem', 'executions', 'executions.testCase'],
+			pagination: {
+				page: 1,
+				pageSize: 10000,
+			},
+			sort: 'createdAt:asc',
+		})) as SubmissionLike[];
+
+		const practiceSubmissions = (submissions || []).filter(
+			(submission) => submission?.metadata?.mode === 'practice',
+		);
+
+		const problemById = new Map(uniqueProblems.map((problem) => [problem.documentId, problem]));
+		const usersById = new Map<string, { documentId: string; username?: string; email?: string }>();
+
+		const byUserProblem = new Map<string, {
+			solved: boolean;
+			time: number;
+			createdAtTs: number;
+		}>();
+
+		for (const submission of practiceSubmissions) {
+			if (!submission.user?.documentId || !submission.problem?.documentId) {
+				continue;
+			}
+
+			usersById.set(submission.user.documentId, submission.user);
+
+			const problem = problemById.get(submission.problem.documentId);
+			if (!problem) {
+				continue;
+			}
+
+			const scopedCases = (problem.testCases || []).filter((testCase) => !testCase.hidden && !testCase.locked);
+			if (scopedCases.length === 0) {
+				continue;
+			}
+
+			const executionMap = new Map(
+				(submission.executions || [])
+					.filter((execution) => execution.testCase?.documentId)
+					.map((execution) => [execution.testCase!.documentId, execution]),
+			);
+
+			let solved = true;
+			let totalTime = 0;
+
+			for (const testCase of scopedCases) {
+				const execution = executionMap.get(testCase.documentId);
+				if (!execution || !isExecutionPassed(execution)) {
+					solved = false;
+					break;
+				}
+
+				if (typeof execution.executionTime === 'number' && execution.executionTime >= 0) {
+					totalTime += execution.executionTime;
+				}
+			}
+
+			const createdAtTs = submission.createdAt
+				? new Date(submission.createdAt).getTime()
+				: Number.MAX_SAFE_INTEGER;
+
+			const key = `${submission.user.documentId}::${submission.problem.documentId}`;
+			const existing = byUserProblem.get(key);
+
+			if (!existing) {
+				byUserProblem.set(key, {
+					solved,
+					time: totalTime,
+					createdAtTs,
+				});
+				continue;
+			}
+
+			if (solved && !existing.solved) {
+				byUserProblem.set(key, {
+					solved: true,
+					time: totalTime,
+					createdAtTs,
+				});
+				continue;
+			}
+
+			if (solved && existing.solved) {
+				const shouldReplace =
+					totalTime < existing.time ||
+					(totalTime === existing.time && createdAtTs < existing.createdAtTs);
+
+				if (shouldReplace) {
+					byUserProblem.set(key, {
+						solved: true,
+						time: totalTime,
+						createdAtTs,
+					});
+				}
+			}
+		}
+
+		const rows = new Map<string, {
+			user: { documentId: string; username?: string; email?: string; displayName: string };
+			solvedCount: number;
+			totalTime: number;
+		}>();
+
+		for (const [key, result] of byUserProblem.entries()) {
+			if (!result.solved) {
+				continue;
+			}
+
+			const [userId] = key.split('::');
+			const userRecord = usersById.get(userId);
+			const displayName = userRecord?.username || userRecord?.email || `user-${userId.slice(0, 8)}`;
+
+			if (!rows.has(userId)) {
+				rows.set(userId, {
+					user: {
+						documentId: userId,
+						username: userRecord?.username,
+						email: userRecord?.email,
+						displayName,
+					},
+					solvedCount: 0,
+					totalTime: 0,
+				});
+			}
+
+			const row = rows.get(userId)!;
+			row.solvedCount += 1;
+			row.totalTime += result.time;
+		}
+
+		const leaderboard = Array.from(rows.values())
+			.sort((a, b) => {
+				if (b.solvedCount !== a.solvedCount) return b.solvedCount - a.solvedCount;
+				if (a.totalTime !== b.totalTime) return a.totalTime - b.totalTime;
+				return a.user.displayName.localeCompare(b.user.displayName);
+			})
+			.map((row, index) => ({
+				rank: index + 1,
+				...row,
+			}));
+
+		ctx.body = {
+			totals: {
+				problems: eligibleProblemIds.length,
+			},
+			leaderboard,
+		};
+	},
+
 	async leaderboard(ctx) {
 		const eventId = ctx.params.id as string;
 
@@ -449,6 +819,10 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 		}>();
 
 		for (const submission of submissions) {
+			if (submission?.metadata?.mode === 'practice') {
+				continue;
+			}
+
 			if (!submission.user?.documentId || !submission.problem?.documentId) {
 				continue;
 			}
@@ -484,7 +858,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 
 				const testWeight = getSafeWeight(testCase.weight);
 
-				if (execution.passed) {
+				if (isExecutionPassed(execution)) {
 					passedWeight += testWeight;
 				}
 
@@ -502,10 +876,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 			const existing = bestByUserProblem.get(key);
 
 			const shouldReplace =
-				!existing ||
-				score > existing.score ||
-				(score === existing.score && totalExecutionTime < existing.time) ||
-				(score === existing.score && totalExecutionTime === existing.time && createdAtTs < existing.createdAtTs);
+				!existing || createdAtTs >= existing.createdAtTs;
 
 			if (shouldReplace) {
 				bestByUserProblem.set(key, {
