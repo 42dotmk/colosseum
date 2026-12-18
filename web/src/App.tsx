@@ -10,6 +10,10 @@ import EventsPage from '@/pages/EventsPage';
 import EventDetailPage from '@/pages/EventDetailPage';
 import CompetePage from '@/pages/CompetePage';
 import ProfilePage from '@/pages/ProfilePage';
+import TrainingPage from '@/pages/TrainingPage';
+import TrainingLeaderboardPage from '@/pages/TrainingLeaderboardPage';
+import TutorialsPage from '@/pages/TutorialsPage';
+import TutorialDetailPage from '@/pages/TutorialDetailPage';
 
 function App() {
   useEffect(() => {
@@ -62,6 +66,46 @@ function App() {
               <ProtectedRoute>
                 <Layout>
                   <ProfilePage />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/training"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <TrainingPage />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/training/leaderboard"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <TrainingLeaderboardPage />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/tutorials"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <TutorialsPage />
+                </Layout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/tutorials/:tutorialId"
+            element={
+              <ProtectedRoute>
+                <Layout>
+                  <TutorialDetailPage />
                 </Layout>
               </ProtectedRoute>
             }
