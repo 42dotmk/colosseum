@@ -10,8 +10,13 @@ import { getCurrentUser } from '../../../utils/current-user';
 
 export default {
   async trainingProblems(ctx) {
-		const now = Date.now();
+		// auth: false on the route, so the check lives here: training problems are for signed-in users only
 		const user = await getCurrentUser(strapi, ctx);
+		if (!user) {
+			return ctx.unauthorized('Authentication required');
+		}
+
+		const now = Date.now();
 
 		const endedEvents = await strapi.documents('api::event.event').findMany({
 			filters: {
@@ -23,7 +28,8 @@ export default {
 		});
 		const problems = ((endedEvents || []) as any[])
 			.flatMap((event) => (event.problems || [])
-			  .map((problem: any) => ({...problem, eventId: event.documentId, eventTitle: event.title})))
+			  // judge-side sources must never be sent to participants
+			  .map((problem: any) => ({...problem, interactorSource: undefined, checkerSource: undefined, eventId: event.documentId, eventTitle: event.title})))
 			.filter((problem: any) => !!problem?.documentId) as TrainingProblemLike[];
 		//*/
 
