@@ -32,6 +32,7 @@ jobs:
       csharp_executioner: ${{ steps.changes.outputs.csharp_executioner }}
       rust_executioner: ${{ steps.changes.outputs.rust_executioner }}
       golang_executioner: ${{ steps.changes.outputs.golang_executioner }}
+      zig_executioner: ${{ steps.changes.outputs.zig_executioner }}
 
     steps:
       - name: Checkout repository
@@ -64,6 +65,8 @@ jobs:
               - 'executioner/**/rust/**'
             golang_executioner:
               - 'executioner/**/golang/**'
+            zig_executioner:
+              - 'executioner/**/zig/**'
       
   senatus:
     name: Senatus
@@ -163,7 +166,7 @@ jobs:
     with:
       docker-context: ./executioner/runtimes/languages/zig/
       docker-file-path: ./executioner/runtimes/languages/zig/Dockerfile
-      docker-tags: ghcr.io/42dotmk/colosseum-executioner-zig/latest
+      docker-tags: ghcr.io/42dotmk/colosseum-executioner-zig:latest
 
   golang_executioner:
     name: Golang executioner
