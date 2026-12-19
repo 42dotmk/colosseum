@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/table';
 import { ArrowLeft, Circle, ChevronRight, FileText, Trophy } from 'lucide-react';
 import { REST_URL } from '@/config';
+import { readJson, unwrapData } from '@/lib/http';
 import Markdown from '@/components/Markdown';
 import { cn } from '@/lib/utils';
 import type { Language } from '@/types';
@@ -85,8 +86,8 @@ export default function EventDetailPage() {
           throw new Error(`HTTP error! status: ${response.status}`);
         }
 
-        const data = await response.json();
-        const eventData = data.data || data;
+        const data = await readJson<{ data?: Event } | Event>(response);
+        const eventData = unwrapData(data);
         setEvent(eventData);
       } catch (err) {
         console.error('Failed to load event:', err);

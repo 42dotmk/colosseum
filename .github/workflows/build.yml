@@ -19,6 +19,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  validate:
+    name: Lint, types and no-any gate
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci && npm --prefix web ci && npm --prefix client ci && npm --prefix senatus ci && npm --prefix executioner ci && npm --prefix lib/queue ci
+
+      - name: Build queue library (needed by senatus types)
+        run: npm run build:queue
+
+      - name: ESLint (strictTypeChecked, no-unsafe-* as errors)
+        run: npm run lint
+
+      - name: Prettier
+        run: npm run format:check
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Type coverage (100%, no implicit any)
+        run: npm run type-coverage
+
   find_modified_files:
     name: Find modified files
     runs-on: ubuntu-latest

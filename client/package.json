@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "gen": "graphql-codegen",
     "lint": "eslint .",
-    "ts-checks": "tsc --noEmit"
+    "ts-checks": "tsc --noEmit",
+    "type-coverage": "type-coverage",
+    "type-coverage:strict": "type-coverage --strict --ignore-as-assertion --ignore-non-null-assertion"
   },
   "dependencies": {
     "@emotion/react": "^11.11.1",
@@ -45,5 +47,15 @@
     "vite": "^5.0.12",
     "vite-plugin-eslint": "^1.8.1",
     "zod": "^3.22.4"
+  },
+  "typeCoverage": {
+    "atLeast": 100,
+    "cache": true,
+    "ignoreFiles": [
+      "src/__generated__/**"
+    ],
+    "ignoreCatch": false,
+    "tsConfig": "tsconfig.json",
+    "detail": true
   }
 }

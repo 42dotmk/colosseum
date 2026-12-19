@@ -17,6 +17,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { ArrowLeft, Play, CheckCircle2, XCircle, Clock, Loader2, AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { REST_URL } from '@/config';
+import { readJson, unwrapData } from '@/lib/http';
 import Markdown from '@/components/Markdown';
 
 interface Problem {
@@ -100,22 +101,20 @@ export default function CompetePage() {
         );
 
         if (submissionsRes.ok) {
-          const submissionsData = await submissionsRes.json();
-          const submissionsArray = Array.isArray(submissionsData)
+          const submissionsData = await readJson<{ data?: Submission[] } | Submission[]>(
+            submissionsRes,
+          );
+          const submissionsArray: Submission[] = Array.isArray(submissionsData)
             ? submissionsData
-            : submissionsData.data || [];
+            : (submissionsData.data ?? []);
           setSubmissions(submissionsArray);
 
           // Load code from latest submission only on initial load or when explicitly requested
-          if (
-            loadCodeFromSubmission &&
-            submissionsArray.length > 0 &&
-            submissionsArray[0].code &&
-            !initialCodeLoadedRef.current
-          ) {
-            setCode(submissionsArray[0].code);
-            if (submissionsArray[0].language?.documentId) {
-              setSelectedLanguage(submissionsArray[0].language.documentId);
+          const latest = submissionsArray[0];
+          if (loadCodeFromSubmission && latest?.code && !initialCodeLoadedRef.current) {
+            setCode(latest.code);
+            if (latest.language?.documentId) {
+              setSelectedLanguage(latest.language.documentId);
             }
             initialCodeLoadedRef.current = true;
           }
@@ -144,15 +143,15 @@ export default function CompetePage() {
           throw new Error('HTTP error fetching data');
         }
 
-        const problemData = await problemRes.json();
-        const languagesData = await languagesRes.json();
+        const problemData = await readJson<{ data?: Problem } | Problem>(problemRes);
+        const languagesData = await readJson<{ data?: Language[] } | Language[]>(languagesRes);
 
         // Handle both wrapped and unwrapped responses
-        setProblem(problemData.data || problemData);
+        setProblem(unwrapData(problemData));
 
         const fetchedLanguages: Language[] = Array.isArray(languagesData)
           ? languagesData
-          : languagesData.data || [];
+          : (languagesData.data ?? []);
         setLanguages(fetchedLanguages);
 
         setSelectedLanguage((current) => current || fetchedLanguages[0]?.documentId || '');
@@ -183,7 +182,10 @@ export default function CompetePage() {
           '2': 'testcases',
           '3': 'results',
         };
-        setActiveTab(tabMap[e.key]);
+        const nextTab = tabMap[e.key];
+        if (nextTab) {
+          setActiveTab(nextTab);
+        }
       }
     };
 
@@ -218,8 +220,8 @@ export default function CompetePage() {
         sub.executions?.some((exec) => !exec.processed),
       );
 
-      if (!updatedHasUnprocessed && submissions.length > 0) {
-        const latestSub = submissions[0];
+      const latestSub = submissions[0];
+      if (!updatedHasUnprocessed && latestSub) {
         if (latestSub.executions) {
           const passed = latestSub.executions.filter(
             (exec: Execution) => exec.stdout?.trim() === exec.testCase?.output?.trim(),
@@ -273,7 +275,7 @@ export default function CompetePage() {
         }),
       });
 
-      const submissionData = await submissionRes.json();
+      const submissionData = await readJson<{ data: { documentId: string } }>(submissionRes);
       const submissionId = submissionData.data.documentId;
 
       // Submit for execution
@@ -281,7 +283,7 @@ export default function CompetePage() {
         headers,
       });
 
-      const submitData = await submitRes.json();
+      const submitData = await readJson<{ executions?: unknown[] }>(submitRes);
 
       if (submitData.executions && submitData.executions.length > 0) {
         // Fetch updated submissions

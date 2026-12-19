@@ -1,4 +1,4 @@
-import SubmissionsTable from './SubmissionsTable';
+import SubmissionsTable, { type SubmissionRow } from './SubmissionsTable';
 import SubmissionPreview from './SubmissionPreview';
 import { Grid } from '@mui/material';
 import Paper from '../../../components/Paper';
@@ -6,7 +6,7 @@ import { useState } from 'react';
 
 const SubmissionsTab = () => {
   // TODO: Dummy data, should be replaced when connected to the back-end
-  const submissions = [
+  const submissions: SubmissionRow[] = [
     {
       language: 'TypeScript',
       code: ["const message: string = 'Hello, World!';", 'console.log(message);'],
@@ -124,7 +124,9 @@ const SubmissionsTab = () => {
       </Grid>
       <Grid item xs={6} height="inherit">
         <Paper>
-          <SubmissionPreview language={activeSubmission.language} code={activeSubmission.code} />
+          {activeSubmission && (
+            <SubmissionPreview language={activeSubmission.language} code={activeSubmission.code} />
+          )}
         </Paper>
       </Grid>
     </Grid>
