@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { createAdminSession } from '../../helpers/api';
+import { ProblemRow, TestCaseRow, createAdminSession } from '../../helpers/api';
 import { SUM_TESTS, World } from '../../helpers/world';
 
 /**
@@ -46,17 +46,17 @@ test.describe('problem snapshots', () => {
       `/api/problems?filters[event][documentId][$eq]=${eventId}&populate[testCases]=true&populate[snapshotSource]=true`,
     );
     expect(forEvent.status, JSON.stringify(forEvent.body)).toBe(200);
-    const problems = forEvent.body.data as any[];
+    const problems = forEvent.body.data as ProblemRow[];
     expect(problems).toHaveLength(1);
     const snapshot = problems[0];
 
     expect(snapshot.documentId).not.toBe(original);
     expect(snapshot.isSnapshot).toBe(true);
-    expect(snapshot.snapshotSource.documentId).toBe(original);
+    expect(snapshot.snapshotSource?.documentId).toBe(original);
     expect(snapshot.title).toBe('Snapshot e2e original');
     expect(snapshot.testCases).toHaveLength(SUM_TESTS.length);
     // test roles and weights are copied as well
-    const byInput = Object.fromEntries(snapshot.testCases.map((t: any) => [t.input, t]));
+    const byInput = Object.fromEntries(snapshot.testCases.map((t: TestCaseRow) => [t.input, t]));
     expect(byInput['1 2\n'].hidden).toBe(false);
     expect(byInput['10 20\n'].hidden).toBe(true);
     expect(byInput['100 200\n'].locked).toBe(true);
@@ -117,7 +117,7 @@ test.describe('problem snapshots', () => {
     await world.admin.put(`/api/events/${eventId}`, { data: { problems: [firstId] } });
     const afterIds = (
       await world.admin.get(`/api/problems?filters[event][documentId][$eq]=${eventId}`)
-    ).body.data.map((p: any) => p.documentId);
+    ).body.data.map((p: ProblemRow) => p.documentId);
     expect(afterIds).toEqual([firstId]);
   });
 });

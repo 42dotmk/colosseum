@@ -1,16 +1,11 @@
+import type { UserIdentity } from './types';
+
 type EventAccessConfig = {
   documentId: string;
   registrationMode?: 'open' | 'invite_only';
   allowedRegistrationUsers?: string | null;
   start?: string;
   allowPostStartRegistration?: boolean;
-};
-
-type UserIdentity = {
-  id?: number;
-  documentId?: string;
-  username?: string;
-  email?: string;
 };
 
 const splitIdentifiers = (value?: string | null) => {
@@ -33,7 +28,7 @@ export const normalizeComparableIdentifiers = (user?: UserIdentity) => {
     user.documentId,
     user.username,
     user.email,
-    typeof user.id === 'number' ? String(user.id) : undefined,
+    user.id !== undefined ? String(user.id) : undefined,
   ]
     .filter(Boolean)
     .map((value) => String(value).trim().toLowerCase());

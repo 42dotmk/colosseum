@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { REST_URL } from '@/config';
 import { TutorialDetail } from '../types/TutorialDetail';
+import { readJson, unwrapList } from '@/lib/http';
 
 const useTutorialDetail = (tutorialId?: string) => {
   const [tutorial, setTutorial] = useState<TutorialDetail | null>(null);
@@ -38,9 +39,8 @@ const useTutorialDetail = (tutorialId?: string) => {
           throw new Error(`HTTP error! status: ${response.status}`);
         }
 
-        const payload = await response.json();
-        const entries = Array.isArray(payload) ? payload : payload.data || [];
-        const first = entries[0] as TutorialDetail | undefined;
+        const payload = await readJson<{ data?: TutorialDetail[] } | TutorialDetail[]>(response);
+        const first = unwrapList(payload)[0];
 
         if (!first) {
           setError('Tutorial not found');

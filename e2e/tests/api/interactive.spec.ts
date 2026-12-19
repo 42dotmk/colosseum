@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createAdminSession, loginUser } from '../../helpers/api';
+import { LeaderboardRow, createAdminSession, loginUser, present } from '../../helpers/api';
 import { SOLUTIONS, World, submitAndWait } from '../../helpers/world';
 
 const INTERACTOR = fs.readFileSync(
@@ -59,7 +59,7 @@ test.describe('interactive problems', () => {
 
   test('a linear search exceeds the query limit and is rejected', async () => {
     const run = await submitAndWait(alice.api, problemId, languageId, SOLUTIONS.linearSearch);
-    const sample = run.executions.find((e) => !e.testCase?.hidden);
+    const sample = present(run.executions.find((e) => !e.testCase?.hidden));
     expect(sample.passed).toBe(false); // N=16, secret=9 needs 9 queries, the limit is 5
     expect(sample.stderr).toContain('exceeded query limit');
     const hidden = run.executions.filter((e) => e.testCase?.hidden);
@@ -103,7 +103,9 @@ test.describe('interactive problems', () => {
 
   test('the live score of an interactive problem follows the same weighting rules', async () => {
     const board = (await student.api.get(`/api/events/${eventId}/leaderboard`)).body;
-    const row = (board.leaderboard ?? board.rows).find((r: any) => r.user.username === 'student');
+    const row = (board.leaderboard ?? board.rows).find(
+      (r: LeaderboardRow) => r.user.username === 'student',
+    );
     expect(row.totalScore, JSON.stringify(board).slice(0, 600)).toBe(100); // only the visible sample counts live; it passed
   });
 });

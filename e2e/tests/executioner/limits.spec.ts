@@ -78,9 +78,9 @@ test.describe('limit resolution (pure)', () => {
   });
 
   test('server capabilities come from the environment with safe defaults', () => {
-    expect(getServerCaps({} as any)).toMatchObject({ maxTimeSeconds: 10, maxMemoryMb: 1024 });
+    expect(getServerCaps({})).toMatchObject({ maxTimeSeconds: 10, maxMemoryMb: 1024 });
     expect(
-      getServerCaps({ MAX_EXECUTION_TIME: '3', MEMORY_LIMIT_PER_EXECUTION: '128m' } as any),
+      getServerCaps({ MAX_EXECUTION_TIME: '3', MEMORY_LIMIT_PER_EXECUTION: '128m' }),
     ).toMatchObject({ maxTimeSeconds: 3, maxMemoryMb: 128 });
   });
 });

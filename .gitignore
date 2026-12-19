@@ -11,3 +11,6 @@
 *.sw?
 node_modules
 *.tsbuildinfo
+
+# type-coverage cache
+.type-coverage/

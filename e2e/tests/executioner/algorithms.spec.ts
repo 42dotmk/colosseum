@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { createAdminSession, loginUser } from '../../helpers/api';
+import { ExecutionRow, createAdminSession, loginUser } from '../../helpers/api';
 import { World, submitAndWait } from '../../helpers/world';
 
 /**
@@ -76,7 +76,7 @@ test.describe('complexity classes are told apart by the time limit', () => {
     await dispose();
   });
 
-  const byWeight = (executions: any[]) =>
+  const byWeight = (executions: ExecutionRow[]) =>
     [...executions].sort((a, b) => (a.testCase?.weight ?? 0) - (b.testCase?.weight ?? 0));
 
   for (const [name, code, expected] of [

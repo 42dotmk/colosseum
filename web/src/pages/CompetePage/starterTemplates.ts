@@ -368,7 +368,7 @@ const readFirstInputObject = (
   }
 
   try {
-    const parsed = JSON.parse(source.input);
+    const parsed: unknown = JSON.parse(source.input);
 
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return null;
@@ -399,9 +399,10 @@ const cppTypeOf = (value: unknown): string => {
   if (typeof value === 'string') return 'string';
   if (typeof value === 'boolean') return 'bool';
   if (Array.isArray(value)) {
-    if (value.length === 0) return 'vector<int>';
-    const inner = cppTypeOf(value[0]);
-    return value.every((item) => cppTypeOf(item) === inner) ? `vector<${inner}>` : 'vector<Json>';
+    const items: unknown[] = value;
+    if (items.length === 0) return 'vector<int>';
+    const inner = cppTypeOf(items[0]);
+    return items.every((item) => cppTypeOf(item) === inner) ? `vector<${inner}>` : 'vector<Json>';
   }
   if (value && typeof value === 'object') return 'map<string, Json>';
   return 'Json';

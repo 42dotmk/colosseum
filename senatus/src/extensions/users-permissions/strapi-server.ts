@@ -1,3 +1,4 @@
+import type { RequestContext } from '../../utils/types';
 /**
  * Users can read and update only their own user record through the REST API.
  *
@@ -5,7 +6,7 @@
  * controllers let any authenticated user target any id, so one participant could
  * rename or read another participant's account.
  */
-const onlySelf = (handler: (ctx: any) => any) => async (ctx: any) => {
+const onlySelf = (handler: (ctx: RequestContext) => any) => async (ctx: RequestContext) => {
   const currentUserId = ctx.state?.user?.id;
   if (currentUserId === undefined || String(currentUserId) !== String(ctx.params?.id)) {
     return ctx.forbidden('You can only access your own user record');

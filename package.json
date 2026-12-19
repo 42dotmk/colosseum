@@ -16,6 +16,7 @@
     "husky": "^9.0.10",
     "lint-staged": "^16.4.0",
     "prettier": "^3.9.6",
+    "type-coverage": "^2.31.3",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.67.0"
   },
@@ -50,8 +51,8 @@
     "typecheck:senatus": "npm --prefix senatus run typecheck",
     "typecheck:executioner": "npm --prefix executioner run typecheck",
     "typecheck:queue": "npm --prefix lib/queue run typecheck",
-    "validate": "npm run lint && npm run format:check && npm run typecheck",
-    "validate:strict": "npm run lint:strict && npm run format:check && npm run typecheck",
+    "validate": "npm run lint && npm run format:check && npm run typecheck && npm run type-coverage",
+    "validate:strict": "npm run lint:strict && npm run format:check && npm run typecheck && npm run type-coverage",
     "check": "npm run validate && npm run build",
     "runtimes:pull": "cd executioner/runtimes/languages && ./pull.sh",
     "runtimes:build": "cd executioner/runtimes/languages && ./build.sh",
@@ -63,6 +64,8 @@
     "typecheck:lsp": "npm --prefix lsp-proxy run typecheck",
     "typecheck:e2e": "npm --prefix e2e run typecheck",
     "lint:lsp": "eslint lsp-proxy",
-    "lint:e2e": "eslint e2e"
+    "lint:e2e": "eslint e2e",
+    "type-coverage": "npm run type-coverage:web",
+    "type-coverage:web": "npm --prefix web run type-coverage"
   }
 }

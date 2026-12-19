@@ -81,3 +81,59 @@ export const createAdminSession = async () => {
   const ctx = await newContext();
   return { api: new Api(ctx, admin.accessKey), dispose: async () => ctx.dispose() };
 };
+
+// ------------------------------------------------------------------ response row shapes used by the tests
+export interface TestCaseRow {
+  documentId?: string;
+  input?: string;
+  output?: string;
+  hidden?: boolean;
+  locked?: boolean;
+  weight?: number;
+}
+
+export interface ProblemRow {
+  documentId: string;
+  title: string;
+  description?: string;
+  points?: number;
+  isInteractive?: boolean;
+  isSnapshot?: boolean;
+  snapshotSource?: { documentId: string };
+  testCases: TestCaseRow[];
+}
+
+export interface EventRow {
+  documentId: string;
+  title: string;
+  start: string;
+  end: string;
+  problems: ProblemRow[];
+}
+
+export interface ExecutionRow {
+  processed: boolean;
+  passed?: boolean;
+  stdout?: string;
+  stderr?: string;
+  testCase?: TestCaseRow;
+}
+
+export interface LeaderboardRow {
+  user: { username: string };
+  solvedCount?: number;
+  totalScore?: number;
+}
+
+export interface LeaderboardBody {
+  leaderboard?: LeaderboardRow[];
+  rows?: LeaderboardRow[];
+}
+
+/** Narrow a lookup result, failing the test with a clear message when it is missing. */
+export function present<T>(value: T | null | undefined, what = 'value'): T {
+  if (value === null || value === undefined) {
+    throw new Error(`expected ${what} to be present`);
+  }
+  return value;
+}

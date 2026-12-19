@@ -1,17 +1,19 @@
 import { test, expect } from '@playwright/test';
 import {
-  createAdminSession,
-  loginUser,
-  anonymous,
+  EventRow,
   STRAPI,
   USERS,
+  anonymous,
+  createAdminSession,
+  loginUser,
+  present,
   type Api,
 } from '../../helpers/api';
 import { DAY } from '../../helpers/world';
 
 test.describe('seed data', () => {
   let admin: Awaited<ReturnType<typeof createAdminSession>>;
-  let events: any[];
+  let events: EventRow[];
 
   test.beforeAll(async () => {
     admin = await createAdminSession();
@@ -50,14 +52,14 @@ test.describe('seed data', () => {
   test('every lecture has its 20 homework problems (plus one interactive problem in lecture 5)', async () => {
     const counts = events.map((e) => e.problems.length);
     expect(counts).toEqual([20, 20, 20, 21, 20]);
-    const interactive = events.flatMap((e) => e.problems).filter((p: any) => p.isInteractive);
+    const interactive = events.flatMap((e) => e.problems).filter((p) => p.isInteractive);
     expect(interactive).toHaveLength(1);
     expect(interactive[0].title).toContain('Guess the number');
   });
 
   test('test case roles and weights follow sample / hidden / hidden+locked', async () => {
-    for (const problem of events.flatMap((e) => e.problems).filter((p: any) => !p.isInteractive)) {
-      const tests = [...problem.testCases].sort((a: any, b: any) => a.weight - b.weight);
+    for (const problem of events.flatMap((e) => e.problems).filter((p) => !p.isInteractive)) {
+      const tests = [...problem.testCases].sort((a, b) => (a.weight ?? 0) - (b.weight ?? 0));
       expect(tests.length, problem.title).toBeGreaterThanOrEqual(1);
       expect(tests[0]).toMatchObject({ hidden: false, locked: false, weight: 1 });
       if (tests[1]) expect(tests[1]).toMatchObject({ hidden: true, locked: false, weight: 2 });
@@ -68,7 +70,7 @@ test.describe('seed data', () => {
   });
 
   test('descriptions are English homework statements', async () => {
-    const first = events[0].problems.find((p: any) => /Business card/.test(p.title));
+    const first = present(events[0]?.problems.find((p) => /Business card/.test(p.title)));
     expect(first.description).toContain('## Task');
     expect(first.points).toBeGreaterThanOrEqual(100);
   });
@@ -94,14 +96,16 @@ test.describe('seed data', () => {
         '/api/event-registrations?populate=event&pagination[pageSize]=100',
       );
       const titles = regs.body.data
-        .map((r: any) => r.event?.title)
+        .map((r: { event?: { title?: string } }) => r.event?.title)
         .filter((t: string) => t?.startsWith('C++ Course'));
       expect(titles.length, name).toBe(5);
     }
     const { api } = await loginUser('mallory');
     const regs = await api.get('/api/event-registrations?populate=event&pagination[pageSize]=100');
     expect(
-      regs.body.data.filter((r: any) => r.event?.title?.startsWith('C++ Course')),
+      regs.body.data.filter((r: { event?: { title?: string } }) =>
+        r.event?.title?.startsWith('C++ Course'),
+      ),
     ).toHaveLength(0);
   });
 });

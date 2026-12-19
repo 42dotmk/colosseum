@@ -1,3 +1,4 @@
+import type { UserIdentity } from '../../../utils/types';
 /**
  * event-registration controller
  */
@@ -5,7 +6,7 @@
 import { factories } from '@strapi/strapi';
 import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
 
-const getCurrentUserFilter = (user: any) => {
+const getCurrentUserFilter = (user: UserIdentity | null | undefined) => {
   if (user?.documentId) {
     return { documentId: user.documentId };
   }

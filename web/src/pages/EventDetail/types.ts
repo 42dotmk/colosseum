@@ -9,7 +9,7 @@ export interface Problem {
   interactorSource?: string;
   checkerSource?: string;
   leaderboardVisibilityMode?: 'public_only_live' | 'full_live';
-  testCases?: any[];
+  testCases?: Array<{ hidden?: boolean; locked?: boolean }>;
   lastSubmission: {
     score: number;
     maxScore: number;

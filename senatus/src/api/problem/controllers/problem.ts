@@ -1,3 +1,4 @@
+import type { UserIdentity } from '../../../utils/types';
 /**
  * problem controller
  */
@@ -39,7 +40,7 @@ const sanitizeProblemTestCases = (rawProblem: any) => {
   };
 };
 
-const isUserRegisteredForEvent = (registrations: any[], user: any) =>
+const isUserRegisteredForEvent = (registrations: any[], user: UserIdentity | null | undefined) =>
   registrations.some((registration) => {
     const registrationUser = registration?.user;
     if (!registrationUser || !user) {

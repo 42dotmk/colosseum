@@ -1,13 +1,16 @@
+import type { UserIdentity } from '../utils/types';
 export default (config, { strapi }) => {
   return async (ctx, next) => {
     if (!strapi.config.get('server.app.authEnabled') && !ctx.state?.user) {
       // Fetch (or synthesize) a user and attach the authenticated role so that
       // Strapi's users-permissions policy grants access without a JWT token.
-      let user: any = await strapi.db.query('plugin::users-permissions.user').findOne({
-        where: {},
-        populate: ['role'],
-        select: ['id', 'documentId', 'username', 'email'],
-      });
+      let user: (UserIdentity & { role?: unknown }) | null | undefined = await strapi.db
+        .query('plugin::users-permissions.user')
+        .findOne({
+          where: {},
+          populate: ['role'],
+          select: ['id', 'documentId', 'username', 'email'],
+        });
 
       if (!user) {
         // No real user exists — look up the authenticated role so Strapi's

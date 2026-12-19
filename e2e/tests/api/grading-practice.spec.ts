@@ -1,12 +1,21 @@
 import { test, expect } from '@playwright/test';
-import { createAdminSession, loginUser } from '../../helpers/api';
+import {
+  LeaderboardBody,
+  LeaderboardRow,
+  createAdminSession,
+  loginUser,
+  present,
+} from '../../helpers/api';
 import { DAY, HOUR, SOLUTIONS, SUM_TESTS, World, submitAndWait } from '../../helpers/world';
 
 type Session = Awaited<ReturnType<typeof loginUser>>;
 
-const rowOf = (leaderboard: any, username: string) =>
-  (leaderboard.leaderboard ?? leaderboard.rows ?? []).find(
-    (r: any) => r.user.username === username,
+const rowOf = (leaderboard: LeaderboardBody, username: string): LeaderboardRow =>
+  present(
+    (leaderboard.leaderboard ?? leaderboard.rows ?? []).find(
+      (r: LeaderboardRow) => r.user.username === username,
+    ),
+    `leaderboard row of ${username}`,
   );
 
 test.describe('grading, practice mode and leaderboards', () => {
@@ -63,7 +72,7 @@ test.describe('grading, practice mode and leaderboards', () => {
     const final = (await student.api.get(`/api/events/${eventId}/leaderboard`)).body;
     expect(rowOf(final, 'student').totalScore).toBe(120);
     expect(rowOf(final, 'alice').totalScore).toBeCloseTo(20, 1); // 1/6 * 120
-    const ranks = (final.leaderboard ?? final.rows).map((r: any) => r.user.username);
+    const ranks = (final.leaderboard ?? final.rows).map((r: LeaderboardRow) => r.user.username);
     expect(ranks.indexOf('student')).toBeLessThan(ranks.indexOf('alice'));
   });
 
@@ -120,14 +129,15 @@ test.describe('grading, practice mode and leaderboards', () => {
 
     // ... while the training leaderboard does show the practice solve
     const training = (await bob.api.get('/api/events/training-leaderboard')).body;
-    const bobTraining = training.leaderboard.find((r: any) => r.user.username === 'bob');
+    const bobTraining = training.leaderboard.find((r: LeaderboardRow) => r.user.username === 'bob');
     expect(bobTraining?.solvedCount ?? 0).toBeGreaterThanOrEqual(1);
   });
 
   test('a competition submission is not a practice submission: it does not appear on the training leaderboard', async () => {
     const trainingBefore = (await alice.api.get('/api/events/training-leaderboard')).body;
     const aliceBefore =
-      trainingBefore.leaderboard.find((r: any) => r.user.username === 'alice')?.solvedCount ?? 0;
+      trainingBefore.leaderboard.find((r: LeaderboardRow) => r.user.username === 'alice')
+        ?.solvedCount ?? 0;
 
     const eventId = await world.event({
       title: 'compete-only',
@@ -146,7 +156,8 @@ test.describe('grading, practice mode and leaderboards', () => {
 
     const trainingAfter = (await alice.api.get('/api/events/training-leaderboard')).body;
     const aliceAfter =
-      trainingAfter.leaderboard.find((r: any) => r.user.username === 'alice')?.solvedCount ?? 0;
+      trainingAfter.leaderboard.find((r: LeaderboardRow) => r.user.username === 'alice')
+        ?.solvedCount ?? 0;
     expect(aliceAfter).toBe(aliceBefore);
   });
 
@@ -157,7 +168,7 @@ test.describe('grading, practice mode and leaderboards', () => {
 
     const broken = await submitAndWait(student.api, problemId, languageId, SOLUTIONS.compileError);
     expect(broken.executions.every((e) => !e.passed)).toBe(true);
-    const visible = broken.executions.find((e) => !e.testCase?.hidden);
+    const visible = present(broken.executions.find((e) => !e.testCase?.hidden));
     expect(visible.stderr).toContain('error');
     const hidden = broken.executions.filter((e) => e.testCase?.hidden);
     for (const e of hidden) {

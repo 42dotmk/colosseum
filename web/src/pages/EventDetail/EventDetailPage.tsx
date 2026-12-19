@@ -5,6 +5,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { Event, RegistrationStatus } from './types';
 import EventDetailHeader from './Header/Header';
 import EventDetailTabs from './Tabs/EventDetailTabs';
+import { readJson, unwrapData } from '@/lib/http';
 
 export default function EventDetailPage() {
   const { eventId } = useParams();
@@ -33,9 +34,8 @@ export default function EventDetailPage() {
           throw new Error(`HTTP error! status: ${response.status}`);
         }
 
-        const data = await response.json();
-        const eventData = data.data || data;
-        setEvent(eventData);
+        const data = await readJson<{ data?: Event } | Event>(response);
+        setEvent(unwrapData(data));
       } catch (err) {
         console.error('Failed to load event:', err);
         setError('Failed to load event');
@@ -67,7 +67,7 @@ export default function EventDetailPage() {
           throw new Error(`HTTP error! status: ${response.status}`);
         }
 
-        const data = await response.json();
+        const data = await readJson<RegistrationStatus>(response);
         setRegistrationStatus(data);
       } catch (err) {
         console.error('Failed to load registration status:', err);

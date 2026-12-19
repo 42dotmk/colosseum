@@ -1,4 +1,4 @@
-import { Api, loginUser, sleep, type UserName } from './api';
+import { Api, ExecutionRow, loginUser, sleep, type UserName } from './api';
 
 type TestCaseSpec = {
   input: string;
@@ -136,7 +136,12 @@ export class World {
   }
 }
 
-export type SubmitResult = { id: string; executions: any[]; createStatus: number; createBody: any };
+export type SubmitResult = {
+  id: string;
+  executions: ExecutionRow[];
+  createStatus: number;
+  createBody: unknown;
+};
 
 /** Submit as a user and wait until every execution has been processed by the executioner. */
 export const submitAndWait = async (
@@ -168,7 +173,7 @@ export const submitAndWait = async (
       `/api/executions?filters[submission][documentId][$eq]=${id}&populate[testCase]=true&pagination[pageSize]=100`,
     );
     const rows = ex.body?.data ?? [];
-    if (rows.length && rows.every((e: any) => e.processed)) {
+    if (rows.length && rows.every((e: ExecutionRow) => e.processed)) {
       return { id, executions: rows, createStatus: 200, createBody: created.body };
     }
   }
@@ -176,7 +181,7 @@ export const submitAndWait = async (
     `/api/executions?filters[submission][documentId][$eq]=${id}&populate[testCase]=true&pagination[pageSize]=100`,
   );
   throw new Error(
-    `executions for submission ${id} did not finish in time: ${JSON.stringify((last.body?.data ?? []).map((e: any) => ({ processed: e.processed, passed: e.passed, stderr: String(e.stderr).slice(0, 120) })))} status=${last.status}`,
+    `executions for submission ${id} did not finish in time: ${JSON.stringify((last.body?.data ?? []).map((e: ExecutionRow) => ({ processed: e.processed, passed: e.passed, stderr: String(e.stderr).slice(0, 120) })))} status=${last.status}`,
   );
 };
 

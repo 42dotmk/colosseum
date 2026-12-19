@@ -127,7 +127,9 @@ export function useCodeDrafts(userId?: string, problemId?: string): CodeDraftsAp
       const state = stateRef.current;
 
       if (!value.trim() || value === scaffold) {
-        delete state.drafts[codeName];
+        state.drafts = Object.fromEntries(
+          Object.entries(state.drafts).filter(([key]) => key !== codeName),
+        );
       } else {
         state.drafts[codeName] = value;
       }

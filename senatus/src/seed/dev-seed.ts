@@ -1,3 +1,4 @@
+import type { StrapiInstance } from '../utils/types';
 /**
  * Local development seed. Enabled with SEED_DEV_DATA=true (see senatus/.env.example).
  * Idempotent: safe to run on every bootstrap.
@@ -33,7 +34,7 @@ export const SEED_USERS = [
 
 const log = (msg: string) => console.log(`[seed] ${msg}`);
 
-const seedAdmin = async (strapi: any) => {
+const seedAdmin = async (strapi: StrapiInstance) => {
   const email = process.env.SEED_ADMIN_EMAIL || 'admin@colosseum.local';
   const password = process.env.SEED_ADMIN_PASSWORD || 'Admin12345!';
 
@@ -87,7 +88,7 @@ const PUBLIC_ACTIONS = [
   'api::tutorial.tutorial.findOne',
 ];
 
-const grant = async (strapi: any, roleType: string, actions: string[]) => {
+const grant = async (strapi: StrapiInstance, roleType: string, actions: string[]) => {
   const role = await strapi.db
     .query('plugin::users-permissions.role')
     .findOne({ where: { type: roleType } });
@@ -104,7 +105,7 @@ const grant = async (strapi: any, roleType: string, actions: string[]) => {
   }
 };
 
-const seedUsers = async (strapi: any) => {
+const seedUsers = async (strapi: StrapiInstance) => {
   const role = await strapi.db
     .query('plugin::users-permissions.role')
     .findOne({ where: { type: 'authenticated' } });
@@ -132,7 +133,7 @@ const seedUsers = async (strapi: any) => {
   return users;
 };
 
-const seedLanguage = async (strapi: any) => {
+const seedLanguage = async (strapi: StrapiInstance) => {
   const existing = await strapi
     .documents('api::language.language')
     .findMany({ filters: { codeName: 'cpp' } });
@@ -162,7 +163,7 @@ int main()
 }
 `;
 
-const seedCourse = async (strapi: any, language: any, users: Record<string, any>) => {
+const seedCourse = async (strapi: StrapiInstance, language: any, users: Record<string, any>) => {
   const firstStart = new Date(process.env.SEED_FIRST_EVENT_START || '2027-01-12T21:00:00+01:00');
   if (Number.isNaN(firstStart.getTime())) throw new Error('Invalid SEED_FIRST_EVENT_START');
 
@@ -299,7 +300,7 @@ const seedCourse = async (strapi: any, language: any, users: Record<string, any>
   }
 };
 
-export const runDevSeed = async (strapi: any) => {
+export const runDevSeed = async (strapi: StrapiInstance) => {
   log('seeding development data');
   await seedAdmin(strapi);
   await grant(strapi, 'authenticated', AUTHENTICATED_ACTIONS);

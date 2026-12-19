@@ -1,3 +1,4 @@
+import type { StrapiInstance, RequestContext, UserIdentity } from '../../../utils/types';
 import { getCurrentUser } from '../../../utils/current-user';
 import { canUserSeeInviteOnlyEvent } from '../../../utils/event-registration';
 
@@ -14,7 +15,7 @@ type EventRegistrationLike = {
   };
 };
 
-const getEventRegistrations = async (strapi: any, eventDocumentId: string) =>
+const getEventRegistrations = async (strapi: StrapiInstance, eventDocumentId: string) =>
   (await strapi.documents('api::event-registration.event-registration').findMany({
     filters: {
       event: {
@@ -28,7 +29,10 @@ const getEventRegistrations = async (strapi: any, eventDocumentId: string) =>
     },
   })) as EventRegistrationLike[];
 
-const isUserRegisteredForEvent = (registrations: EventRegistrationLike[], user: any) => {
+const isUserRegisteredForEvent = (
+  registrations: EventRegistrationLike[],
+  user: UserIdentity | null | undefined,
+) => {
   if (!user) {
     return false;
   }
@@ -51,7 +55,11 @@ const isUserRegisteredForEvent = (registrations: EventRegistrationLike[], user: 
   });
 };
 
-const ensureEventIsVisibleForUser = async (strapi: any, event: EventLike, user: any) => {
+const ensureEventIsVisibleForUser = async (
+  strapi: StrapiInstance,
+  event: EventLike,
+  user: UserIdentity | null | undefined,
+) => {
   const registrations = await getEventRegistrations(strapi, event.documentId);
   const isRegistered = isUserRegisteredForEvent(registrations, user);
 
@@ -67,7 +75,7 @@ const ensureEventIsVisibleForUser = async (strapi: any, event: EventLike, user: 
 };
 
 export default {
-  async questions(ctx: any) {
+  async questions(ctx: RequestContext) {
     const eventId = ctx.params.id as string;
     if (!eventId) {
       return ctx.badRequest('Missing event id');
@@ -122,7 +130,7 @@ export default {
     };
   },
 
-  async askQuestion(ctx: any) {
+  async askQuestion(ctx: RequestContext) {
     const eventId = ctx.params.id as string;
     if (!eventId) {
       return ctx.badRequest('Missing event id');

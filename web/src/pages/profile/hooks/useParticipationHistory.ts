@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { REST_URL } from '@/config';
 import { ParticipationRecord } from '../types/Profile';
+import { readJson, unwrapList } from '@/lib/http';
 
 export const useParticipationHistory = () => {
   const { user } = useAuth();
@@ -28,8 +29,10 @@ export const useParticipationHistory = () => {
           return;
         }
 
-        const data = await response.json();
-        const records = Array.isArray(data) ? data : data.data || [];
+        const data = await readJson<{ data?: ParticipationRecord[] } | ParticipationRecord[]>(
+          response,
+        );
+        const records = unwrapList(data);
         setHistory(records);
       } catch (err) {
         console.error('Failed to load participation history:', err);

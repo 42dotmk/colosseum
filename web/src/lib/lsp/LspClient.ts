@@ -29,7 +29,11 @@ export class LspClient {
       for (const msg of this.queue) this._send(msg);
       this.queue = [];
     };
-    this.ws.onmessage = (e) => this.handleMessage(e.data as string);
+    this.ws.onmessage = (e: MessageEvent<unknown>) => {
+      if (typeof e.data === 'string') {
+        this.handleMessage(e.data);
+      }
+    };
     this.ws.onerror = () => this._setState('error');
     this.ws.onclose = () => {
       this._setState('closed');
@@ -97,16 +101,17 @@ export class LspClient {
   private handleMessage(raw: string): void {
     let msg: JsonRpcMessage;
     try {
-      msg = JSON.parse(raw);
+      const parsed: unknown = JSON.parse(raw);
+      msg = parsed as JsonRpcMessage;
     } catch {
       return;
     }
 
     if ('id' in msg && msg.id !== undefined) {
       // Response to a request we sent
-      const pending = this.pending.get(msg.id as number);
+      const pending = this.pending.get(msg.id);
       if (pending) {
-        this.pending.delete(msg.id as number);
+        this.pending.delete(msg.id);
         if ('error' in msg) {
           pending.reject((msg as { error: unknown }).error);
         } else {

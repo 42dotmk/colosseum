@@ -5,12 +5,10 @@ import SubmissionStatusBadge from './SubmissionStatusBadge';
 import { Submission } from '@/pages/CompetePage/types/Submission';
 import { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import SyntaxHighlighterBase from 'react-syntax-highlighter';
+import SyntaxHighlighter from 'react-syntax-highlighter';
 import { oneDark, oneLight } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { useTheme } from '@/contexts/ThemeContext';
 import CopyButton from '../../CopyButton';
-
-const SyntaxHighlighter = SyntaxHighlighterBase as any;
 
 type SubmissionResultProps = {
   submission: Submission;
@@ -38,8 +36,8 @@ export default function SubmissionResult({
 
   const getSubmissionExecutions = (submission: Submission) =>
     executionOverrides[submission.documentId]?.length
-      ? executionOverrides[submission.documentId]
-      : submission.executions || [];
+      ? (executionOverrides[submission.documentId] ?? [])
+      : (submission.executions ?? []);
 
   const sortExecutionsForDisplay = (executions: Execution[]) => {
     const rank = (execution: Execution) => {

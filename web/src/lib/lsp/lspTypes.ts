@@ -70,8 +70,8 @@ export interface CompletionItem {
   sortText?: string;
   textEdit?: { range: Range; newText: string } | { insert: Range; replace: Range; newText: string };
   additionalTextEdits?: Array<{ range: Range; newText: string }>;
-  command?: { command: string; title: string; arguments?: any[] };
-  data?: any;
+  command?: { command: string; title: string; arguments?: unknown[] };
+  data?: unknown;
 }
 
 export interface CompletionList {
@@ -125,7 +125,7 @@ export interface InitializeParams {
   processId: number | null;
   rootUri: string;
   capabilities: ClientCapabilities;
-  initializationOptions?: any;
+  initializationOptions?: unknown;
 }
 
 export interface ClientCapabilities {

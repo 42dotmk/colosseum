@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/table';
 import { ChevronRight, Circle } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { readJson, unwrapList } from '@/lib/http';
 
 interface SubmissionStats {
   score: number;
@@ -101,9 +102,8 @@ export default function TrainingPage() {
           throw new Error(`HTTP error! status: ${response.status}`);
         }
 
-        const data = await response.json();
-        const allTrainingProblems = Array.isArray(data) ? data : data.data || [];
-        setProblems(allTrainingProblems);
+        const data = await readJson<{ data?: EventItem[] } | EventItem[]>(response);
+        setProblems(unwrapList(data));
       } catch (err) {
         console.error('Failed to load training problems:', err);
         setError('Failed to load training problems');
@@ -151,8 +151,10 @@ export default function TrainingPage() {
           return;
         }
 
-        const data = await response.json();
-        const submissions = (Array.isArray(data) ? data : data.data || []) as TrainingSubmission[];
+        const data = await readJson<{ data?: TrainingSubmission[] } | TrainingSubmission[]>(
+          response,
+        );
+        const submissions = unwrapList(data);
         const practiceSubmissions = submissions.filter(
           (submission) => submission?.metadata?.mode === 'practice',
         );

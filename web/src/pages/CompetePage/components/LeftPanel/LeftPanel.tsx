@@ -62,7 +62,10 @@ export default function LeftPanel({
           return;
         }
 
-        setActiveTab(tabMap[e.key]);
+        const nextTab = tabMap[e.key];
+        if (nextTab) {
+          setActiveTab(nextTab);
+        }
       }
     };
 

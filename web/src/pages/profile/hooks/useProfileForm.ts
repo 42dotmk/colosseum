@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/components/ui/use-toast';
 import { REST_URL } from '@/config';
+import { readJson, readJsonOr } from '@/lib/http';
 
 export const useProfileForm = () => {
   const { user, updateUser } = useAuth();
@@ -39,14 +40,17 @@ export const useProfileForm = () => {
         });
 
         if (!response.ok) {
-          const errorPayload = await response.json().catch(() => ({}));
+          const errorPayload = await readJsonOr<{ error?: { message?: string }; message?: string }>(
+            response,
+            {},
+          );
           throw new Error(
-            errorPayload?.error?.message || errorPayload?.message || 'Failed to update username',
+            errorPayload.error?.message ?? errorPayload.message ?? 'Failed to update username',
           );
         }
 
-        const updated = await response.json();
-        savedUsername = updated?.username || username.trim();
+        const updated = await readJson<{ username?: string }>(response);
+        savedUsername = updated.username ?? username.trim();
       }
 
       updateUser({

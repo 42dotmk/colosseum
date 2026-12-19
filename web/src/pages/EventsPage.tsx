@@ -5,6 +5,7 @@ import { Calendar, Clock, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { REST_URL } from '@/config';
 import { Language } from '@/types';
+import { readJson, unwrapList } from '@/lib/http';
 
 interface Event {
   documentId: string;
@@ -85,9 +86,8 @@ export default function EventsPage() {
           throw new Error(`HTTP error! status: ${response.status}`);
         }
 
-        const data = await response.json();
-        const eventsData = Array.isArray(data) ? data : data.data || [];
-        setEvents(eventsData);
+        const data = await readJson<{ data?: Event[] } | Event[]>(response);
+        setEvents(unwrapList(data));
       } catch (err) {
         console.error('Failed to load events:', err);
         setError('Failed to load events');

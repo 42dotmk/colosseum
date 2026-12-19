@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/use-toast';
 import { REST_URL } from '@/config';
 import { useState } from 'react';
+import { readJsonOr } from '@/lib/http';
 
 type AskFieldProps = {
   eventId: string | undefined;
@@ -35,8 +36,8 @@ export default function AskField({ eventId, isRegisteredForEvent }: AskFieldProp
       });
 
       if (!response.ok) {
-        const payload = await response.json().catch(() => ({}));
-        throw new Error(payload?.error?.message || 'Failed to submit question');
+        const payload = await readJsonOr<{ error?: { message?: string } }>(response, {});
+        throw new Error(payload.error?.message ?? 'Failed to submit question');
       }
 
       setQuestionDraft('');

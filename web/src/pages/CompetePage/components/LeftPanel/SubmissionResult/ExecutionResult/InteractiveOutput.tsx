@@ -16,13 +16,13 @@ export default function InteractiveOutput({
 }: InteractiveOutputProps) {
   const parseInteractiveStderr = (stderr: string) => {
     const source = stderr || '';
-    const participantMatch = source.match(
-      /=== PARTICIPANT_OUTPUT ===\n([\s\S]*?)(?=\n=== (?:INTERACTOR_MESSAGE|INTERACTOR_STREAM) ===|$)/,
-    );
-    const interactorMatch = source.match(
-      /=== INTERACTOR_MESSAGE ===\n([\s\S]*?)(?=\n=== INTERACTOR_STREAM ===|$)/,
-    );
-    const interactorStreamMatch = source.match(/=== INTERACTOR_STREAM ===\n([\s\S]*)$/);
+    const participantMatch =
+      /=== PARTICIPANT_OUTPUT ===\n([\s\S]*?)(?=\n=== (?:INTERACTOR_MESSAGE|INTERACTOR_STREAM) ===|$)/.exec(
+        source,
+      );
+    const interactorMatch =
+      /=== INTERACTOR_MESSAGE ===\n([\s\S]*?)(?=\n=== INTERACTOR_STREAM ===|$)/.exec(source);
+    const interactorStreamMatch = /=== INTERACTOR_STREAM ===\n([\s\S]*)$/.exec(source);
 
     const participantOutput = participantMatch?.[1]?.trim() || '';
     const interactorMessage = interactorMatch?.[1]?.trim() || '';

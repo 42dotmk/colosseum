@@ -1,6 +1,7 @@
+import type { StrapiInstance, RequestContext } from './types';
 const DEV_USER = { id: 0, documentId: 'dev-user', username: 'dev', email: 'dev@localhost' };
 
-export const getCurrentUser = async (strapi: any, ctx: any) => {
+export const getCurrentUser = async (strapi: StrapiInstance, ctx: RequestContext) => {
   if (!strapi.config.server.app.authEnabled) {
     if (ctx.state?.user) {
       return ctx.state.user;
@@ -49,4 +50,5 @@ export const getCurrentUser = async (strapi: any, ctx: any) => {
 };
 
 /** True when the request was authenticated with an admin-issued API token instead of a user JWT. */
-export const isApiTokenRequest = (ctx: any) => ctx.state?.auth?.strategy?.name === 'api-token';
+export const isApiTokenRequest = (ctx: RequestContext) =>
+  ctx.state?.auth?.strategy?.name === 'api-token';

@@ -1,3 +1,4 @@
+import type { StrapiInstance, UserIdentity } from '../../../utils/types';
 /**
  * event controller
  */
@@ -142,7 +143,7 @@ export const shouldUseTestCaseInLiveScore = (
   return !testCase.hidden && !testCase.locked;
 };
 
-const getEventRegistrations = async (strapi: any, eventDocumentId: string) =>
+const getEventRegistrations = async (strapi: StrapiInstance, eventDocumentId: string) =>
   (await strapi.documents('api::event-registration.event-registration').findMany({
     filters: {
       event: {
@@ -156,7 +157,10 @@ const getEventRegistrations = async (strapi: any, eventDocumentId: string) =>
     },
   })) as EventRegistrationLike[];
 
-const isUserRegisteredForEvent = (registrations: EventRegistrationLike[], user: any) => {
+const isUserRegisteredForEvent = (
+  registrations: EventRegistrationLike[],
+  user: UserIdentity | null | undefined,
+) => {
   if (!user) {
     return false;
   }
@@ -187,7 +191,11 @@ const isUserRegisteredForEvent = (registrations: EventRegistrationLike[], user: 
   });
 };
 
-const ensureEventIsVisibleForUser = async (strapi: any, event: EventLike, user: any) => {
+const ensureEventIsVisibleForUser = async (
+  strapi: StrapiInstance,
+  event: EventLike,
+  user: UserIdentity | null | undefined,
+) => {
   const registrations = await getEventRegistrations(strapi, event.documentId);
   const isRegistered = isUserRegisteredForEvent(registrations, user);
 

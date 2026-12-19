@@ -7,6 +7,7 @@ import Leaderboard from './Leaderboard/Leaderboard';
 import { useEffect, useState } from 'react';
 import { REST_URL } from '@/config';
 import { EventQuestion, Problem, SupportedLanguage } from '../types';
+import { readJson } from '@/lib/http';
 
 type EventDetailTabsProps = {
   eventId: string | undefined;
@@ -55,8 +56,8 @@ export default function EventDetailTabs({
           throw new Error(`HTTP error! status: ${response.status}`);
         }
 
-        const data = await response.json();
-        setQuestions(Array.isArray(data?.data) ? data.data : []);
+        const data = await readJson<{ data?: EventQuestion[] }>(response);
+        setQuestions(Array.isArray(data.data) ? data.data : []);
       } catch (err) {
         console.error('Failed to load event questions:', err);
         setQuestionsError('Failed to load Q&A');

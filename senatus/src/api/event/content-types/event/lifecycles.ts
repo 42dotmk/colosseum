@@ -1,3 +1,4 @@
+import type { StrapiInstance } from '../../../../utils/types';
 type ProblemRef = string;
 
 type ProblemLike = {
@@ -77,7 +78,7 @@ const extractProblemRefs = (problems: any): ProblemRef[] => {
   return [];
 };
 
-const resolveEventDocumentIdFromParams = async (strapi: any, params: any) => {
+const resolveEventDocumentIdFromParams = async (strapi: StrapiInstance, params: any) => {
   const documentId = params?.where?.documentId;
   if (documentId) {
     return documentId;
@@ -96,7 +97,7 @@ const resolveEventDocumentIdFromParams = async (strapi: any, params: any) => {
   return event?.documentId || null;
 };
 
-const getEventWithProblems = async (strapi: any, eventDocumentId: string) =>
+const getEventWithProblems = async (strapi: StrapiInstance, eventDocumentId: string) =>
   (await strapi.documents('api::event.event').findOne({
     documentId: eventDocumentId,
     populate: {
@@ -116,7 +117,7 @@ const getEventWithProblems = async (strapi: any, eventDocumentId: string) =>
   })) as { documentId: string; problems?: ProblemLike[] } | null;
 
 const createProblemSnapshot = async (
-  strapi: any,
+  strapi: StrapiInstance,
   eventDocumentId: string,
   problem: ProblemLike,
 ) => {
@@ -166,7 +167,7 @@ const createProblemSnapshot = async (
   return createdProblem.documentId as string;
 };
 
-const snapshotAssignedProblems = async (strapi: any, event: any) => {
+const snapshotAssignedProblems = async (strapi: StrapiInstance, event: any) => {
   const refs = (event.state?.selectedProblemRefs || []) as string[];
   if (refs.length === 0) {
     return;

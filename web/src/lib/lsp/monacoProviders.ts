@@ -123,7 +123,7 @@ export function registerCompletion(
             range,
             filterText: item.filterText,
             sortText: item.sortText,
-          } as monaco.languages.CompletionItem;
+          };
         });
 
         return {
@@ -135,7 +135,7 @@ export function registerCompletion(
       }
     },
 
-    async resolveCompletionItem(item) {
+    resolveCompletionItem(item) {
       // Optionally resolve details — skip for now
       return item;
     },
@@ -172,7 +172,7 @@ export function registerHover(
         } else if (typeof result.contents === 'string') {
           contents = [{ value: result.contents }];
         } else if (result.contents && typeof result.contents === 'object') {
-          const mc = result.contents as { kind: string; value: string };
+          const mc = result.contents;
           contents = [{ value: mc.value, isTrusted: mc.kind === 'markdown' }];
         }
 
@@ -207,7 +207,7 @@ export function registerSignatureHelp(
           position: toMonacoPosition(position),
           context: { triggerKind: 1, isRetrigger: false },
         });
-        if (!result || !result.signatures.length) return null;
+        if (!result?.signatures.length) return null;
 
         const signatures: monaco.languages.SignatureInformation[] = result.signatures.map((sig) => {
           const parameters: monaco.languages.ParameterInformation[] = (sig.parameters ?? []).map(
@@ -238,7 +238,7 @@ export function registerSignatureHelp(
             activeSignature: result.activeSignature ?? 0,
             activeParameter: result.activeParameter ?? 0,
           },
-          dispose: () => {},
+          dispose: () => undefined,
         };
       } catch {
         return null;

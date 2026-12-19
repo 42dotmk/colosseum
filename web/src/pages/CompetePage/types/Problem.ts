@@ -1,5 +1,10 @@
 import { TestCase } from './TestCase';
 
+export interface StarterCode {
+  code?: string;
+  language?: { documentId?: string; codeName?: string; name?: string } | null;
+}
+
 export interface Problem {
   id: number;
   title: string;
@@ -10,5 +15,5 @@ export interface Problem {
   interactorSource?: string;
   checkerSource?: string;
   testCases?: TestCase[];
-  starterCodes?: any[];
+  starterCodes?: StarterCode[];
 }

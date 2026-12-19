@@ -3,6 +3,7 @@ import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { REST_URL } from '@/config';
+import { readJson, readJsonOr, unwrapData, unwrapList } from '@/lib/http';
 
 import type { Problem } from './types/Problem';
 import type { Submission } from './types/Submission';
@@ -19,6 +20,28 @@ import LeftPanel from './components/LeftPanel/LeftPanel';
 import RightPanel from './components/RightPanel/RightPanel';
 import { DEFAULT_CODE, getScaffold, inferParameterNames } from './starterTemplates';
 import { useCodeDrafts } from './hooks/useCodeDrafts';
+
+interface RawTestCase {
+  id?: string;
+  documentId?: string;
+  input?: string;
+  output?: string;
+  hidden?: boolean;
+  locked?: boolean;
+}
+
+interface RawExecution {
+  id?: string;
+  documentId?: string;
+  stdout?: string;
+  stderr?: string;
+  executionTime?: number;
+  processed?: boolean;
+  passed?: boolean;
+  testCase?: RawTestCase;
+}
+
+type ApiResult<T> = T & { error?: { message?: string }; message?: string };
 
 export default function CompetePage() {
   const { problemId } = useParams();
@@ -107,8 +130,8 @@ export default function CompetePage() {
 
   const getSubmissionExecutions = (submission: Submission) =>
     executionOverrides[submission.documentId]?.length
-      ? executionOverrides[submission.documentId]
-      : submission.executions || [];
+      ? (executionOverrides[submission.documentId] ?? [])
+      : (submission.executions ?? []);
 
   const isExecutionPassed = (exec: Execution) => {
     if (!exec.processed) return false;
@@ -137,22 +160,22 @@ export default function CompetePage() {
         return [];
       }
 
-      const data = await response.json();
-      const executions = data?.executions || [];
+      const data = await readJson<{ executions?: RawExecution[] }>(response);
+      const executions = data.executions ?? [];
 
-      return executions.map((exec: any) => ({
+      return executions.map((exec) => ({
         id: exec.id,
-        documentId: exec.id,
-        stdout: exec.stdout || '',
-        stderr: exec.stderr || '',
+        documentId: exec.id ?? '',
+        stdout: exec.stdout ?? '',
+        stderr: exec.stderr ?? '',
         executionTime: typeof exec.executionTime === 'number' ? exec.executionTime : -1,
         processed: !!exec.processed,
         passed: typeof exec.passed === 'boolean' ? exec.passed : undefined,
         testCase: exec.testCase
           ? {
-              documentId: exec.testCase.id,
-              input: exec.testCase.input,
-              output: exec.testCase.output,
+              documentId: exec.testCase.id ?? '',
+              input: exec.testCase.input ?? '',
+              output: exec.testCase.output ?? '',
               hidden: !!exec.testCase.hidden,
               locked: !!exec.testCase.locked,
             }
@@ -182,22 +205,21 @@ export default function CompetePage() {
         return [];
       }
 
-      const data = await response.json();
-      const executionsArray = Array.isArray(data) ? data : data.data || [];
+      const data = await readJson<{ data?: RawExecution[] } | RawExecution[]>(response);
 
-      return executionsArray.map((exec: any) => ({
+      return unwrapList(data).map((exec) => ({
         id: exec.documentId,
-        documentId: exec.documentId,
-        stdout: exec.stdout || '',
-        stderr: exec.stderr || '',
+        documentId: exec.documentId ?? '',
+        stdout: exec.stdout ?? '',
+        stderr: exec.stderr ?? '',
         executionTime: typeof exec.executionTime === 'number' ? exec.executionTime : -1,
         processed: !!exec.processed,
         passed: typeof exec.passed === 'boolean' ? exec.passed : undefined,
         testCase: exec.testCase
           ? {
-              documentId: exec.testCase.documentId,
-              input: exec.testCase.input,
-              output: exec.testCase.output,
+              documentId: exec.testCase.documentId ?? '',
+              input: exec.testCase.input ?? '',
+              output: exec.testCase.output ?? '',
               hidden: !!exec.testCase.hidden,
               locked: !!exec.testCase.locked,
             }
@@ -225,12 +247,12 @@ export default function CompetePage() {
         return [];
       }
 
-      const submissionsData = await submissionsRes.json();
-      const submissionsArray = Array.isArray(submissionsData)
-        ? submissionsData
-        : submissionsData.data || [];
+      const submissionsData = await readJson<{ data?: Submission[] } | Submission[]>(
+        submissionsRes,
+      );
+      const submissionsArray = unwrapList(submissionsData);
 
-      const filteredSubmissions = submissionsArray.filter((submission: Submission) => {
+      const filteredSubmissions = submissionsArray.filter((submission) => {
         const mode = submission?.metadata?.mode;
         if (isTrainingMode) {
           return mode === 'practice';
@@ -279,13 +301,8 @@ export default function CompetePage() {
         }
       }
 
-      if (
-        loadCodeFromSubmission &&
-        filteredSubmissions.length > 0 &&
-        filteredSubmissions[0].code &&
-        !initialCodeLoadedRef.current
-      ) {
-        const latestSubmission = filteredSubmissions[0];
+      const latestSubmission = filteredSubmissions[0];
+      if (loadCodeFromSubmission && latestSubmission?.code && !initialCodeLoadedRef.current) {
         const storedUserCode = (latestSubmission.metadata as { userCode?: string } | undefined)
           ?.userCode;
         const submissionScaffold = getScaffold(
@@ -326,12 +343,10 @@ export default function CompetePage() {
           throw new Error('HTTP error fetching data');
         }
 
-        const problemData = await problemRes.json();
-        const languagesData = await languagesRes.json();
-        const loadedProblem = problemData.data || problemData;
-        const loadedLanguages: Language[] = Array.isArray(languagesData)
-          ? languagesData
-          : languagesData.data || [];
+        const problemData = await readJson<{ data?: Problem } | Problem>(problemRes);
+        const languagesData = await readJson<{ data?: Language[] } | Language[]>(languagesRes);
+        const loadedProblem = unwrapData(problemData);
+        const loadedLanguages = unwrapList(languagesData);
 
         problemRef.current = loadedProblem;
         setProblem(loadedProblem);
@@ -397,9 +412,8 @@ export default function CompetePage() {
           throw new Error(`HTTP error! status: ${response.status}`);
         }
 
-        const data = await response.json();
-        const allEvents = Array.isArray(data) ? data : data.data || [];
-        setEvents(allEvents);
+        const data = await readJson<{ data?: EventItem[] } | EventItem[]>(response);
+        setEvents(unwrapList(data));
       } catch (err) {
         console.error('Failed to load problems:', err);
       }
@@ -431,11 +445,11 @@ export default function CompetePage() {
   }, [pastProblems, problemId]);
 
   const previousProblem: EventProblem | null =
-    currentProblemIndex > 0 ? pastProblems[currentProblemIndex - 1] : null;
+    currentProblemIndex > 0 ? (pastProblems[currentProblemIndex - 1] ?? null) : null;
 
   const nextProblem: EventProblem | null =
     currentProblemIndex >= 0 && currentProblemIndex + 1 < pastProblems.length
-      ? pastProblems[currentProblemIndex + 1]
+      ? (pastProblems[currentProblemIndex + 1] ?? null)
       : null;
 
   useEffect(() => {
@@ -510,15 +524,15 @@ export default function CompetePage() {
 
       const updatedHasUnprocessed = latestSubmissions.some((sub) => {
         const executions = executionOverrides[sub.documentId]?.length
-          ? executionOverrides[sub.documentId]
-          : sub.executions || [];
+          ? (executionOverrides[sub.documentId] ?? [])
+          : (sub.executions ?? []);
 
         return executions.some((exec) => !exec.processed);
       });
 
       if (!updatedHasUnprocessed && latestSubmissions.length > 0) {
         const latestSub = latestSubmissions[0];
-        const latestExecutions = getSubmissionExecutions(latestSub);
+        const latestExecutions = latestSub ? getSubmissionExecutions(latestSub) : [];
 
         if (latestExecutions.length > 0) {
           const passed = latestExecutions.filter((exec: Execution) =>
@@ -612,18 +626,18 @@ export default function CompetePage() {
         }),
       });
 
-      const submissionData = await submissionRes.json();
+      const submissionData = await readJsonOr<ApiResult<{ data?: { documentId?: string } }>>(
+        submissionRes,
+        {},
+      );
+      const submissionId = submissionData.data?.documentId;
 
-      if (!submissionRes.ok || !submissionData?.data?.documentId) {
+      if (!submissionRes.ok || !submissionId) {
         const message =
-          submissionData?.error?.message ||
-          submissionData?.message ||
-          'Failed to create submission';
+          submissionData.error?.message ?? submissionData.message ?? 'Failed to create submission';
 
         throw new Error(message);
       }
-
-      const submissionId = submissionData.data.documentId;
 
       await fetchSubmissions();
       setActiveTab('results');
@@ -632,18 +646,17 @@ export default function CompetePage() {
         headers,
       });
 
-      const submitData = await submitRes.json();
+      const submitData = await readJsonOr<ApiResult<{ executions?: string[] }>>(submitRes, {});
 
       if (!submitRes.ok) {
         const message =
-          submitData?.error?.message || submitData?.message || 'Failed to submit for execution';
+          submitData.error?.message ?? submitData.message ?? 'Failed to submit for execution';
 
         throw new Error(message);
       }
 
-      if (submitData.executions && submitData.executions.length > 0) {
-        const executionIds = submitData.executions as string[];
-
+      const executionIds = submitData.executions ?? [];
+      if (executionIds.length > 0) {
         setExecutionIdsBySubmission((prev) => ({
           ...prev,
           [submissionId]: executionIds,

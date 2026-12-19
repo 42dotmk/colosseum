@@ -104,7 +104,10 @@ export function useCppLsp(enabled: boolean) {
       // Wait for WebSocket open (needed before we can send initialize)
       await new Promise<void>((resolve, reject) => {
         const ws = (lsp as unknown as { ws: WebSocket }).ws;
-        if (ws.readyState === WebSocket.OPEN) return resolve();
+        if (ws.readyState === WebSocket.OPEN) {
+          resolve();
+          return;
+        }
         ws.addEventListener('open', () => resolve(), { once: true });
         ws.addEventListener('error', () => reject(new Error('WebSocket error')), { once: true });
         ws.addEventListener('close', () => reject(new Error('WebSocket closed before open')), {

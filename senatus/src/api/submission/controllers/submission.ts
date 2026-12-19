@@ -1,3 +1,4 @@
+import type { StrapiInstance, RequestContext, UserIdentity } from '../../../utils/types';
 /**
  * submission controller
  */
@@ -13,7 +14,7 @@ import { calculateSubmissionScore } from '../../../utils/scoring';
 
 let queueClientPromise: Promise<Awaited<ReturnType<typeof connect>>> | null = null;
 
-const getQueueClient = async (strapi: any) => {
+const getQueueClient = async (strapi: StrapiInstance) => {
   if (!queueClientPromise) {
     queueClientPromise = connect(strapi.config.get('server.app.rabbitUrl'));
   }
@@ -26,7 +27,7 @@ const getQueueClient = async (strapi: any) => {
   }
 };
 
-const publishExecutionJob = async (strapi: any, msg: string, maxAttempts = 3) => {
+const publishExecutionJob = async (strapi: StrapiInstance, msg: string, maxAttempts = 3) => {
   let lastError: any = null;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -47,7 +48,7 @@ const publishExecutionJob = async (strapi: any, msg: string, maxAttempts = 3) =>
   throw lastError;
 };
 
-const getEventRegistrations = async (strapi: any, eventDocumentId: string) =>
+const getEventRegistrations = async (strapi: StrapiInstance, eventDocumentId: string) =>
   await strapi.documents('api::event-registration.event-registration').findMany({
     filters: {
       event: {
@@ -71,7 +72,7 @@ type CompetitionGuardOptions = {
   allowEndedPractice?: boolean;
 };
 
-const isUserRegisteredForEvent = (registrations: any[], user: any) =>
+const isUserRegisteredForEvent = (registrations: any[], user: UserIdentity | null | undefined) =>
   registrations.some((registration) => {
     const registrationUser = registration?.user;
     if (!registrationUser || !user) {
@@ -88,8 +89,8 @@ const isUserRegisteredForEvent = (registrations: any[], user: any) =>
   });
 
 const getCompetitionBlockReason = async (
-  strapi: any,
-  user: any,
+  strapi: StrapiInstance,
+  user: UserIdentity | null | undefined,
   event: any,
   options: CompetitionGuardOptions = {},
 ) => {
@@ -178,7 +179,7 @@ const getCompetitionBlockReason = async (
   return null;
 };
 
-const respondForbiddenWithReason = (ctx: any, reason: CompetitionBlockReason) => {
+const respondForbiddenWithReason = (ctx: RequestContext, reason: CompetitionBlockReason) => {
   ctx.status = 403;
   ctx.body = {
     error: {
@@ -195,7 +196,10 @@ const respondForbiddenWithReason = (ctx: any, reason: CompetitionBlockReason) =>
 
 const isInteractiveProblem = (problem: any) => !!(problem as any)?.isInteractive;
 
-const isOwnedByUser = (owner: any, user: any) => {
+const isOwnedByUser = (
+  owner: UserIdentity | null | undefined,
+  user: UserIdentity | null | undefined,
+) => {
   if (!owner || !user) {
     return false;
   }
@@ -307,7 +311,7 @@ const sanitizeSubmissionCollectionResponse = (response: any) => {
 
 // Resolves ctx.request.body.data.language to an explicit documentId relation in-place.
 // Accepts codeName ("gcc"), documentId string, or numeric id.
-const resolveLanguageInBody = async (ctx: any, strapi: any) => {
+const resolveLanguageInBody = async (ctx: RequestContext, strapi: StrapiInstance) => {
   const payload = ctx.request.body?.data;
   if (!payload?.language) return;
 

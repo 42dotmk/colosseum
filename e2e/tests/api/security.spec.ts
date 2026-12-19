@@ -1,10 +1,13 @@
 import { test, expect } from '@playwright/test';
 import {
+  ExecutionRow,
+  STRAPI,
+  TestCaseRow,
+  USERS,
   anonymous,
   createAdminSession,
   loginUser,
-  USERS,
-  STRAPI,
+  present,
   type Api,
 } from '../../helpers/api';
 import { SOLUTIONS, SUM_TESTS, World, submitAndWait } from '../../helpers/world';
@@ -47,7 +50,7 @@ test.describe('security, least privilege and multi-user isolation', () => {
     test('problem endpoint shows the sample only and drops locked tests', async () => {
       const res = await student.api.get(`/api/problems/${problemId}?populate=*`);
       expect(res.status).toBe(200);
-      const tests = res.body.data.testCases as any[];
+      const tests = res.body.data.testCases as TestCaseRow[];
       expect(tests).toHaveLength(2); // visible + hidden, locked is dropped
       const visible = tests.filter((t) => !t.hidden);
       const hidden = tests.filter((t) => t.hidden);
@@ -79,7 +82,7 @@ test.describe('security, least privilege and multi-user isolation', () => {
       const ex = await student.api.get(
         `/api/executions?filters[submission][documentId][$eq]=${studentSubmissionId}&populate[testCase]=true`,
       );
-      const hiddenRows = ex.body.data.filter((e: any) => e.testCase?.hidden);
+      const hiddenRows = ex.body.data.filter((e: ExecutionRow) => e.testCase?.hidden);
       expect(hiddenRows.length).toBeGreaterThan(0);
       for (const row of hiddenRows) {
         expect(row.stdout).toBe('');
@@ -87,7 +90,7 @@ test.describe('security, least privilege and multi-user isolation', () => {
         expect(row.testCase.input ?? null).toBeNull();
         expect(row.testCase.output ?? null).toBeNull();
       }
-      expect(ex.body.data.some((e: any) => e.testCase?.locked)).toBe(false);
+      expect(ex.body.data.some((e: ExecutionRow) => e.testCase?.locked)).toBe(false);
     });
 
     test('a participant program cannot read the hidden test inputs of its own submission', async () => {
@@ -102,7 +105,7 @@ test.describe('security, least privilege and multi-user isolation', () => {
       for (const e of run.executions) {
         expect(e.stdout).not.toContain('LEAK');
       }
-      const visible = run.executions.find((e) => !e.testCase?.hidden);
+      const visible = present(run.executions.find((e) => !e.testCase?.hidden));
       expect(visible.stdout).toContain('blocked');
     });
 

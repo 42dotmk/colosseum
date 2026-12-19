@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { LeaderboardResponse } from '../../types';
 import { REST_URL } from '@/config';
 import { Trophy } from 'lucide-react';
+import { readJson } from '@/lib/http';
 
 type LeaderboardProps = {
   activeTab: string;
@@ -37,7 +38,7 @@ export default function Leaderboard({ activeTab, eventId }: LeaderboardProps) {
           throw new Error(`HTTP error! status: ${response.status}`);
         }
 
-        const data = await response.json();
+        const data = await readJson<LeaderboardResponse>(response);
         setLeaderboard(data);
       } catch (err) {
         console.error('Failed to load leaderboard:', err);
@@ -61,7 +62,7 @@ export default function Leaderboard({ activeTab, eventId }: LeaderboardProps) {
           <div className="text-center py-16">
             <p className="text-sm text-destructive">{leaderboardError}</p>
           </div>
-        ) : leaderboard && leaderboard.leaderboardAvailable === false ? (
+        ) : leaderboard?.leaderboardAvailable === false ? (
           <div className="text-center py-16">
             <Trophy className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
             <h3 className="font-medium mb-1">Leaderboard locked</h3>

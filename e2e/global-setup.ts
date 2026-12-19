@@ -18,7 +18,12 @@ const USERS = {
 
 export default async function globalSetup() {
   const ctx = await request.newContext();
-  const sessions: any = { users: {} };
+  const sessions: {
+    users: Record<string, { jwt: string; id: number; documentId: string }>;
+    admin?: { jwt: string; tokenId: number; accessKey: string };
+  } = {
+    users: {},
+  };
 
   for (const [name, [identifier, password]] of Object.entries(USERS)) {
     const res = await ctx.post(`${STRAPI}/api/auth/local`, { data: { identifier, password } });

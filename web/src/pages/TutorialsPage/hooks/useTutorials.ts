@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { TutorialListItem } from '../types/TutorialListItem';
 import { REST_URL } from '@/config';
+import { readJson, unwrapList } from '@/lib/http';
 
 export default function useTutorials() {
   const [tutorials, setTutorials] = useState<TutorialListItem[]>([]);
@@ -32,9 +33,10 @@ export default function useTutorials() {
           throw new Error(`HTTP error! status: ${response.status}`);
         }
 
-        const payload = await response.json();
-        const entries = Array.isArray(payload) ? payload : payload.data || [];
-        setTutorials(entries);
+        const payload = await readJson<{ data?: TutorialListItem[] } | TutorialListItem[]>(
+          response,
+        );
+        setTutorials(unwrapList(payload));
       } catch (err) {
         console.error('Failed to load tutorials:', err);
         setError('Failed to load tutorials');

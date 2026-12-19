@@ -28,7 +28,11 @@ const token = (await created.json()).data;
 const headers = { Authorization: `Bearer ${token.accessKey}` };
 
 const list = async (path: string) =>
-  ((await (await ctx.get(`${STRAPI}${path}`, { headers })).json()).data ?? []) as any[];
+  ((await (await ctx.get(`${STRAPI}${path}`, { headers })).json()).data ?? []) as Array<{
+    documentId?: string;
+    id?: number;
+    testCases?: Array<{ documentId?: string }>;
+  }>;
 const del = async (path: string) => ctx.delete(`${STRAPI}${path}`, { headers });
 
 let removed = 0;

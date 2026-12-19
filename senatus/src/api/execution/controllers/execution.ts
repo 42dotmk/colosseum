@@ -1,3 +1,4 @@
+import type { UserIdentity } from '../../../utils/types';
 /**
  * execution controller
  */
@@ -5,7 +6,10 @@
 import { factories } from '@strapi/strapi';
 import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
 
-const isOwnedByUser = (owner: any, user: any) => {
+const isOwnedByUser = (
+  owner: UserIdentity | null | undefined,
+  user: UserIdentity | null | undefined,
+) => {
   if (!owner || !user) {
     return false;
   }
@@ -21,7 +25,7 @@ const isOwnedByUser = (owner: any, user: any) => {
   return false;
 };
 
-const getCurrentUserFilter = (user: any) => {
+const getCurrentUserFilter = (user: UserIdentity | null | undefined) => {
   if (user?.documentId) {
     return { documentId: user.documentId };
   }

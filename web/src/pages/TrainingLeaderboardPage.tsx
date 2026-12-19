@@ -9,6 +9,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Trophy } from 'lucide-react';
+import { readJson } from '@/lib/http';
 
 interface TrainingLeaderboardRow {
   rank: number;
@@ -46,7 +47,7 @@ export default function TrainingLeaderboardPage() {
           throw new Error(`HTTP error! status: ${response.status}`);
         }
 
-        const payload = await response.json();
+        const payload = await readJson<TrainingLeaderboardResponse>(response);
         setData(payload);
       } catch (err) {
         console.error('Failed to load training leaderboard:', err);

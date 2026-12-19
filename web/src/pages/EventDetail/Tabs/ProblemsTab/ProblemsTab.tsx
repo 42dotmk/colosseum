@@ -7,6 +7,7 @@ import TableRowComponent from './Table/TableRow';
 import { Problem, ProblemStatus, ProblemSubmission, SubmissionExecution } from '../../types';
 import { useEffect, useState } from 'react';
 import { REST_URL } from '@/config';
+import { readJson, unwrapList } from '@/lib/http';
 
 type ProblemsTabProps = {
   isRegisteredForEvent: boolean;
@@ -60,8 +61,8 @@ export default function ProblemsTab({
           return;
         }
 
-        const data = await response.json();
-        const submissions = (Array.isArray(data) ? data : data.data || []) as ProblemSubmission[];
+        const data = await readJson<{ data?: ProblemSubmission[] } | ProblemSubmission[]>(response);
+        const submissions = unwrapList(data);
 
         const latestByProblem = new Map<string, ProblemSubmission>();
         for (const submission of submissions) {
@@ -97,7 +98,7 @@ export default function ProblemsTab({
             return !testCase.hidden && !testCase.locked;
           };
 
-          const scopedCountFromProblem = (problem.testCases || []).filter((testCase: any) =>
+          const scopedCountFromProblem = (problem.testCases || []).filter((testCase) =>
             shouldUseInLiveStatus(testCase),
           ).length;
           const scopedExecutionResults = (latestSubmission.executions || []).filter((execution) =>

@@ -1,3 +1,4 @@
+import type { StrapiInstance } from './utils/types';
 import { connect } from '@colosseum/queue';
 import type { Core } from '@strapi/strapi';
 import { runDevSeed } from './seed/dev-seed';
@@ -9,7 +10,7 @@ const normalizeOutput = (value: unknown) =>
     .replace(/\r\n/g, '\n')
     .trim();
 
-const ensureDefaultTutorialExists = async (strapi: any) => {
+const ensureDefaultTutorialExists = async (strapi: StrapiInstance) => {
   const existing = await strapi.documents('api::tutorial.tutorial').findMany({
     filters: {
       title: {

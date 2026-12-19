@@ -58,7 +58,9 @@ export const executeMany = async (
   const lines = stdout.split(/\r?\n/);
   const line = lines.find((l) => l.startsWith('RESULT_JSON:'));
   if (!line) throw new Error(`no result from executioner: ${stdout.slice(-2000)}`);
-  const results = JSON.parse(line.slice('RESULT_JSON:'.length)) as any[];
+  const results = JSON.parse(line.slice('RESULT_JSON:'.length)) as Array<
+    Omit<Outcome, 'wallMs' | 'limitsLine' | 'passed'>
+  >;
   const limitsLine = lines.find((l) => l.includes('Limits for this execution'));
   return results.map((result) => ({
     ...result,
