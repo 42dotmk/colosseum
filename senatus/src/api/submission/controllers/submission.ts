@@ -5,7 +5,8 @@
 import { connect } from '@colosseum/queue';
 import { factories } from '@strapi/strapi'
 import { canUserRegisterForEvent, normalizeComparableIdentifiers } from '../../../utils/event-registration';
-import { getCurrentUser } from '../../../utils/current-user';
+import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
+import { calculateSubmissionScore } from '../../../utils/scoring';
 
 let queueClientPromise: Promise<Awaited<ReturnType<typeof connect>>> | null = null;
 
@@ -185,6 +186,23 @@ const respondForbiddenWithReason = (ctx: any, reason: CompetitionBlockReason) =>
   };
 };
 
+const respondInteractiveNotSupported = (ctx: any, problem: any) => {
+  ctx.status = 400;
+  ctx.body = {
+    error: {
+      status: 400,
+      name: 'ValidationError',
+      message: 'Interactive problem execution is not available yet',
+      details: {
+        code: 'INTERACTIVE_NOT_SUPPORTED',
+        problemDocumentId: problem?.documentId || null,
+      },
+    },
+  };
+};
+
+const isInteractiveProblem = (problem: any) => !!(problem as any)?.isInteractive;
+
 const isOwnedByUser = (owner: any, user: any) => {
   if (!owner || !user) {
     return false;
@@ -246,6 +264,32 @@ const sanitizeExecutionForParticipant = (execution: any) => {
 
   return nextExecution;
 };
+const isEventEnded = (event: any) => {
+  if (!event?.end) 
+    return false;
+  const endMs = new Date(event.end).getTime();
+  return !Number.isNaN(endMs) && endMs <= Date.now();
+};
+
+const submissionWithScore = (submission: any) => {
+  if (!submission?.problem) {
+    return submission;
+  }
+
+  const eventEnded = isEventEnded(submission.problem.event);
+
+  const { score, problemMaxScore } = calculateSubmissionScore(
+    submission.problem,
+    submission.executions || [],
+    eventEnded,
+  );
+
+  return {
+    ...submission,
+    score,
+    maxScore: problemMaxScore,
+  };
+};
 
 const sanitizeExecutionsForParticipant = (executions: any[]) =>
   (executions || [])
@@ -257,9 +301,16 @@ const sanitizeSubmissionForParticipant = (submission: any) => {
     return submission;
   }
 
+  const withScore =submissionWithScore(submission);
+  
+  if(!Array.isArray(withScore.executions))
+  {
+    return withScore;
+  }
+
   return {
-    ...submission,
-    executions: sanitizeExecutionsForParticipant(submission.executions),
+    ...withScore,
+    executions: sanitizeExecutionsForParticipant(withScore.executions),
   };
 };
 
@@ -280,9 +331,29 @@ export default factories.createCoreController('api::submission.submission', ({ s
   async find(ctx) {
     const user = await getCurrentUser(strapi, ctx);
     if (!user) {
+      // Admin-issued API tokens are trusted server-to-server credentials: Strapi already enforced their permissions
+      if (isApiTokenRequest(ctx)) {
+        return super.find(ctx);
+      }
       return ctx.unauthorized('Authentication required');
     }
-
+    ctx.query = {
+      ...ctx.query,
+      populate: {
+        ...(typeof ctx.query.populate === 'object' ? ctx.query.populate : {}),
+        language: true,
+        user: true,
+        problem: {
+          populate: {
+            testCases: true,
+            event: { fields: ['end'] },
+          },
+        },
+        executions: {
+          populate: { testCase: true },
+        },
+      },
+    };
     const response = (await super.find(ctx)) as any;
     const entries = Array.isArray(response?.data)
       ? response.data
@@ -341,6 +412,9 @@ export default factories.createCoreController('api::submission.submission', ({ s
   async findOne(ctx) {
     const user = await getCurrentUser(strapi, ctx);
     if (!user) {
+      if (isApiTokenRequest(ctx)) {
+        return super.findOne(ctx);
+      }
       return ctx.unauthorized('Authentication required');
     }
 
@@ -447,16 +521,25 @@ export default factories.createCoreController('api::submission.submission', ({ s
         return ctx.notFound('Submission not found');
       }
 
+      const problem = await strapi.documents('api::problem.problem').findOne({
+        documentId: submission?.problem?.documentId,
+        populate: ['event'],
+      });
+
+      if (!problem) {
+        return ctx.badRequest('Problem not found for this submission');
+      }
+
       const testCases = await strapi.documents('api::test-case.test-case').findMany({
         filters: {
-          problem: { documentId: submission.problem.documentId as any },
+          problem: { documentId: problem.documentId as any },
         }
       });
 
       const submissionMode = (submission?.metadata as any)?.mode;
       const isPracticeSubmission = submissionMode === 'practice';
       if (!isPracticeSubmission) {
-        const blockReason = await getCompetitionBlockReason(strapi, user, submission.problem?.event);
+        const blockReason = await getCompetitionBlockReason(strapi, user, problem?.event);
         if (blockReason) {
           respondForbiddenWithReason(ctx, blockReason);
           return;
@@ -502,6 +585,15 @@ export default factories.createCoreController('api::submission.submission', ({ s
         options: {
           language: submission.language.codeName,
           entrypointFile: submission.language.entrypoint,
+          // Requested limits; the executioner caps them to what its server can offer
+          // Always concrete, so every executioner applies the same limits (defaults from the platform, not the server)
+          maxCpuTime: submission.language.defaultMaxCpuTime ?? Number(process.env.DEFAULT_EXECUTION_TIME ?? 10),
+          maxMemory: submission.language.defaultMaxMemory ?? Number(process.env.DEFAULT_EXECUTION_MEMORY ?? 256),
+          ...(isInteractiveProblem(problem) ? {
+            interactive: '1',
+            interactorSource: (problem as any).interactorSource || '',
+            checkerSource: (problem as any).checkerSource || '',
+          } : {}),
         },
         metadata: {
           submissionId: submission.documentId,

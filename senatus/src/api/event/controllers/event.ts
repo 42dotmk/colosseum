@@ -9,7 +9,8 @@ import {
 	canUserSeeInviteOnlyEvent,
 	isRegistrationOpenNow,
 } from '../../../utils/event-registration';
-import { getCurrentUser } from '../../../utils/current-user';
+import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
+import { calculateSubmissionScore, calculateProblemSubmissionStats } from '../../../utils/scoring';
 
 type LeaderboardVisibilityMode = 'public_only_live' | 'full_live';
 
@@ -50,13 +51,14 @@ type SubmissionLike = {
 		username?: string;
 		email?: string;
 	};
-	problem?: {
+	problem?: ProblemLike;
+	executions?: ExecutionLike[];
+	event?: {
 		documentId: string;
 	};
-	executions?: ExecutionLike[];
 };
 
-type TrainingProblemLike = {
+export type TrainingProblemLike = {
 	documentId: string;
 	testCases?: TestCaseLike[];
 };
@@ -103,12 +105,12 @@ type EventQuestionLike = {
 
 const DEFAULT_POINTS = 100;
 
-const getSafeWeight = (value?: number) =>
+export const getSafeWeight = (value?: number) =>
 	typeof value === 'number' && value > 0 ? value : 1;
 
-const round2 = (value: number) => Math.round(value * 100) / 100;
+export const round2 = (value: number) => Math.round(value * 100) / 100;
 
-const isExecutionPassed = (execution?: ExecutionLike) => {
+export const isExecutionPassed = (execution?: ExecutionLike) => {
 	if (!execution?.processed) {
 		return false;
 	}
@@ -122,7 +124,7 @@ const isExecutionPassed = (execution?: ExecutionLike) => {
 	return stdout.length > 0 && stdout === expected;
 };
 
-const shouldUseTestCaseInLiveScore = (
+export const shouldUseTestCaseInLiveScore = (
 	problem: ProblemLike,
 	testCase: TestCaseLike,
 	eventEnded: boolean,
@@ -236,6 +238,10 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 	async find(ctx) {
 		const user = await getCurrentUser(strapi, ctx);
 		if (!user) {
+			// Admin-issued API tokens are trusted server-to-server credentials: Strapi already enforced their permissions
+			if (isApiTokenRequest(ctx)) {
+			  return super.find(ctx);
+			}
 			return ctx.unauthorized('Authentication required');
 		}
 
@@ -263,6 +269,9 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 	async findOne(ctx) {
 		const user = await getCurrentUser(strapi, ctx);
 		if (!user) {
+			if (isApiTokenRequest(ctx)) {
+			  return super.findOne(ctx);
+			}
 			return ctx.unauthorized('Authentication required');
 		}
 
@@ -278,9 +287,63 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 			return ctx.notFound('Event not found');
 		}
 
-		response.data = sanitizeEventForCompetitionView(event) as any;
+		const eventEnded = event.end ? new Date(event.end).getTime() <= Date.now() : false;
+
+		const submissions = (await strapi.documents('api::submission.submission').findMany({
+			filters: {
+				event: {
+					documentId:  event.documentId
+				},
+				user: {
+					documentId: user.documentId
+				}
+			},
+			populate: {
+				event:true,
+				problem: {
+					populate: {
+						testCases: true
+					}
+				},
+				executions: {
+					populate: {
+						testCase: true
+					}
+				}
+			},
+			sort: ['createdAt:asc'],
+			pagination: {
+				page: 1,
+				pageSize: 10000,
+			},
+		}) as SubmissionLike[]);
+
+		const sanitizedEvent = sanitizeEventForCompetitionView(event) as any;
+		sanitizedEvent.problems = (sanitizedEvent.problems || []).map((problem: any) => {
+			const submissionsForProblem=submissions
+				.filter((submission) => submission.problem?.documentId === problem.documentId)
+				.map((submission: any) => {
+					const result = calculateSubmissionScore(submission.problem, submission.executions || [], eventEnded);
+					return {
+						...submission,
+						score: result.score,
+						maxScore: result.problemMaxScore
+					}
+				}
+			);
+			return {
+				...problem,
+				...calculateProblemSubmissionStats(submissionsForProblem)
+			}	
+		});
+		
+		response.data=sanitizedEvent;
 
 		return response;
+
+		/*response.data = sanitizeEventForCompetitionView(event) as any;
+
+		return response;*/
 	},
 
 	async registrationStatus(ctx) {
@@ -447,11 +510,11 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 				answeredAt: record.answeredAt || record.createdAt,
 				askedBy: {
 					documentId: record.user?.documentId,
-					displayName: record.user?.username || record.user?.email || 'participant',
+					displayName: record.user?.username || 'participant',
 				},
 				answeredBy: {
 					documentId: record.answeredBy?.documentId,
-					displayName: record.answeredBy?.username || record.answeredBy?.email || 'organizer',
+					displayName: record.answeredBy?.username || 'organizer',
 				},
 			})),
 		};
@@ -588,7 +651,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 		);
 
 		const problemById = new Map(uniqueProblems.map((problem) => [problem.documentId, problem]));
-		const usersById = new Map<string, { documentId: string; username?: string; email?: string }>();
+		const usersById = new Map<string, { documentId: string; username?: string }>();
 
 		const byUserProblem = new Map<string, {
 			solved: boolean;
@@ -675,7 +738,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 		}
 
 		const rows = new Map<string, {
-			user: { documentId: string; username?: string; email?: string; displayName: string };
+			user: { documentId: string; username?: string; displayName: string };
 			solvedCount: number;
 			totalTime: number;
 		}>();
@@ -687,14 +750,13 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 
 			const [userId] = key.split('::');
 			const userRecord = usersById.get(userId);
-			const displayName = userRecord?.username || userRecord?.email || `user-${userId.slice(0, 8)}`;
+			const displayName = userRecord?.username || `user-${userId.slice(0, 8)}`;
 
 			if (!rows.has(userId)) {
 				rows.set(userId, {
 					user: {
 						documentId: userId,
 						username: userRecord?.username,
-						email: userRecord?.email,
 						displayName,
 					},
 					solvedCount: 0,
@@ -731,6 +793,13 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 
 		if (!eventId) {
 			return ctx.badRequest('Missing event id');
+		}
+
+		// The route is not protected by the auth middleware (auth: false), so require a user here:
+		// the leaderboard lists participants and must not be readable anonymously.
+		const requester = await getCurrentUser(strapi, ctx);
+		if (!requester) {
+			return ctx.unauthorized('Authentication required');
 		}
 
 		const event = await strapi.documents('api::event.event').findOne({
@@ -831,45 +900,12 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 			if (!problem) {
 				continue;
 			}
-
-			const scopedCases = (problem.testCases || []).filter((testCase) =>
-				shouldUseTestCaseInLiveScore(problem, testCase, eventEnded),
+						
+			const { score, totalExecutionTime, problemMaxScore } = calculateSubmissionScore(
+				problem,
+				submission.executions || [],
+				eventEnded,
 			);
-
-			const totalWeight = scopedCases.reduce(
-				(sum, testCase) => sum + getSafeWeight(testCase.weight),
-				0,
-			);
-
-			const executionMap = new Map(
-				(submission.executions || [])
-					.filter((execution) => execution.testCase?.documentId)
-					.map((execution) => [execution.testCase!.documentId, execution]),
-			);
-
-			let passedWeight = 0;
-			let totalExecutionTime = 0;
-
-			for (const testCase of scopedCases) {
-				const execution = executionMap.get(testCase.documentId);
-				if (!execution?.processed) {
-					continue;
-				}
-
-				const testWeight = getSafeWeight(testCase.weight);
-
-				if (isExecutionPassed(execution)) {
-					passedWeight += testWeight;
-				}
-
-				if (typeof execution.executionTime === 'number' && execution.executionTime >= 0) {
-					totalExecutionTime += execution.executionTime;
-				}
-			}
-
-			const problemMaxScore = problem.points || DEFAULT_POINTS;
-			const rawScore = totalWeight > 0 ? (passedWeight / totalWeight) * problemMaxScore : 0;
-			const score = round2(rawScore);
 			const createdAtTs = submission.createdAt ? new Date(submission.createdAt).getTime() : Number.MAX_SAFE_INTEGER;
 
 			const key = `${submission.user.documentId}::${problem.documentId}`;
@@ -889,7 +925,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 			}
 		}
 
-		const usersById = new Map<string, { documentId: string; username?: string; email?: string }>();
+		const usersById = new Map<string, { documentId: string; username?: string }>();
 		submissions.forEach((submission) => {
 			if (submission.user?.documentId && !usersById.has(submission.user.documentId)) {
 				usersById.set(submission.user.documentId, submission.user);
@@ -905,13 +941,12 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 				usersById.set(registration.user.documentId, {
 					documentId: registration.user.documentId,
 					username: registration.user.username,
-					email: registration.user.email,
 				});
 			}
 		});
 
 		const rows = new Map<string, {
-			user: { documentId: string; username?: string; email?: string; displayName: string };
+			user: { documentId: string; username?: string; displayName: string };
 			totalScore: number;
 			solvedCount: number;
 			totalTime: number;
@@ -922,14 +957,13 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 		for (const [key, best] of bestByUserProblem.entries()) {
 			const [userId] = key.split('::');
 			const user = usersById.get(userId);
-			const displayName = user?.username || user?.email || `user-${userId.slice(0, 8)}`;
+			const displayName = user?.username || `user-${userId.slice(0, 8)}`;
 
 			if (!rows.has(userId)) {
 				rows.set(userId, {
 					user: {
 						documentId: userId,
 						username: user?.username,
-						email: user?.email,
 						displayName,
 					},
 					totalScore: 0,
@@ -966,14 +1000,12 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 
 			const displayName =
 				registrationUser.username ||
-				registrationUser.email ||
 				`user-${registrationUser.documentId.slice(0, 8)}`;
 
 			rows.set(registrationUser.documentId, {
 				user: {
 					documentId: registrationUser.documentId,
 					username: registrationUser.username,
-					email: registrationUser.email,
 					displayName,
 				},
 				totalScore: 0,
