@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useLocation } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -33,16 +33,19 @@ interface TestCase {
 }
 
 interface Execution {
+  id?: string;
   documentId: string;
   stdout: string;
   stderr: string;
   executionTime: number;
   processed: boolean;
+  passed?: boolean;
   testCase?: {
     documentId: string;
     input: string;
     output: string;
     hidden: boolean;
+    locked?: boolean;
   };
 }
 
@@ -50,6 +53,10 @@ interface Submission {
   documentId: string;
   code: string;
   createdAt: string;
+  metadata?: {
+    mode?: string;
+    sourceEvent?: string;
+  };
   language: {
     documentId: string;
     name: string;
@@ -60,6 +67,7 @@ interface Submission {
 
 export default function CompetePage() {
   const { problemId } = useParams();
+  const location = useLocation();
   const { toast } = useToast();
   const [code, setCode] = useState('// Write your solution here\n');
   const [selectedLanguage, setSelectedLanguage] = useState<string>('');
@@ -69,12 +77,128 @@ export default function CompetePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [executionIdsBySubmission, setExecutionIdsBySubmission] = useState<Record<string, string[]>>({});
+  const [executionOverrides, setExecutionOverrides] = useState<Record<string, Execution[]>>({});
   const [activeTab, setActiveTab] = useState('description');
   const pollingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const initialCodeLoadedRef = useRef(false);
+  const query = new URLSearchParams(location.search);
+  const isViewMode = query.get('mode') === 'view';
+  const isTrainingMode = query.get('mode') === 'training';
+
+  const isExecutionPassed = (exec: Execution) => {
+    if (!exec.processed) {
+      return false;
+    }
+
+    if (typeof exec.passed === 'boolean') {
+      return exec.passed;
+    }
+
+    return exec.stdout?.trim() === exec.testCase?.output?.trim();
+  };
+
+  const getSubmissionExecutions = (submission: Submission) =>
+    executionOverrides[submission.documentId]?.length
+      ? executionOverrides[submission.documentId]
+      : (submission.executions || []);
+
+  const fetchExecutionResults = async (ids: string[]): Promise<Execution[]> => {
+    if (!ids.length) {
+      return [];
+    }
+
+    try {
+      const token = localStorage.getItem('jwt');
+      const headers = {
+        Authorization: token ? `Bearer ${token}` : '',
+      };
+
+      const response = await fetch(
+        `${REST_URL}/submissions/executions?ids=${ids.join(',')}`,
+        { headers }
+      );
+
+      if (!response.ok) {
+        return [];
+      }
+
+      const data = await response.json();
+      const executions = data?.executions || [];
+
+      return executions.map((exec: any) => ({
+        id: exec.id,
+        documentId: exec.id,
+        stdout: exec.stdout || '',
+        stderr: exec.stderr || '',
+        executionTime: typeof exec.executionTime === 'number' ? exec.executionTime : -1,
+        processed: !!exec.processed,
+        passed: typeof exec.passed === 'boolean' ? exec.passed : undefined,
+        testCase: exec.testCase
+          ? {
+              documentId: exec.testCase.id,
+              input: exec.testCase.input,
+              output: exec.testCase.output,
+              hidden: !!exec.testCase.hidden,
+              locked: !!exec.testCase.locked,
+            }
+          : undefined,
+      }));
+    } catch (err) {
+      console.error('Failed to fetch execution results:', err);
+      return [];
+    }
+  };
+
+  const fetchExecutionsForSubmission = async (submissionId: string): Promise<Execution[]> => {
+    if (!submissionId) {
+      return [];
+    }
+
+    try {
+      const token = localStorage.getItem('jwt');
+      const headers = {
+        Authorization: token ? `Bearer ${token}` : '',
+      };
+
+      const response = await fetch(
+        `${REST_URL}/executions?filters[submission][documentId][$eq]=${submissionId}&populate[testCase]=*&sort=createdAt:asc`,
+        { headers }
+      );
+
+      if (!response.ok) {
+        return [];
+      }
+
+      const data = await response.json();
+      const executionsArray = Array.isArray(data) ? data : (data.data || []);
+
+      return executionsArray.map((exec: any) => ({
+        id: exec.documentId,
+        documentId: exec.documentId,
+        stdout: exec.stdout || '',
+        stderr: exec.stderr || '',
+        executionTime: typeof exec.executionTime === 'number' ? exec.executionTime : -1,
+        processed: !!exec.processed,
+        passed: typeof exec.passed === 'boolean' ? exec.passed : undefined,
+        testCase: exec.testCase
+          ? {
+              documentId: exec.testCase.documentId,
+              input: exec.testCase.input,
+              output: exec.testCase.output,
+              hidden: !!exec.testCase.hidden,
+              locked: !!exec.testCase.locked,
+            }
+          : undefined,
+      }));
+    } catch (err) {
+      console.error('Failed to fetch executions for submission:', err);
+      return [];
+    }
+  };
 
   // Fetch submissions from API
-  const fetchSubmissions = async (loadCodeFromSubmission = false) => {
+  const fetchSubmissions = async (loadCodeFromSubmission = false): Promise<Submission[]> => {
     try {
       const token = localStorage.getItem('jwt');
       const headers = {
@@ -82,26 +206,81 @@ export default function CompetePage() {
       };
 
       const submissionsRes = await fetch(
-        `${REST_URL}/submissions?filters[problem][documentId][$eq]=${problemId}&populate[language]=*&populate[executions][populate][testCase][fields][0]=documentId&populate[executions][populate][testCase][fields][1]=input&populate[executions][populate][testCase][fields][2]=output&populate[executions][populate][testCase][fields][3]=hidden&sort=createdAt:desc`,
+        `${REST_URL}/submissions?filters[problem][documentId][$eq]=${problemId}&populate[language]=*&populate[executions][populate][testCase][fields][0]=documentId&populate[executions][populate][testCase][fields][1]=input&populate[executions][populate][testCase][fields][2]=output&populate[executions][populate][testCase][fields][3]=hidden&populate[executions][populate][testCase][fields][4]=locked&sort=createdAt:desc`,
         { headers }
       );
 
       if (submissionsRes.ok) {
         const submissionsData = await submissionsRes.json();
         const submissionsArray = Array.isArray(submissionsData) ? submissionsData : (submissionsData.data || []);
-        setSubmissions(submissionsArray);
+        const filteredSubmissions = submissionsArray.filter((submission: Submission) => {
+          const mode = submission?.metadata?.mode;
+          if (isTrainingMode) {
+            return mode === 'practice';
+          }
+
+          return mode !== 'practice';
+        });
+
+        setSubmissions(filteredSubmissions);
+
+        const submissionsWithoutExecutions = filteredSubmissions.filter(
+          (submission: Submission) => !submission.executions || submission.executions.length === 0
+        );
+
+        if (submissionsWithoutExecutions.length > 0) {
+          const fallbackResults = await Promise.all(
+            submissionsWithoutExecutions.map(async (submission: Submission) => {
+              const executions = await fetchExecutionsForSubmission(submission.documentId);
+              return { submissionId: submission.documentId, executions };
+            })
+          );
+
+          const nextOverrides: Record<string, Execution[]> = {};
+          const nextExecutionIds: Record<string, string[]> = {};
+
+          for (const result of fallbackResults) {
+            if (!result.executions.length) {
+              continue;
+            }
+
+            nextOverrides[result.submissionId] = result.executions;
+            nextExecutionIds[result.submissionId] = result.executions
+              .map((exec: Execution) => exec.documentId)
+              .filter(Boolean);
+          }
+
+          if (Object.keys(nextOverrides).length > 0) {
+            setExecutionOverrides((prev) => ({
+              ...prev,
+              ...nextOverrides,
+            }));
+          }
+
+          if (Object.keys(nextExecutionIds).length > 0) {
+            setExecutionIdsBySubmission((prev) => ({
+              ...prev,
+              ...nextExecutionIds,
+            }));
+          }
+        }
         
         // Load code from latest submission only on initial load or when explicitly requested
-        if (loadCodeFromSubmission && submissionsArray.length > 0 && submissionsArray[0].code && !initialCodeLoadedRef.current) {
-          setCode(submissionsArray[0].code);
-          if (submissionsArray[0].language?.documentId) {
-            setSelectedLanguage(submissionsArray[0].language.documentId);
+        if (loadCodeFromSubmission && filteredSubmissions.length > 0 && filteredSubmissions[0].code && !initialCodeLoadedRef.current) {
+          setCode(filteredSubmissions[0].code);
+          if (filteredSubmissions[0].language?.documentId) {
+            setSelectedLanguage(filteredSubmissions[0].language.documentId);
           }
           initialCodeLoadedRef.current = true;
         }
+
+        return filteredSubmissions;
       }
+
+      return [];
     } catch (err) {
       console.error('Failed to fetch submissions:', err);
+      return [];
     }
   };
 
@@ -133,7 +312,9 @@ export default function CompetePage() {
         setLanguages(Array.isArray(languagesData) ? languagesData : (languagesData.data || []));
         
         // Fetch user's submissions and load code from latest submission
-        await fetchSubmissions(true);
+        if (!isViewMode) {
+          await fetchSubmissions(true);
+        }
       } catch (err) {
         console.error('Failed to load problem:', err);
         setError('Failed to load problem');
@@ -142,10 +323,10 @@ export default function CompetePage() {
       }
     };
     fetchData();
-  }, [problemId]);
+  }, [problemId, isViewMode, isTrainingMode]);
 
   const testCases = problem?.testCases || [];
-  const publicTestCases = testCases.filter((tc: TestCase) => !tc.hidden);
+  const publicTestCases = testCases.filter((tc: TestCase) => !tc.hidden && !tc.locked);
 
   useEffect(() => {
     if (languages.length > 0 && !selectedLanguage) {
@@ -174,11 +355,25 @@ export default function CompetePage() {
 
   // Poll submissions for updates
   useEffect(() => {
-    if (submissions.length === 0) return;
+    if (isViewMode) {
+      if (pollingIntervalRef.current) {
+        clearInterval(pollingIntervalRef.current);
+        pollingIntervalRef.current = null;
+      }
+      return;
+    }
+
+    if (submissions.length === 0) {
+      if (pollingIntervalRef.current) {
+        clearInterval(pollingIntervalRef.current);
+        pollingIntervalRef.current = null;
+      }
+      return;
+    }
 
     // Check if any submission has unprocessed executions
     const hasUnprocessed = submissions.some(sub => 
-      sub.executions?.some(exec => !exec.processed)
+      getSubmissionExecutions(sub).some(exec => !exec.processed)
     );
 
     if (!hasUnprocessed) {
@@ -190,23 +385,38 @@ export default function CompetePage() {
     }
 
     const pollSubmissions = async () => {
-      await fetchSubmissions();
+      const latestSubmissions = await fetchSubmissions();
+
+      const executionEntries = Object.entries(executionIdsBySubmission);
+      if (executionEntries.length > 0) {
+        for (const [submissionId, ids] of executionEntries) {
+          const results = await fetchExecutionResults(ids);
+          if (results.length > 0) {
+            setExecutionOverrides((prev) => ({
+              ...prev,
+              [submissionId]: results,
+            }));
+          }
+        }
+      }
       
       // Check if all done and show toast
-      const updatedHasUnprocessed = submissions.some(sub => 
-        sub.executions?.some(exec => !exec.processed)
-      );
+      const updatedHasUnprocessed = latestSubmissions.some(sub => {
+        const executions = executionOverrides[sub.documentId]?.length
+          ? executionOverrides[sub.documentId]
+          : (sub.executions || []);
+        return executions.some(exec => !exec.processed);
+      });
       
-      if (!updatedHasUnprocessed && submissions.length > 0) {
-        const latestSub = submissions[0];
-        if (latestSub.executions) {
-          const passed = latestSub.executions.filter((exec: Execution) => 
-            exec.stdout?.trim() === exec.testCase?.output?.trim()
-          ).length;
+      if (!updatedHasUnprocessed && latestSubmissions.length > 0) {
+        const latestSub = latestSubmissions[0];
+        const latestExecutions = getSubmissionExecutions(latestSub);
+        if (latestExecutions.length > 0) {
+          const passed = latestExecutions.filter((exec: Execution) => isExecutionPassed(exec)).length;
           toast({
             title: 'Execution Complete',
-            description: `${passed}/${latestSub.executions.length} test cases passed`,
-            variant: passed === latestSub.executions.length ? 'default' : 'destructive',
+            description: `${passed}/${latestExecutions.length} test cases passed`,
+            variant: passed === latestExecutions.length ? 'default' : 'destructive',
           });
         }
       }
@@ -219,9 +429,17 @@ export default function CompetePage() {
         clearInterval(pollingIntervalRef.current);
       }
     };
-  }, [submissions, toast]);
+  }, [submissions, executionIdsBySubmission, executionOverrides, toast, isViewMode]);
 
   const handleSubmit = async () => {
+    if (isViewMode) {
+      toast({
+        title: 'View mode',
+        description: 'Submissions are disabled for this problem view.',
+      });
+      return;
+    }
+
     if (!selectedLanguage) {
       toast({
         title: 'No language selected',
@@ -248,12 +466,27 @@ export default function CompetePage() {
             problem: problemId,
             language: selectedLanguage,
             code,
+            metadata: {
+              mode: isTrainingMode ? 'practice' : 'competition',
+            },
+            mode: isTrainingMode ? 'practice' : 'competition',
           },
         }),
       });
 
       const submissionData = await submissionRes.json();
+      if (!submissionRes.ok || !submissionData?.data?.documentId) {
+        const message =
+          submissionData?.error?.message ||
+          submissionData?.message ||
+          'Failed to create submission';
+        throw new Error(message);
+      }
+
       const submissionId = submissionData.data.documentId;
+
+      await fetchSubmissions();
+      setActiveTab('results');
 
       // Submit for execution
       const submitRes = await fetch(`${REST_URL}/submissions/submit?id=${submissionId}`, {
@@ -261,21 +494,44 @@ export default function CompetePage() {
       });
 
       const submitData = await submitRes.json();
+      if (!submitRes.ok) {
+        const message =
+          submitData?.error?.message ||
+          submitData?.message ||
+          'Failed to submit for execution';
+        throw new Error(message);
+      }
+
       console.log('Submit response:', submitData);
 
       if (submitData.executions && submitData.executions.length > 0) {
+        const executionIds = submitData.executions as string[];
+        setExecutionIdsBySubmission((prev) => ({
+          ...prev,
+          [submissionId]: executionIds,
+        }));
+
+        const immediateResults = await fetchExecutionResults(executionIds);
+        if (immediateResults.length > 0) {
+          setExecutionOverrides((prev) => ({
+            ...prev,
+            [submissionId]: immediateResults,
+          }));
+        }
+
         // Fetch updated submissions
         await fetchSubmissions();
-        // Switch to submissions tab
-        setActiveTab('results');
         toast({
           title: 'Submitted!',
           description: 'Your code is being executed...',
         });
       } else {
-        throw new Error('No executions returned');
+        await fetchSubmissions();
+        throw new Error('No executions were queued');
       }
     } catch (err) {
+      await fetchSubmissions();
+      setActiveTab('results');
       toast({
         title: 'Submission failed',
         description: err instanceof Error ? err.message : 'Please try again',
@@ -310,7 +566,7 @@ export default function CompetePage() {
       <div className="flex items-center justify-between mb-3 pb-3 border-b">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="icon" asChild className="-ml-2">
-            <Link to="/">
+            <Link to={isTrainingMode ? '/training' : '/'}>
               <ArrowLeft className="h-4 w-4" />
             </Link>
           </Button>
@@ -331,12 +587,24 @@ export default function CompetePage() {
               ))}
             </SelectContent>
           </Select>
-          <Button onClick={handleSubmit} disabled={isSubmitting} size="sm">
+          <Button onClick={handleSubmit} disabled={isSubmitting || isViewMode} size="sm">
             <Play className="mr-1.5 h-3.5 w-3.5" />
-            {isSubmitting ? 'Running...' : 'Run'}
+            {isViewMode ? 'View only' : (isSubmitting ? 'Running...' : 'Run')}
           </Button>
         </div>
       </div>
+
+      {isViewMode && (
+        <div className="mb-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
+          This problem is opened in view mode from a past event. Submissions are disabled.
+        </div>
+      )}
+
+      {isTrainingMode && (
+        <div className="mb-3 rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-primary">
+          Training mode: submissions are treated as practice and do not affect contest leaderboard.
+        </div>
+      )}
 
       {/* Main content - two panel layout */}
       <div className="flex-1 grid grid-cols-2 gap-3 min-h-0">
@@ -347,12 +615,14 @@ export default function CompetePage() {
               <TabsList className="h-8">
                 <TabsTrigger value="description" className="text-xs px-3 h-7">Problem</TabsTrigger>
                 <TabsTrigger value="testcases" className="text-xs px-3 h-7">Tests</TabsTrigger>
-                <TabsTrigger value="results" className="text-xs px-3 h-7">
-                  Results
-                  {submissions.length > 0 && (
-                    <span className="ml-1.5 text-xs text-muted-foreground">({submissions.length})</span>
-                  )}
-                </TabsTrigger>
+                {!isViewMode && (
+                  <TabsTrigger value="results" className="text-xs px-3 h-7">
+                    Results
+                    {submissions.length > 0 && (
+                      <span className="ml-1.5 text-xs text-muted-foreground">({submissions.length})</span>
+                    )}
+                  </TabsTrigger>
+                )}
               </TabsList>
             </div>
             
@@ -397,6 +667,7 @@ export default function CompetePage() {
                 </div>
               </TabsContent>
               
+              {!isViewMode && (
               <TabsContent value="results" className="mt-0 h-full">
                 <div className="space-y-4">
                   {submissions.length === 0 ? (
@@ -408,10 +679,13 @@ export default function CompetePage() {
                     </div>
                   ) : (
                     submissions.map((submission, subIndex) => {
-                      const executions = submission.executions || [];
+                      const executions = getSubmissionExecutions(submission);
                       const hasUnprocessed = executions.some(exec => !exec.processed);
+                      const hasQueueFailure = executions.some((exec: Execution) =>
+                        typeof exec.stderr === 'string' && exec.stderr.includes('Queue publish failed')
+                      );
                       const passedCount = executions.filter((exec: Execution) => 
-                        exec.processed && exec.stdout?.trim() === exec.testCase?.output?.trim()
+                        isExecutionPassed(exec)
                       ).length;
 
                       return (
@@ -431,6 +705,10 @@ export default function CompetePage() {
                                   <Loader2 className="h-3 w-3 animate-spin" />
                                   Running
                                 </Badge>
+                              ) : hasQueueFailure ? (
+                                <Badge variant="destructive" className="text-xs">
+                                  Queue unavailable
+                                </Badge>
                               ) : (
                                 <Badge 
                                   variant="outline"
@@ -449,8 +727,7 @@ export default function CompetePage() {
 
                           <div className="space-y-2 ml-3 pl-3 border-l">
                             {executions.map((execution, index) => {
-                              const isPassed = execution.processed && 
-                                execution.stdout?.trim() === execution.testCase?.output?.trim();
+                              const isPassed = isExecutionPassed(execution);
                               const isFailed = execution.processed && !isPassed;
                               const isRunning = !execution.processed;
 
@@ -499,22 +776,30 @@ export default function CompetePage() {
                                         </>
                                       )}
                                       
-                                      <div>
-                                        <div className="text-xs text-muted-foreground mb-1">Output</div>
-                                        <pre className={cn(
-                                          "text-xs p-2 rounded font-mono overflow-x-auto",
-                                          isPassed ? "bg-emerald-500/10 text-emerald-400" : "bg-destructive/10 text-destructive"
-                                        )}>
-                                          {execution.stdout || '(empty)'}
-                                        </pre>
-                                      </div>
-                                      
-                                      {execution.stderr && (
-                                        <div>
-                                          <div className="text-xs text-destructive mb-1">Error</div>
-                                          <pre className="text-xs bg-destructive/10 text-destructive p-2 rounded font-mono overflow-x-auto">
-                                            {execution.stderr}
-                                          </pre>
+                                      {!execution.testCase?.hidden ? (
+                                        <>
+                                          <div>
+                                            <div className="text-xs text-muted-foreground mb-1">Output</div>
+                                            <pre className={cn(
+                                              "text-xs p-2 rounded font-mono overflow-x-auto",
+                                              isPassed ? "bg-emerald-500/10 text-emerald-400" : "bg-destructive/10 text-destructive"
+                                            )}>
+                                              {execution.stdout || '(empty)'}
+                                            </pre>
+                                          </div>
+
+                                          {execution.stderr && (
+                                            <div>
+                                              <div className="text-xs text-destructive mb-1">Error</div>
+                                              <pre className="text-xs bg-destructive/10 text-destructive p-2 rounded font-mono overflow-x-auto">
+                                                {execution.stderr}
+                                              </pre>
+                                            </div>
+                                          )}
+                                        </>
+                                      ) : (
+                                        <div className="text-xs text-muted-foreground italic">
+                                          Execution details are hidden for hidden tests.
                                         </div>
                                       )}
                                       
@@ -536,6 +821,7 @@ export default function CompetePage() {
                   )}
                 </div>
               </TabsContent>
+              )}
             </div>
           </Tabs>
         </Card>
