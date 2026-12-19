@@ -124,7 +124,7 @@ export default {
         answeredAt: record.answeredAt || record.createdAt,
         answeredBy: {
           documentId: record.answeredBy?.documentId,
-          displayName: record.answeredBy?.username || record.answeredBy?.email || 'organizer',
+          displayName: record.answeredBy?.username || 'organizer',
         },
       })),
     };
