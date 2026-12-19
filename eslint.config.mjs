@@ -79,7 +79,14 @@ export default defineConfig([
     },
   },
   {
-    files: ['client/src/**/*.{js,jsx,ts,tsx}', 'web/src/**/*.{js,jsx,ts,tsx}'],
+    files: ['**/*.cjs'],
+
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
+  {
+    files: ['web/src/**/*.{js,jsx,ts,tsx}'],
 
     languageOptions: {
       globals: {
@@ -129,16 +136,7 @@ export default defineConfig([
     },
   },
   {
-    files: [
-      'client/*.config.{js,mjs,cjs,ts}',
-      'client/codegen.ts',
-
-      'web/*.config.{js,mjs,cjs,ts}',
-      'web/codegen.ts',
-
-      '*.config.{js,mjs,cjs,ts}',
-      '*.mjs',
-    ],
+    files: ['web/*.config.{js,mjs,cjs,ts}', 'web/codegen.ts', '*.config.{js,mjs,cjs,ts}', '*.mjs'],
 
     languageOptions: {
       globals: {

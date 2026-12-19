@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Home, Trophy, Terminal, LogOut, User } from 'lucide-react';
+import { Home, Terminal, Trophy, LogOut, User, GraduationCap, BookOpenText } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface LayoutProps {
@@ -23,7 +23,10 @@ export default function Layout({ children }: LayoutProps) {
 
   const navigation = [
     { name: 'Events', href: '/', icon: Home },
-    { name: 'Leaderboard', href: '/leaderboard', icon: Trophy },
+    { name: 'Training', href: '/training', icon: GraduationCap },
+    { name: 'Tutorials', href: '/tutorials', icon: BookOpenText },
+    { name: 'Leaderboard', href: '/training/leaderboard', icon: Trophy },
+    // { name: 'Leaderboard', href: '/leaderboard', icon: Trophy },
   ];
 
   const isActive = (path: string) => location.pathname === path;
@@ -67,6 +70,7 @@ export default function Layout({ children }: LayoutProps) {
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" className="relative h-9 w-9 rounded-full">
                     <Avatar className="h-8 w-8">
+                      <AvatarImage src={user.avatarUrl} alt={user.username} />
                       <AvatarFallback className="bg-secondary text-foreground text-xs font-medium">
                         {user.username.substring(0, 2).toUpperCase()}
                       </AvatarFallback>
@@ -81,9 +85,11 @@ export default function Layout({ children }: LayoutProps) {
                     </div>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem>
-                    <User className="mr-2 h-4 w-4" />
-                    Profile
+                  <DropdownMenuItem asChild>
+                    <Link to="/profile">
+                      <User className="mr-2 h-4 w-4" />
+                      Profile
+                    </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={logout} className="text-destructive">

@@ -56,7 +56,6 @@
     "runtimes:pull": "cd executioner/runtimes/languages && ./pull.sh",
     "runtimes:build": "cd executioner/runtimes/languages && ./build.sh",
     "prepare": "husky",
-    "prepareClientHusky": "husky client/.husky",
     "prepareSenatusHusky": "husky senatus/.husky"
   }
 }
