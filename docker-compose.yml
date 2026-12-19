@@ -27,8 +27,8 @@ services:
       - db
     volumes:
       - strapi_uploads:/app/public/uploads
-  client:
-    image: ghcr.io/42dotmk/colosseum-client-prod:${IMAGE_TAG:-latest}
+  web:
+    image: ghcr.io/42dotmk/colosseum-web:${IMAGE_TAG:-latest}
     ports:
       - 3333:80
 
