@@ -1,5 +1,4 @@
-
-export default  {
+export default {
   routes: [
     {
       method: 'POST',
@@ -13,6 +12,14 @@ export default  {
       method: 'GET',
       path: '/submissions/submit',
       handler: 'submission.submit',
+      config: {
+        auth: false,
+      },
+    },
+    {
+      method: 'GET',
+      path: '/submissions/executions',
+      handler: 'submission.getExecutions',
       config: {
         auth: false,
       },

@@ -3,45 +3,68 @@
  */
 
 import { connect } from '@colosseum/queue';
-import { factories } from '@strapi/strapi'
+import { factories } from '@strapi/strapi';
 
 export default factories.createCoreController('api::submission.submission', ({ strapi }) => ({
   async submit(ctx) {
     try {
       ctx.body = ctx.request.query;
-      const id = parseInt(ctx.request.query.id as string);
+
+      const id = ctx.request.query.id as string;
       if (!id) {
-        ctx.body = 'Please provide an id';
+        ctx.body = { error: 'No submission id provided' };
         return;
       }
-      const entry = await strapi.entityService.findOne('api::submission.submission', id, {
+
+      const submission = await strapi.documents('api::submission.submission').findOne({
+        documentId: id,
         populate: ['user', 'problem', 'language'],
       });
 
-      const testCases = await strapi.entityService.findMany('api::test-case.test-case', {
-        filters: {
-          problem: entry.problem.id as any,
-        }
-      });
-
-      if (!entry) {
-        ctx.body = 'Submission not found';
+      if (!submission) {
+        ctx.status = 404;
+        ctx.body = { error: 'Submission not found' };
         return;
       }
 
-      const executionsToQueue: { testCase: any, execution: any }[] = [];
+      if (!submission.problem) {
+        ctx.status = 400;
+        ctx.body = { error: 'Submission has no problem' };
+        return;
+      }
+
+      if (!submission.language) {
+        ctx.status = 400;
+        ctx.body = { error: 'Submission has no language' };
+        return;
+      }
+
+      if (submission.code === null) {
+        ctx.status = 400;
+        ctx.body = { error: 'Submission has no source code' };
+        return;
+      }
+
+      const testCases = await strapi.documents('api::test-case.test-case').findMany({
+        filters: {
+          problem: { documentId: submission.problem.documentId },
+        },
+      });
+
+      const executionsToQueue = [];
       for (const testCase of testCases) {
-        const execution = await strapi.entityService.create('api::execution.execution', {
+        const execution = await strapi.documents('api::execution.execution').create({
           data: {
             stdout: '',
             stderr: '',
             executionTime: -1,
             testCase: testCase.id,
-            submission: entry.id,
+            submission: submission.id,
             processed: false,
             publishedAt: new Date(),
-            code: entry.code,
-          }
+            code: submission.code,
+          },
+          status: 'published',
         });
         executionsToQueue.push({
           testCase,
@@ -52,47 +75,99 @@ export default factories.createCoreController('api::submission.submission', ({ s
       const qPayload = {
         sources: [
           {
-            filename: entry.language.entrypoint,
-            content: entry.code,
-          }
+            filename: submission.language.entrypoint,
+            content: submission.code,
+          },
         ],
-        input: executionsToQueue.map(pair => ({
-          filename: pair.execution.id.toString(),
+        input: executionsToQueue.map((pair) => ({
+          filename: pair.execution.documentId.toString(),
           content: pair.testCase.input,
           metadata: {
-            testCaseId: pair.testCase.id,
-            executionId: pair.execution.id,
-          }
+            testCaseId: pair.testCase.documentId,
+            executionId: pair.execution.documentId,
+          },
         })),
         options: {
-          language: entry.language.codeName,
-          entrypointFile: entry.language.entrypoint,
+          language: submission.language.codeName,
+          entrypointFile: submission.language.entrypoint,
         },
         metadata: {
-          submissionId: entry.id,
-        }
+          submissionId: submission.documentId,
+        },
       };
 
       const msg = JSON.stringify(qPayload);
 
-      const { 
-        publish,
-        disconnect,
-      } = await connect(strapi.config.get("server.app.rabbitUrl"));
-      
-      console.log("Connected to RabbitMQ");
+      const rabbitUrl = strapi.config.get('server.app.rabbitUrl') as string | undefined;
+      if (!rabbitUrl) {
+        ctx.status = 500;
+        ctx.body = { error: 'RabbitMQ URL is not configured (server.app.rabbitUrl)' };
+        return;
+      }
 
-      await publish("execution", msg);
+      const { publish, disconnect } = await connect(rabbitUrl);
+
+      console.log('Connected to RabbitMQ');
+
+      await publish('execution', msg);
 
       await disconnect();
 
       ctx.body = {
         state: 'Queued',
-        executions: executionsToQueue.map(pair => pair.execution.id),
-      }
+        executions: executionsToQueue.map((pair) => pair.execution.documentId),
+      };
     } catch (err) {
       console.log(err);
       ctx.body = err;
     }
-  }
+  },
+
+  async getExecutions(ctx) {
+    try {
+      const ids = ctx.request.query.ids as string;
+      if (!ids) {
+        ctx.body = { error: 'No execution ids provided' };
+        return;
+      }
+
+      const executionIds = ids.split(',').map((id) => id.trim());
+
+      const executions = await strapi.documents('api::execution.execution').findMany({
+        filters: {
+          documentId: { $in: executionIds },
+        },
+        populate: ['testCase'],
+      });
+
+      const allProcessed = executions.every((exec) => exec.processed);
+      const results = executions.map((exec) => {
+        if (!exec.testCase) {
+          throw new Error(`Execution ${exec.documentId} has no associated test case`);
+        }
+
+        return {
+          id: exec.documentId,
+          processed: exec.processed,
+          passed: exec.passed,
+          executionTime: exec.executionTime,
+          stdout: exec.stdout,
+          stderr: exec.stderr,
+          testCase: {
+            id: exec.testCase.documentId,
+            input: exec.testCase.input,
+            output: exec.testCase.output,
+          },
+        };
+      });
+
+      ctx.body = {
+        complete: allProcessed,
+        executions: results,
+      };
+    } catch (err) {
+      console.error(err);
+      ctx.body = { error: 'Failed to fetch executions' };
+    }
+  },
 }));

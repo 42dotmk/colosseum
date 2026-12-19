@@ -1,4 +1,4 @@
-export default {
+export default () => ({
   graphql: {
     config: {
       endpoint: '/graphql',
@@ -8,8 +8,8 @@ export default {
       amountLimit: 100,
       apolloServer: {
         tracing: false,
-        introspection: true
-      }
-    }
-  }
-};
+        introspection: true,
+      },
+    },
+  },
+});

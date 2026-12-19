@@ -6,20 +6,17 @@ type Props = {
   rightGridChildren: ReactNode;
 };
 
-const PageLayout = ({
-  leftGridChildren,
-  rightGridChildren,
-}: Props) => {
+const PageLayout = ({ leftGridChildren, rightGridChildren }: Props) => {
   return (
-    <Grid container bgcolor={"background.default"}>
-      <Grid item xs={9} sx={{ minHeight: '100vh' }}>
+    <Grid container bgcolor={'background.default'}>
+      <Grid item xs={8.5} sx={{ minHeight: '100vh' }}>
         {leftGridChildren}
       </Grid>
-      <Grid item xs={3} sx={{ borderLeft: 1, borderColor: 'divider', height: '100vh' }}>
+      <Grid item xs={3.5} sx={{ borderLeft: 1, borderColor: 'divider', height: '100%' }}>
         {rightGridChildren}
       </Grid>
-  </Grid>
-);
-}
+    </Grid>
+  );
+};
 
 export default PageLayout;
