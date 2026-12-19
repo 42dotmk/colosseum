@@ -1,5 +1,6 @@
 import { connect } from '@colosseum/queue';
 import type { Core } from '@strapi/strapi';
+import { runDevSeed } from './seed/dev-seed';
 
 let disconnectRabbit: (() => Promise<void>) | undefined;
 
@@ -87,6 +88,9 @@ export default {
     console.log('Senatus is bootstrapping');
     console.log(strapi.config.get('server.app.rabbitUrl'));
     await ensureDefaultTutorialExists(strapi);
+    if (process.env.SEED_DEV_DATA === 'true') {
+      await runDevSeed(strapi);
+    }
     const rabbitUrl = strapi.config.get('server.app.rabbitUrl') as string;
     const prefetchCount = strapi.config.get('server.app.prefetchResults') as number;
     const { subscribe, disconnect } = await connect(rabbitUrl);

@@ -27,8 +27,14 @@ export const getCurrentUser = async (strapi: any, ctx: any) => {
   }
 
   const jwtService = strapi.plugin('users-permissions')?.service('jwt');
-  const token = jwtService?.getToken ? await jwtService.getToken(ctx) : null;
-  const tokenUserId = token?.id;
+  let tokenUserId: number | undefined;
+  try {
+    const token = jwtService?.getToken ? await jwtService.getToken(ctx) : null;
+    tokenUserId = token?.id;
+  } catch {
+    // not a user JWT (for example an API token): no user, never a 500
+    tokenUserId = undefined;
+  }
 
   if (!tokenUserId) {
     return null;
@@ -41,3 +47,6 @@ export const getCurrentUser = async (strapi: any, ctx: any) => {
 
   return dbUser || null;
 };
+
+/** True when the request was authenticated with an admin-issued API token instead of a user JWT. */
+export const isApiTokenRequest = (ctx: any) => ctx.state?.auth?.strategy?.name === 'api-token';

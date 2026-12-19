@@ -21,6 +21,7 @@ services:
       ADMIN_JWT_SECRET: ${ADMIN_JWT_SECRET}
       JWT_SECRET: ${JWT_SECRET}
       TRANSFER_TOKEN_SALT: ${TRANSFER_TOKEN_SALT}
+      AUTH_ENABLED: ${AUTH_ENABLED:-true}
     ports:
       - 1337:1337
     depends_on:

@@ -122,6 +122,9 @@ export default defineConfig([
       'senatus/**/*.{js,mjs,cjs,ts}',
       'executioner/**/*.{js,mjs,cjs,ts}',
       'lib/queue/**/*.{js,mjs,cjs,ts}',
+      'lsp-proxy/**/*.{js,mjs,cjs,ts}',
+      'e2e/**/*.{js,mjs,cjs,ts}',
+      'scripts/**/*.{js,mjs,cjs,ts}',
     ],
 
     languageOptions: {

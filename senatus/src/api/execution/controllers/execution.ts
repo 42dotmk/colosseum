@@ -3,7 +3,7 @@
  */
 
 import { factories } from '@strapi/strapi';
-import { getCurrentUser } from '../../../utils/current-user';
+import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
 
 const isOwnedByUser = (owner: any, user: any) => {
   if (!owner || !user) {
@@ -132,6 +132,10 @@ export default factories.createCoreController('api::execution.execution', ({ str
   async find(ctx) {
     const user = await getCurrentUser(strapi, ctx);
     if (!user) {
+      // Admin-issued API tokens are trusted server-to-server credentials: Strapi already enforced their permissions
+      if (isApiTokenRequest(ctx)) {
+        return super.find(ctx);
+      }
       return ctx.unauthorized('Authentication required');
     }
 
@@ -190,6 +194,9 @@ export default factories.createCoreController('api::execution.execution', ({ str
   async findOne(ctx) {
     const user = await getCurrentUser(strapi, ctx);
     if (!user) {
+      if (isApiTokenRequest(ctx)) {
+        return super.findOne(ctx);
+      }
       return ctx.unauthorized('Authentication required');
     }
 
