@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 const processDate = z.preprocess(
-  (arg) => (typeof arg == 'string' ? new Date(arg) : undefined),
+  (arg) => (typeof arg === 'string' ? new Date(arg) : undefined),
   z.date(),
 );
 

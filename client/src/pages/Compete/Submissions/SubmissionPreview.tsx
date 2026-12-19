@@ -2,7 +2,7 @@ import { Typography, Button, Box } from '@mui/material';
 import CodeEditor from '../../../components/CodeEditor';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DoneAllIcon from '@mui/icons-material/DoneAll';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 type Props = {
   language: string;
@@ -10,24 +10,22 @@ type Props = {
 };
 
 const SubmissionPreview = ({ language, code }: Props) => {
-  const [copyButton, setCopyButton] = useState({
-    label: 'COPY CODE',
-    icon: <ContentCopyIcon fontSize="small" sx={{ marginRight: 1 }} />,
-  });
-
-  useEffect(() => {
-    setCopyButton({
-      label: 'COPY CODE',
-      icon: <ContentCopyIcon fontSize="small" sx={{ marginRight: 1 }} />,
-    });
-  }, [code]);
+  // Track which code was copied; the button resets automatically when `code` changes.
+  const [copiedCode, setCopiedCode] = useState<string[] | null>(null);
+  const copied = copiedCode === code;
+  const copyButton = copied
+    ? {
+        label: 'COPIED',
+        icon: <DoneAllIcon fontSize="small" sx={{ marginRight: 1, color: 'green' }} />,
+      }
+    : {
+        label: 'COPY CODE',
+        icon: <ContentCopyIcon fontSize="small" sx={{ marginRight: 1 }} />,
+      };
 
   const copyToClipboard = () => {
-    navigator.clipboard.writeText(code.join('\n'));
-    setCopyButton({
-      label: 'COPIED',
-      icon: <DoneAllIcon fontSize="small" sx={{ marginRight: 1, color: 'green' }} />,
-    });
+    void navigator.clipboard.writeText(code.join('\n'));
+    setCopiedCode(code);
   };
 
   return (

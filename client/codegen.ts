@@ -13,6 +13,17 @@ const config: CodegenConfig = {
       presetConfig: {
         gqlTagName: 'gql',
       },
+      config: {
+        // Never emit `any` for custom scalars.
+        strictScalars: true,
+        defaultScalarType: 'unknown',
+        scalars: {
+          DateTime: 'string',
+          I18NLocaleCode: 'string',
+          JSON: 'unknown',
+          Upload: 'unknown',
+        },
+      },
     },
   },
   ignoreNoDocuments: true,

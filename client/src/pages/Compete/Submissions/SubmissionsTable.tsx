@@ -1,12 +1,26 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { TableContainer, Table, TableHead, TableRow, TableCell, TableBody } from '@mui/material';
 import _ from 'lodash';
 import EmptySectionPlaceholder from '../../../components/EmptySectionPlaceholder';
 
+export type SubmissionTestCase = {
+  input: string;
+  expected: string;
+  actual: string;
+  logs: string;
+  status: string;
+};
+
+export type SubmissionRow = {
+  language: string;
+  code: string[];
+  status: string;
+  testCases: SubmissionTestCase[];
+};
+
 type Props = {
-  activeRow: any;
-  data: any;
-  handleRowClick: (submission: any) => void;
+  activeRow: SubmissionRow | undefined;
+  data: SubmissionRow[];
+  handleRowClick: (submission: SubmissionRow) => void;
 };
 
 const SubmissionsTable = ({ activeRow, data, handleRowClick }: Props) => {
@@ -25,10 +39,10 @@ const SubmissionsTable = ({ activeRow, data, handleRowClick }: Props) => {
           </TableRow>
         </TableHead>
         <TableBody>
-          {data.map((submission: any, index: number) => {
+          {data.map((submission, index) => {
             const isActiveRow = _.isEqual(submission, activeRow);
             const totalPassedCases = submission.testCases.filter(
-              ({ status }: { status: string }) => status === 'Passed',
+              ({ status }) => status === 'Passed',
             ).length;
             const totalCases = submission.testCases.length;
 

@@ -1,38 +1,45 @@
-/* eslint-disable guard-for-in */
-/* eslint-disable no-restricted-syntax */
-/* eslint-disable @typescript-eslint/no-shadow */
-/* eslint-disable @typescript-eslint/no-explicit-any */
-/* eslint-disable no-param-reassign */
-export const flattenObj: any = (data: any) => {
-  const isObject = (data: any) => typeof data === 'object' && data !== null;
+type UnknownRecord = Record<string, unknown>;
 
-  const flatten = (data: any) => {
-    if (!data.attributes) return data;
-    return {
-      id: data.id,
-      ...data.attributes,
-    };
-  };
+const isObject = (value: unknown): value is UnknownRecord =>
+  typeof value === 'object' && value !== null;
 
-  if (Array.isArray(data)) {
-    return data.map(flattenObj);
+/** Merge a Strapi `{ id, attributes }` entity into a flat object. */
+const flatten = (entity: UnknownRecord): unknown => {
+  if (!entity.attributes) {
+    return entity;
+  }
+  const attributes = isObject(entity.attributes) ? entity.attributes : {};
+  return { id: entity.id, ...attributes };
+};
+
+/** Recursively flatten Strapi v4-style `{ data: { id, attributes } }` responses. */
+export const flattenObj = (input: unknown): unknown => {
+  if (Array.isArray(input)) {
+    return input.map(flattenObj);
   }
 
-  if (isObject(data)) {
-    if (Array.isArray(data.data)) {
-      data = [...data.data];
-    } else if (isObject(data.data)) {
-      data = flatten({ ...data.data });
-    } else if (data.data === null) {
-      data = null;
-    } else {
-      data = flatten(data);
-    }
-
-    for (const key in data) {
-      data[key] = flattenObj(data[key]);
-    }
-    return data;
+  if (!isObject(input)) {
+    return input;
   }
-  return data;
+
+  let current: unknown;
+  if (Array.isArray(input.data)) {
+    current = [...(input.data as unknown[])];
+  } else if (isObject(input.data)) {
+    current = flatten({ ...input.data });
+  } else if (input.data === null) {
+    current = null;
+  } else {
+    current = flatten(input);
+  }
+
+  if (!isObject(current) && !Array.isArray(current)) {
+    return current;
+  }
+
+  const target = current as UnknownRecord;
+  for (const key of Object.keys(target)) {
+    target[key] = flattenObj(target[key]);
+  }
+  return target;
 };

@@ -8,7 +8,7 @@ type Props = {
 };
 
 const CodeEditorPane = ({ supportedLanguages }: Props) => {
-  const [currentLanguage, setCurrentLanguage] = useState(supportedLanguages[0]);
+  const [currentLanguage, setCurrentLanguage] = useState(supportedLanguages[0] ?? '');
   const [currentCode, setCurrentCode] = useState([
     "const message: string = 'Hello, World!';",
     'console.log(message);',

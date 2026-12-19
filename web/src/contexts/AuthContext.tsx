@@ -1,10 +1,20 @@
 import React, { createContext, useContext, useState } from 'react';
 import { REST_URL } from '@/config';
+import { readJson } from '@/lib/http';
 
 interface User {
   documentId: string;
   username: string;
   email: string;
+}
+
+interface AuthError {
+  error?: { message?: string };
+}
+
+interface AuthResponse {
+  jwt: string;
+  user: User;
 }
 
 interface AuthContextType {
@@ -27,7 +37,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
-      return JSON.parse(storedUser) as User;
+      const parsed: unknown = JSON.parse(storedUser);
+      return parsed as User;
     } catch {
       localStorage.removeItem('jwt');
       localStorage.removeItem('user');
@@ -46,11 +57,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error?.message || 'Login failed');
+      const error = await readJson<AuthError>(response);
+      throw new Error(error.error?.message ?? 'Login failed');
     }
 
-    const data = await response.json();
+    const data = await readJson<AuthResponse>(response);
     localStorage.setItem('jwt', data.jwt);
     localStorage.setItem('user', JSON.stringify(data.user));
     setUser(data.user);
@@ -66,11 +77,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error?.message || 'Registration failed');
+      const error = await readJson<AuthError>(response);
+      throw new Error(error.error?.message ?? 'Registration failed');
     }
 
-    const data = await response.json();
+    const data = await readJson<AuthResponse>(response);
     localStorage.setItem('jwt', data.jwt);
     localStorage.setItem('user', JSON.stringify(data.user));
     setUser(data.user);
