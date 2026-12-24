@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { execute, PROGRAMS } from '../../helpers/executioner';
+import { execute, PROGRAMS, executeMany } from '../../helpers/executioner';
 
 /**
  * Behaviour of the execution limits at the edges. Every case runs through the real executioner and the real
@@ -168,5 +168,39 @@ test.describe('abuse', () => {
     expect((await execute(PROGRAMS.hello, { maxCpuTime: 5, maxMemory: 64 }, REF)).passed).toBe(
       true,
     );
+  });
+
+  test('nothing carries over from one test case to the next', async () => {
+    const code = [
+      '#include <cstring>',
+      '#include <fstream>',
+      '#include <iostream>',
+      '#include <sys/shm.h>',
+      'int main(){std::string in,old;std::cin>>in;',
+      'for(std::string d:{"/tmp","/var/tmp","/dev/shm","."}){std::ifstream i(d+"/x");if(i>>old)std::cout<<"file:"<<old;std::ofstream o(d+"/x");o<<in;}',
+      'int id=shmget(4242,64,IPC_CREAT|0666);if(id>=0){char*p=(char*)shmat(id,0,0);if(*p)std::cout<<"memory:"<<p;std::strcpy(p,in.c_str());}',
+      'std::cout<<"ok\\n";}',
+    ].join('\n');
+    const runs = await executeMany(code, { maxCpuTime: 2, maxMemory: 256 }, {}, ['A', 'B', 'C']);
+    for (const run of runs) expect(run.stdout).toBe('ok\n');
+  });
+
+  test('compiling cannot read the inputs, and a program cannot start others', async () => {
+    const include = await execute('#include "/exc/input/t1"\nint main(){}', {}, {}, 'HIDDEN');
+    expect(include.ok).toBe(false);
+    expect(include.stderr).toContain('Permission denied');
+    expect(include.stderr).not.toContain('HIDDEN');
+
+    const fork = await execute(
+      '#include <iostream>\n#include <unistd.h>\nint main(){std::cout<<(fork()<0?"ok":"forked")<<std::endl;}',
+      {},
+    );
+    expect(fork.stdout).toBe('ok\n');
+  });
+
+  test('the right output does not count when the program then fails', async () => {
+    const run = await execute('#include <iostream>\nint main(){std::cout<<"ok\\n";return 1;}', {});
+    expect(run.stdout).toBe('ok\n');
+    expect(run.ok).toBe(false);
   });
 });

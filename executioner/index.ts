@@ -31,6 +31,7 @@ async function run() {
       ? parsed.input.map((inp: any) => ({
           stdout: '',
           stderr: message,
+          ok: false,
           time: null,
           metadata: inp?.metadata,
         }))
