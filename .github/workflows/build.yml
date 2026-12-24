@@ -7,20 +7,16 @@ permissions:
 on:
   workflow_dispatch:
   pull_request:
-    types: [opened, synchronize, reopened, closed]
-    paths:
-      - 'senatus/**'
-      - 'executioner/**'
-      - 'web/**'
+  push:
+    branches: [development]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate:
-    name: Lint, types and no-any gate
-    if: github.event.action != 'closed'
+    name: Lint, types, tests and no-any gate
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -52,6 +48,9 @@ jobs:
       - name: Type coverage (100%, no implicit any)
         run: npm run type-coverage
 
+      - name: Unit tests
+        run: npm test
+
   find_modified_files:
     name: Find modified files
     runs-on: ubuntu-latest
@@ -82,8 +81,10 @@ jobs:
               - 'web/**'
             senatus:
               - 'senatus/**'
+              - 'lib/**'
             executioner:
               - 'executioner/**'
+              - 'lib/**'
             gcc_executioner:
               - 'executioner/**/gcc/**'
             node_executioner:
@@ -132,6 +133,7 @@ jobs:
       docker-file-path: ./web/Dockerfile
       image-name: ghcr.io/42dotmk/colosseum-web
       docker-tags: ghcr.io/42dotmk/colosseum-web:dev
+      tag-suffix: -dev
       docker-build-args: VITE_SENATUS_URL=https://senatus-dev.colosseum.dev
 
   executioner:
