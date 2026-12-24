@@ -88,6 +88,18 @@ test.describe('participant experience in the browser', () => {
     await expect(page.getByText('10 20')).toHaveCount(0);
   });
 
+  test('Ctrl+Enter submits what is in the editor now', async ({ page }) => {
+    await login(page, 'student');
+    await page.goto(`/compete/${problemId}`);
+    await setEditorCode(page, SOLUTIONS.sum);
+    const request = page.waitForRequest(
+      (r) => r.method() === 'POST' && r.url().endsWith('/api/submissions'),
+    );
+    await page.keyboard.press('Control+Enter');
+    // A complete program is submitted as written, without a second main() around it
+    expect((await request).postDataJSON().data.code).toBe(SOLUTIONS.sum);
+  });
+
   test('another participant sees none of those submissions', async ({ page }) => {
     await login(page, 'alice');
     await page.goto(`/compete/${problemId}`);
@@ -99,6 +111,7 @@ test.describe('participant experience in the browser', () => {
     await login(page, 'alice');
     await page.goto(`/event/${eventId}`);
     await page.getByRole('tab', { name: 'Leaderboard' }).click();
+    await expect(page.getByRole('columnheader', { name: 'Participant' })).toBeVisible();
     await expect(page.getByText('student', { exact: true })).toBeVisible();
     await expect(page.getByText('alice', { exact: true })).toBeVisible();
     const html = await page.content();

@@ -1,3 +1,5 @@
+import type { StarterCode } from './types/Problem';
+
 export const DEFAULT_CODE = '// Write your solution here\n';
 
 export type Scaffold = {
@@ -86,7 +88,7 @@ const buildCsharp = (parameters: string[]): Scaffold => {
 
 const buildJava = (): Scaffold =>
   buildScaffold(
-    'import java.io.BufferedReader;\nimport java.io.InputStreamReader;\n\nclass Main {\n',
+    'import java.io.BufferedReader;\nimport java.io.InputStreamReader;\n\nclass Program {\n',
     '    static String solve(String input) {\n        // Write your solution here\n        return "";\n    }\n',
     '\n    public static void main(String[] args) throws Exception {\n        BufferedReader reader = new BufferedReader(new InputStreamReader(System.in));\n        String input = reader.readLine();\n        if (input != null) {\n            System.out.println(solve(input));\n        }\n    }\n}\n',
   );
@@ -386,7 +388,7 @@ const readFirstInputObject = (
   }
 };
 
-export const inferParameterNames = (testCases?: Array<{ input?: string }>): string[] => {
+const inferParameterNames = (testCases?: Array<{ input?: string }>): string[] => {
   const values = readFirstInputObject(testCases);
   return values ? Object.keys(values) : [];
 };
@@ -461,7 +463,30 @@ const buildCpp = (
   return buildScaffold(CPP_SUPPORT, visible, postlude);
 };
 
-export const getScaffold = (
+/** Code that has its own entry point is a complete program: wrapping it would define the entry point twice. */
+const isCompleteProgram = (codeName: string | undefined, code: string): boolean => {
+  if (codeName === 'python') {
+    const source = code.replace(/#.*$/gm, '');
+    return !/\bdef\s+solve\b/.test(source) || /__main__|\binput\s*\(|\bstdin\b/.test(source);
+  }
+
+  const source = code.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+  switch (codeName) {
+    case 'nodejs':
+    case 'javascript':
+      return !/\bsolve\b/.test(source) || /\bstdin\b|\breadline\b|\breadFileSync\b/.test(source);
+    case 'csharp':
+      return /\bstatic\b[^;{}()]*\bMain\s*\(/.test(source);
+    case 'java':
+      return /\bstatic\s+void\s+main\s*\(/.test(source);
+    case 'cpp':
+      return /\bmain\s*\(/.test(source);
+    default:
+      return true;
+  }
+};
+
+const buildLanguageScaffold = (
   codeName: string | undefined,
   parameters: string[],
   testCases?: Array<{ input?: string; output?: string }>,
@@ -481,4 +506,42 @@ export const getScaffold = (
     default:
       return buildScaffold('', DEFAULT_CODE, '');
   }
+};
+
+type ScaffoldProblem = {
+  isInteractive?: boolean;
+  starterCodes?: StarterCode[];
+  testCases?: Array<{ input?: string; output?: string }>;
+};
+
+/**
+ * What the editor starts with, and how it becomes the submitted program. A starter code from the problem author is
+ * a complete program and is submitted as written. Without one, participants fill in a `solve` function and the
+ * input/output code is added around it, unless they write their own `main`. Interactive problems get no wrapper:
+ * it would wait for the end of the input before answering.
+ */
+export const getScaffold = (
+  codeName: string | undefined,
+  problem: ScaffoldProblem | null | undefined,
+): Scaffold => {
+  const starterCode = problem?.starterCodes?.find(
+    (starter) => !!codeName && starter.language?.codeName === codeName,
+  )?.code;
+  if (starterCode) {
+    return buildScaffold('', starterCode, '');
+  }
+  if (problem?.isInteractive) {
+    return buildScaffold('', DEFAULT_CODE, '');
+  }
+
+  const scaffold = buildLanguageScaffold(
+    codeName,
+    inferParameterNames(problem?.testCases),
+    problem?.testCases,
+  );
+  return {
+    ...scaffold,
+    compose: (userCode) =>
+      isCompleteProgram(codeName, userCode) ? userCode : scaffold.compose(userCode),
+  };
 };
