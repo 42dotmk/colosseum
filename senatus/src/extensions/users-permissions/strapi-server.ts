@@ -25,7 +25,12 @@ export default (plugin: any) => {
 
     return {
       ...controller,
-      update: onlySelf(controller.update),
+      update: onlySelf((ctx) => {
+        // Strapi would save any attribute sent here, including role, blocked and confirmed
+        const { username } = (ctx.request.body ?? {}) as { username?: unknown };
+        ctx.request.body = username === undefined ? {} : { username };
+        return controller.update(ctx);
+      }),
       findOne: onlySelf(controller.findOne),
     };
   };

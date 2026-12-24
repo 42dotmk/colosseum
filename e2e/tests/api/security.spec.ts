@@ -211,6 +211,58 @@ test.describe('security, least privilege and multi-user isolation', () => {
     });
   });
 
+  test('nobody but an API token can write contest data', async () => {
+    const anon = await anonymous();
+    for (const api of [anon, student.api]) {
+      for (const [path, data] of [
+        ['/api/events', { title: 'x' }],
+        ['/api/problems', { title: 'x' }],
+        ['/api/test-cases', { input: 'x', output: 'x' }],
+        ['/api/executions', { passed: true }],
+        ['/api/event-registrations', { event: eventId, user: mallory.documentId }],
+      ] as const) {
+        expect([401, 403], path).toContain((await api.post(path, { data })).status);
+      }
+      for (const path of [
+        `/api/events/${eventId}`,
+        `/api/problems/${problemId}`,
+        `/api/submissions/${studentSubmissionId}`,
+      ]) {
+        expect([401, 403], path).toContain((await api.put(path, { data: {} })).status);
+        expect([401, 403], path).toContain((await api.del(path)).status);
+      }
+    }
+  });
+
+  test('query parameters cannot widen a response or probe protected fields', async () => {
+    for (const path of [
+      '/api/test-cases?fields[0]=input&fields[1]=output',
+      `/api/problems/${problemId}?populate[testCases][fields][0]=output`,
+      `/api/executions?filters[submission][documentId][$eq]=${studentSubmissionId}&populate[testCase][populate][problem][populate][testCases]=true`,
+      `/api/submissions/${studentSubmissionId}?populate[problem][populate][testCases]=true`,
+    ]) {
+      const res = await student.api.get(path);
+      expect(res.status, path).toBe(200);
+      expect(res.text, path).not.toContain('100 200');
+      expect(res.text, path).not.toContain('10 20');
+    }
+    for (const path of [
+      '/api/test-cases?filters[output][$startsWith]=3',
+      '/api/problems?filters[testCases][output][$startsWith]=3',
+      '/api/submissions?filters[user][email][$startsWith]=a',
+      '/api/test-cases?sort=output',
+    ]) {
+      expect((await student.api.get(path)).status, path).toBe(400);
+    }
+  });
+
+  test('a user cannot change their own role', async () => {
+    const res = await alice.api.put(`/api/users/${alice.id}`, { username: 'alice', role: 2 });
+    expect(res.status).toBe(200);
+    // Still allowed what only the authenticated role may do
+    expect((await alice.api.get('/api/submissions')).status).toBe(200);
+  });
+
   test('training problems carry no judge-side sources', async () => {
     const res = await student.api.get('/api/training');
     expect(res.status).toBe(200);

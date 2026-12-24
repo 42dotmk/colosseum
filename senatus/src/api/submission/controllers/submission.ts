@@ -10,6 +10,8 @@ import {
   normalizeComparableIdentifiers,
 } from '../../../utils/event-registration';
 import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
+import { findParticipantPage } from '../../../utils/participant-query';
+import { executionViews, submissionView } from '../../../utils/participant-view';
 import { calculateSubmissionScore } from '../../../utils/scoring';
 
 let queueClientPromise: Promise<Awaited<ReturnType<typeof connect>>> | null = null;
@@ -138,10 +140,6 @@ const getCompetitionBlockReason = async (
     }
   }
 
-  if (!strapi.config.get('server.app.authEnabled')) {
-    return null;
-  }
-
   const registrations = await getEventRegistrations(strapi, event.documentId);
   if (!isUserRegisteredForEvent(registrations, user)) {
     return {
@@ -215,98 +213,31 @@ const isOwnedByUser = (
   return false;
 };
 
-const sanitizeExecutionForParticipant = (execution: any) => {
-  if (!execution) {
-    return null;
-  }
-
-  const testCase = execution.testCase;
-  const isLocked = !!testCase?.locked;
-  const isHidden = !!testCase?.hidden;
-
-  if (isLocked) {
-    return null;
-  }
-
-  const nextExecution = {
-    ...execution,
-  };
-
-  if (isHidden) {
-    nextExecution.stdout = '';
-    nextExecution.stderr = '';
-  }
-
-  if (testCase) {
-    nextExecution.testCase = {
-      ...testCase,
-      input: isHidden ? undefined : testCase.input,
-      output: isHidden ? undefined : testCase.output,
-      explanation: isHidden ? undefined : testCase.explanation,
-    };
-  }
-
-  return nextExecution;
-};
 const isEventEnded = (event: any) => {
   if (!event?.end) return false;
   const endMs = new Date(event.end).getTime();
   return !Number.isNaN(endMs) && endMs <= Date.now();
 };
 
-const submissionWithScore = (submission: any) => {
-  if (!submission?.problem) {
-    return submission;
+const SUBMISSION_POPULATE = {
+  language: true,
+  event: true,
+  problem: { populate: { testCases: true, event: true } },
+  executions: { populate: { testCase: true } },
+};
+
+const toResponse = (submission: any) => {
+  if (!submission.problem) {
+    return submissionView(submission, { score: 0, maxScore: 0 });
   }
 
-  const eventEnded = isEventEnded(submission.problem.event);
-
+  // Scored on the raw test cases: hidden and locked ones may count, but only the result is returned
   const { score, problemMaxScore } = calculateSubmissionScore(
     submission.problem,
     submission.executions || [],
-    eventEnded,
+    isEventEnded(submission.problem.event),
   );
-
-  return {
-    ...submission,
-    score,
-    maxScore: problemMaxScore,
-  };
-};
-
-const sanitizeExecutionsForParticipant = (executions: any[]) =>
-  (executions || [])
-    .map((execution) => sanitizeExecutionForParticipant(execution))
-    .filter((execution): execution is any => !!execution);
-
-const sanitizeSubmissionForParticipant = (submission: any) => {
-  if (!submission || !Array.isArray(submission.executions)) {
-    return submission;
-  }
-
-  const withScore = submissionWithScore(submission);
-
-  if (!Array.isArray(withScore.executions)) {
-    return withScore;
-  }
-
-  return {
-    ...withScore,
-    executions: sanitizeExecutionsForParticipant(withScore.executions),
-  };
-};
-
-const sanitizeSubmissionCollectionResponse = (response: any) => {
-  if (Array.isArray(response?.data)) {
-    response.data = response.data.map((entry: any) => sanitizeSubmissionForParticipant(entry));
-    return response;
-  }
-
-  if (Array.isArray(response)) {
-    return response.map((entry: any) => sanitizeSubmissionForParticipant(entry));
-  }
-
-  return sanitizeSubmissionForParticipant(response);
+  return submissionView(submission, { score, maxScore: problemMaxScore });
 };
 
 // Resolves ctx.request.body.data.language to an explicit documentId relation in-place.
@@ -326,122 +257,44 @@ const resolveLanguageInBody = async (ctx: RequestContext, strapi: StrapiInstance
 
 export default factories.createCoreController('api::submission.submission', ({ strapi }) => ({
   async find(ctx) {
+    // Admin-issued API tokens are trusted server-to-server credentials: Strapi already enforced their permissions
+    if (isApiTokenRequest(ctx)) {
+      return super.find(ctx);
+    }
+
     const user = await getCurrentUser(strapi, ctx);
     if (!user) {
-      // Admin-issued API tokens are trusted server-to-server credentials: Strapi already enforced their permissions
-      if (isApiTokenRequest(ctx)) {
-        return super.find(ctx);
-      }
       return ctx.unauthorized('Authentication required');
     }
 
-    // metadata is a JSON column — plain-string filter values cause a Postgres
-    // "invalid input syntax for type json" error. Wrap them so the comparison works.
-    if (ctx.query?.filters && typeof ctx.query.filters === 'object') {
-      const filters = ctx.query.filters as any;
-      if (typeof filters.metadata === 'string') {
-        filters.metadata = JSON.stringify(filters.metadata);
-      } else if (filters.metadata?.$eq && typeof filters.metadata.$eq === 'string') {
-        filters.metadata.$eq = JSON.stringify(filters.metadata.$eq);
-      } else if (Array.isArray(filters.metadata?.$in)) {
-        filters.metadata.$in = filters.metadata.$in.map((v: any) =>
-          typeof v === 'string' ? JSON.stringify(v) : v,
-        );
-      }
-    }
-
-    ctx.query = {
-      ...ctx.query,
-      populate: {
-        ...(typeof ctx.query.populate === 'object' ? ctx.query.populate : {}),
-        language: true,
-        user: true,
-        problem: {
-          populate: {
-            testCases: true,
-            event: { fields: ['end'] },
-          },
-        },
-        executions: {
-          populate: { testCase: true },
-        },
-      },
-    };
-    const response = (await super.find(ctx)) as any;
-    const entries = Array.isArray(response?.data)
-      ? response.data
-      : Array.isArray(response)
-        ? response
-        : [];
-
-    if (entries.length === 0) {
-      return response;
-    }
-
-    const submissionIds = entries.map((entry: any) => entry?.documentId).filter(Boolean);
-
-    if (submissionIds.length === 0) {
-      if (Array.isArray(response?.data)) {
-        response.data = [];
-        if (response?.meta?.pagination) {
-          response.meta.pagination.total = 0;
-        }
-        return response;
-      }
-      return [];
-    }
-
-    const ownershipRecords = await strapi.documents('api::submission.submission').findMany({
-      filters: {
-        documentId: { $in: submissionIds },
-      },
-      populate: ['user'],
-      pagination: {
-        page: 1,
-        pageSize: 10000,
-      },
+    const { rows, meta } = await findParticipantPage(strapi, ctx, 'api::submission.submission', {
+      filterable: ['documentId', 'problem.documentId', 'event.documentId'],
+      sortable: ['createdAt'],
+      defaultSort: 'createdAt:desc',
+      scope: { user: { documentId: user.documentId } },
+      populate: SUBMISSION_POPULATE,
     });
-
-    const ownedIds = new Set(
-      (ownershipRecords || [])
-        .filter((record: any) => isOwnedByUser(record?.user, user))
-        .map((record: any) => record.documentId)
-        .filter(Boolean),
-    );
-
-    const filteredEntries = entries.filter((entry: any) => ownedIds.has(entry?.documentId));
-
-    if (Array.isArray(response?.data)) {
-      response.data = filteredEntries;
-      if (response?.meta?.pagination) {
-        response.meta.pagination.total = filteredEntries.length;
-      }
-      return sanitizeSubmissionCollectionResponse(response);
-    }
-
-    return sanitizeSubmissionCollectionResponse(filteredEntries);
+    return { data: rows.map(toResponse), meta };
   },
 
   async findOne(ctx) {
+    if (isApiTokenRequest(ctx)) {
+      return super.findOne(ctx);
+    }
+
     const user = await getCurrentUser(strapi, ctx);
     if (!user) {
-      if (isApiTokenRequest(ctx)) {
-        return super.findOne(ctx);
-      }
       return ctx.unauthorized('Authentication required');
     }
 
-    const submission = await strapi.documents('api::submission.submission').findOne({
-      documentId: ctx.params.id,
-      populate: ['user'],
-    });
-
-    if (!submission || !isOwnedByUser(submission.user, user)) {
-      return ctx.notFound('Submission not found');
-    }
-
-    const response = await super.findOne(ctx);
-    return sanitizeSubmissionCollectionResponse(response);
+    const submission = await strapi.documents('api::submission.submission').findFirst({
+      filters: { documentId: ctx.params.id, user: { documentId: user.documentId } },
+      populate: SUBMISSION_POPULATE,
+      status: 'published',
+    } as any);
+    return submission
+      ? { data: toResponse(submission), meta: {} }
+      : ctx.notFound('Submission not found');
   },
 
   async update(ctx) {
@@ -741,7 +594,7 @@ export default factories.createCoreController('api::submission.submission', ({ s
         isOwnedByUser(execution?.submission?.user, user),
       );
 
-      const sanitizedExecutions = sanitizeExecutionsForParticipant(ownedExecutions);
+      const sanitizedExecutions = executionViews(ownedExecutions) as any[];
 
       const allProcessed = sanitizedExecutions.every((exec) => exec.processed);
       const results = sanitizedExecutions
