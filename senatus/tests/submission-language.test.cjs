@@ -39,7 +39,10 @@ function createController() {
         };
       }
       if (uid === 'api::problem.problem') {
-        return { findOne: async () => ({ event: { documentId: 'event-document' } }) };
+        return {
+          // Ended event + practice mode: no registration needed
+          findOne: async () => ({ event: { documentId: 'event-document', end: '2020-01-01' } }),
+        };
       }
       assert.equal(uid, 'api::submission.submission');
       const write = async ({ data }) => {
@@ -62,7 +65,7 @@ function createController() {
         if (name.endsWith('/current-user')) {
           return { getCurrentUser: async () => ({ id: 1, documentId: 'user-document' }) };
         }
-        if (name.endsWith('/event-registration') || name === '@colosseum/queue') return {};
+        if (name.startsWith('../../../utils/') || name === '@colosseum/queue') return {};
         throw new Error(`Unexpected import: ${name}`);
       },
     },
@@ -83,7 +86,14 @@ for (const method of ['create', 'update']) {
         const { controller, writes } = createController();
         const ctx = {
           request: {
-            body: { data: { code: 'example', language: input, problem: 'problem-document' } },
+            body: {
+              data: {
+                mode: 'practice',
+                code: 'example',
+                language: input,
+                problem: 'problem-document',
+              },
+            },
           },
           params: { id: 'submission-document' },
         };
@@ -112,7 +122,7 @@ test('create: a missing language is still rejected', async () => {
   const { controller, writes } = createController();
   let error;
   await controller.create({
-    request: { body: { data: { code: 'example', problem: 'problem-document' } } },
+    request: { body: { data: { mode: 'practice', code: 'example', problem: 'problem-document' } } },
     badRequest: (message) => {
       error = message;
     },

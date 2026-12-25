@@ -7,20 +7,16 @@ permissions:
 on:
   workflow_dispatch:
   pull_request:
-    types: [opened, synchronize, reopened, closed]
-    paths:
-      - 'senatus/**'
-      - 'executioner/**'
-      - 'web/**'
+  push:
+    branches: [development]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate:
-    name: Lint, types and no-any gate
-    if: github.event.action != 'closed'
+    name: Lint, types, tests and no-any gate
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -52,14 +48,18 @@ jobs:
       - name: Type coverage (100%, no implicit any)
         run: npm run type-coverage
 
+      - name: Unit tests
+        run: npm test
+
   find_modified_files:
     name: Find modified files
     runs-on: ubuntu-latest
     outputs:
-      web: ${{ steps.changes.outputs.web }}
-      senatus: ${{ steps.changes.outputs.senatus }}
-      executioner: ${{ steps.changes.outputs.executioner }}
-      gcc_executioner: ${{ steps.changes.outputs.gcc_executioner }}
+      # Always built on development: a queued run is dropped when a newer push arrives, with the changes only it had seen
+      web: ${{ github.event_name != 'pull_request' || steps.changes.outputs.web }}
+      senatus: ${{ github.event_name != 'pull_request' || steps.changes.outputs.senatus }}
+      executioner: ${{ github.event_name != 'pull_request' || steps.changes.outputs.executioner }}
+      gcc_executioner: ${{ github.event_name != 'pull_request' || steps.changes.outputs.gcc_executioner }}
       node_executioner: ${{ steps.changes.outputs.node_executioner }}
       python_executioner: ${{ steps.changes.outputs.python_executioner }}
       java_executioner: ${{ steps.changes.outputs.java_executioner }}
@@ -82,8 +82,10 @@ jobs:
               - 'web/**'
             senatus:
               - 'senatus/**'
+              - 'lib/**'
             executioner:
               - 'executioner/**'
+              - 'lib/**'
             gcc_executioner:
               - 'executioner/**/gcc/**'
             node_executioner:
@@ -101,7 +103,7 @@ jobs:
 
   senatus:
     name: Senatus
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.senatus == 'true'
     with:
@@ -112,7 +114,7 @@ jobs:
 
   web:
     name: Web (Production)
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.web == 'true'
     with:
@@ -124,7 +126,7 @@ jobs:
 
   web_dev:
     name: Web (Development)
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.web == 'true'
     with:
@@ -132,11 +134,12 @@ jobs:
       docker-file-path: ./web/Dockerfile
       image-name: ghcr.io/42dotmk/colosseum-web
       docker-tags: ghcr.io/42dotmk/colosseum-web:dev
+      tag-suffix: -dev
       docker-build-args: VITE_SENATUS_URL=https://senatus-dev.colosseum.dev
 
   executioner:
     name: Executioner
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.executioner == 'true'
     with:
@@ -147,7 +150,7 @@ jobs:
 
   gcc_executioner:
     name: GCC executioner
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.gcc_executioner == 'true'
     with:
@@ -158,7 +161,7 @@ jobs:
 
   node_executioner:
     name: NodeJS executioner
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.node_executioner == 'true'
     with:
@@ -169,7 +172,7 @@ jobs:
 
   python_executioner:
     name: Python executioner
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.python_executioner == 'true'
     with:
@@ -180,7 +183,7 @@ jobs:
 
   java_executioner:
     name: Java executioner
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.java_executioner == 'true'
     with:
@@ -191,7 +194,7 @@ jobs:
 
   csharp_executioner:
     name: C# executioner
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.csharp_executioner == 'true'
     with:
@@ -202,7 +205,7 @@ jobs:
 
   rust_executioner:
     name: Rust executioner
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.rust_executioner == 'true'
     with:
@@ -213,7 +216,7 @@ jobs:
 
   golang_executioner:
     name: Golang executioner
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.golang_executioner == 'true'
     with:

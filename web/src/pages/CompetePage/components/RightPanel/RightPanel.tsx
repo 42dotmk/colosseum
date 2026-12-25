@@ -58,12 +58,18 @@ export default function RightPanel({
 }: RightPanelProps) {
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<typeof Monaco | null>(null);
+  // The editor registers its shortcut once, so it has to reach the current handler through a ref
+  const handleSubmitRef = useRef(handleSubmit);
 
   const isCpp = selectedLanguageObject?.codeName === 'cpp';
   const { theme } = useTheme();
   const [lspEnabled, setLspEnabled] = useState(false);
   const { lspState, attachLsp, detachLsp } = useCppLsp(isCpp && lspEnabled);
   const lspStatus = getLspStatus(lspEnabled, lspState);
+
+  useEffect(() => {
+    handleSubmitRef.current = handleSubmit;
+  }, [handleSubmit]);
 
   useEffect(() => {
     if (isCpp && lspEnabled && editorRef.current && monacoRef.current) {
@@ -148,7 +154,7 @@ export default function RightPanel({
             monacoRef.current = monaco;
 
             editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
-              handleSubmit();
+              void handleSubmitRef.current();
             });
 
             if (isCpp && lspEnabled) {

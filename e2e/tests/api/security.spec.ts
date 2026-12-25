@@ -91,6 +91,7 @@ test.describe('security, least privilege and multi-user isolation', () => {
         expect(row.testCase.output ?? null).toBeNull();
       }
       expect(ex.body.data.some((e: ExecutionRow) => e.testCase?.locked)).toBe(false);
+      expect(ex.body.meta.pagination.total).toBe(ex.body.data.length); // nor are locked ones counted
     });
 
     test('a participant program cannot read the hidden test inputs of its own submission', async () => {
@@ -172,6 +173,41 @@ test.describe('security, least privilege and multi-user isolation', () => {
       expect(attempt.createStatus).toBe(403);
     });
 
+    test('a registered user taken off the invite list cannot open or list the problems', async () => {
+      const inviteEvent = await world.liveEvent('invite only', languageId);
+      const invite = (allowedRegistrationUsers: string) =>
+        world.admin.put(`/api/events/${inviteEvent}?status=published`, {
+          data: { registrationMode: 'invite_only', allowedRegistrationUsers },
+        });
+      expect((await invite(USERS.alice.email)).status).toBe(200);
+      const inviteProblem = await world.problem({
+        title: 'Invited',
+        eventId: inviteEvent,
+        tests: SUM_TESTS,
+      });
+      await world.register('alice', inviteEvent);
+
+      const problems = `/api/problems?filters[event][documentId][$eq]=${inviteEvent}`;
+      const testCases = `/api/test-cases?filters[problem][documentId][$eq]=${inviteProblem}`;
+      expect((await alice.api.get(problems)).body.data).toHaveLength(1);
+      expect((await alice.api.get(testCases)).body.data.length).toBeGreaterThan(0);
+      const statement = 'Created by the e2e suite'; // the description World gives to a problem
+      expect((await alice.api.get(`/api/events/${inviteEvent}`)).text).toContain(statement);
+
+      expect((await invite(USERS.student.email)).status).toBe(200);
+      expect((await alice.api.get(`/api/problems/${inviteProblem}`)).status).toBe(403);
+      expect((await alice.api.get(problems)).body.data).toHaveLength(0);
+      expect((await alice.api.get(testCases)).body.data).toHaveLength(0);
+      for (const path of [
+        `/api/events/${inviteEvent}`,
+        `/api/events?filters[documentId][$eq]=${inviteEvent}`,
+      ]) {
+        const event = await alice.api.get(path);
+        expect(event.status, path).toBe(200);
+        expect(event.text, path).not.toContain(statement);
+      }
+    });
+
     test('anonymous requests are refused', async () => {
       const anon: Api = await anonymous();
       for (const path of [
@@ -209,6 +245,58 @@ test.describe('security, least privilege and multi-user isolation', () => {
       const attempt = await submitAndWait(alice.api, futureProblem, languageId, SOLUTIONS.sum);
       expect(attempt.createStatus).toBe(403);
     });
+  });
+
+  test('nobody but an API token can write contest data', async () => {
+    const anon = await anonymous();
+    for (const api of [anon, student.api]) {
+      for (const [path, data] of [
+        ['/api/events', { title: 'x' }],
+        ['/api/problems', { title: 'x' }],
+        ['/api/test-cases', { input: 'x', output: 'x' }],
+        ['/api/executions', { passed: true }],
+        ['/api/event-registrations', { event: eventId, user: mallory.documentId }],
+      ] as const) {
+        expect([401, 403], path).toContain((await api.post(path, { data })).status);
+      }
+      for (const path of [
+        `/api/events/${eventId}`,
+        `/api/problems/${problemId}`,
+        `/api/submissions/${studentSubmissionId}`,
+      ]) {
+        expect([401, 403], path).toContain((await api.put(path, { data: {} })).status);
+        expect([401, 403], path).toContain((await api.del(path)).status);
+      }
+    }
+  });
+
+  test('query parameters cannot widen a response or probe protected fields', async () => {
+    for (const path of [
+      '/api/test-cases?fields[0]=input&fields[1]=output',
+      `/api/problems/${problemId}?populate[testCases][fields][0]=output`,
+      `/api/executions?filters[submission][documentId][$eq]=${studentSubmissionId}&populate[testCase][populate][problem][populate][testCases]=true`,
+      `/api/submissions/${studentSubmissionId}?populate[problem][populate][testCases]=true`,
+    ]) {
+      const res = await student.api.get(path);
+      expect(res.status, path).toBe(200);
+      expect(res.text, path).not.toContain('100 200');
+      expect(res.text, path).not.toContain('10 20');
+    }
+    for (const path of [
+      '/api/test-cases?filters[output][$startsWith]=3',
+      '/api/problems?filters[testCases][output][$startsWith]=3',
+      '/api/submissions?filters[user][email][$startsWith]=a',
+      '/api/test-cases?sort=output',
+    ]) {
+      expect((await student.api.get(path)).status, path).toBe(400);
+    }
+  });
+
+  test('a user cannot change their own role', async () => {
+    const res = await alice.api.put(`/api/users/${alice.id}`, { username: 'alice', role: 2 });
+    expect(res.status).toBe(200);
+    // Still allowed what only the authenticated role may do
+    expect((await alice.api.get('/api/submissions')).status).toBe(200);
   });
 
   test('training problems carry no judge-side sources', async () => {
