@@ -3,9 +3,8 @@
  */
 
 import { factories } from '@strapi/strapi';
-import { canUserRegisterForEvent } from '../../../utils/event-registration';
 import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
-import { getRegisteredEventIds, readableProblemScope } from '../../../utils/event-access';
+import { getPlayableEventIds, readableProblemScope } from '../../../utils/event-access';
 import { findParticipantPage } from '../../../utils/participant-query';
 import { eventSummaryView, problemView } from '../../../utils/participant-view';
 
@@ -41,7 +40,7 @@ export default factories.createCoreController('api::problem.problem', ({ strapi 
       filterable: ['documentId', 'title', 'event.documentId'],
       sortable: ['createdAt', 'title', 'points'],
       defaultSort: 'createdAt:asc',
-      scope: readableProblemScope(await getRegisteredEventIds(strapi, user)),
+      scope: readableProblemScope(await getPlayableEventIds(strapi, user)),
       populate: POPULATE,
     });
     return { data: rows.map(toResponse), meta };
@@ -79,8 +78,8 @@ export default factories.createCoreController('api::problem.problem', ({ strapi 
 
     const hasEnded = !!event.end && new Date(event.end).getTime() < now;
     if (!hasEnded) {
-      const registeredEventIds = await getRegisteredEventIds(strapi, user);
-      if (!registeredEventIds.includes(event.documentId) || !canUserRegisterForEvent(event, user)) {
+      const playableEventIds = await getPlayableEventIds(strapi, user);
+      if (!playableEventIds.includes(event.documentId)) {
         return ctx.forbidden('You must be registered for this event to access problems');
       }
     }

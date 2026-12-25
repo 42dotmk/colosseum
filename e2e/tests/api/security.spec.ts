@@ -91,6 +91,7 @@ test.describe('security, least privilege and multi-user isolation', () => {
         expect(row.testCase.output ?? null).toBeNull();
       }
       expect(ex.body.data.some((e: ExecutionRow) => e.testCase?.locked)).toBe(false);
+      expect(ex.body.meta.pagination.total).toBe(ex.body.data.length); // nor are locked ones counted
     });
 
     test('a participant program cannot read the hidden test inputs of its own submission', async () => {
@@ -170,6 +171,31 @@ test.describe('security, least privilege and multi-user isolation', () => {
       expect(list.body?.data ?? []).toHaveLength(0);
       const attempt = await submitAndWait(mallory.api, problemId, languageId, SOLUTIONS.sum);
       expect(attempt.createStatus).toBe(403);
+    });
+
+    test('a registered user taken off the invite list cannot open or list the problems', async () => {
+      const inviteEvent = await world.liveEvent('invite only', languageId);
+      const invite = (allowedRegistrationUsers: string) =>
+        world.admin.put(`/api/events/${inviteEvent}?status=published`, {
+          data: { registrationMode: 'invite_only', allowedRegistrationUsers },
+        });
+      expect((await invite(USERS.alice.email)).status).toBe(200);
+      const inviteProblem = await world.problem({
+        title: 'Invited',
+        eventId: inviteEvent,
+        tests: SUM_TESTS,
+      });
+      await world.register('alice', inviteEvent);
+
+      const problems = `/api/problems?filters[event][documentId][$eq]=${inviteEvent}`;
+      const testCases = `/api/test-cases?filters[problem][documentId][$eq]=${inviteProblem}`;
+      expect((await alice.api.get(problems)).body.data).toHaveLength(1);
+      expect((await alice.api.get(testCases)).body.data.length).toBeGreaterThan(0);
+
+      expect((await invite(USERS.student.email)).status).toBe(200);
+      expect((await alice.api.get(`/api/problems/${inviteProblem}`)).status).toBe(403);
+      expect((await alice.api.get(problems)).body.data).toHaveLength(0);
+      expect((await alice.api.get(testCases)).body.data).toHaveLength(0);
     });
 
     test('anonymous requests are refused', async () => {

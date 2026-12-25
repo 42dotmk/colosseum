@@ -4,6 +4,7 @@
 
 import { factories } from '@strapi/strapi';
 import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
+import { UNLOCKED_TEST_CASE } from '../../../utils/event-access';
 import { findParticipantPage, parseFilters } from '../../../utils/participant-query';
 import { executionViews } from '../../../utils/participant-view';
 
@@ -29,7 +30,10 @@ export default factories.createCoreController('api::execution.execution', ({ str
       filterable: FILTERABLE,
       sortable: ['createdAt', 'processedAt'],
       defaultSort: 'createdAt:asc',
-      scope: { submission: { user: { documentId: user.documentId } } },
+      scope: {
+        submission: { user: { documentId: user.documentId } },
+        testCase: UNLOCKED_TEST_CASE,
+      },
       populate: { testCase: true },
     });
     return { data: executionViews(rows), meta };

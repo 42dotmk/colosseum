@@ -28,6 +28,7 @@ export default (_config: unknown, { strapi }: { strapi: StrapiInstance }) => {
     if (
       !strapi.config.get('server.app.authEnabled') &&
       ctx.path.startsWith('/api/') &&
+      !ctx.path.startsWith('/api/auth/') && // logging in and registering are for signed-out visitors
       !ctx.request.header.authorization
     ) {
       demoUser ??= getDemoUser(strapi).catch((error: unknown) => {

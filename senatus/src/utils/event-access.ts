@@ -1,5 +1,5 @@
 import type { StrapiInstance, UserIdentity } from './types';
-import { canUserSeeInviteOnlyEvent } from './event-registration';
+import { canUserRegisterForEvent, canUserSeeInviteOnlyEvent } from './event-registration';
 
 export const getRegisteredEventIds = async (strapi: StrapiInstance, user: UserIdentity) => {
   const registrations = (await strapi
@@ -13,6 +13,26 @@ export const getRegisteredEventIds = async (strapi: StrapiInstance, user: UserId
     .map((registration) => registration.event?.documentId as string | undefined)
     .filter((documentId): documentId is string => !!documentId);
 };
+
+/** Registered events, without the invite-only ones whose invite list no longer has the user. */
+export const getPlayableEventIds = async (strapi: StrapiInstance, user: UserIdentity) => {
+  const registeredEventIds = await getRegisteredEventIds(strapi, user);
+  if (registeredEventIds.length === 0) {
+    return [];
+  }
+
+  const inviteOnly = (await strapi.documents('api::event.event').findMany({
+    filters: { documentId: { $in: registeredEventIds }, registrationMode: 'invite_only' },
+    status: 'published',
+  })) as any[];
+  const withdrawn = inviteOnly
+    .filter((event) => !canUserRegisterForEvent(event, user))
+    .map((event) => event.documentId as string);
+  return registeredEventIds.filter((documentId) => !withdrawn.includes(documentId));
+};
+
+/** Locked test cases are never listed or counted for participants. */
+export const UNLOCKED_TEST_CASE = { $or: [{ locked: false }, { locked: { $null: true } }] };
 
 /** Scope for events: invite-only ones are visible to registered and invited users only. */
 export const visibleEventScope = async (
@@ -36,10 +56,10 @@ export const visibleEventScope = async (
 };
 
 /**
- * Scope for problems: those of ended events (practice) and of running events the user is registered for.
+ * Scope for problems: those of ended events (practice) and of running events the user may play.
  * Problems of events that have not started, or without an event, are never readable.
  */
-export const readableProblemScope = (registeredEventIds: string[]) => {
+export const readableProblemScope = (playableEventIds: string[]) => {
   const now = new Date().toISOString();
   return {
     $and: [
@@ -47,8 +67,8 @@ export const readableProblemScope = (registeredEventIds: string[]) => {
       {
         $or: [
           { event: { end: { $lt: now } } },
-          ...(registeredEventIds.length > 0
-            ? [{ event: { documentId: { $in: registeredEventIds } } }]
+          ...(playableEventIds.length > 0
+            ? [{ event: { documentId: { $in: playableEventIds } } }]
             : []),
         ],
       },
