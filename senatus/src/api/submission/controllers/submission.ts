@@ -75,20 +75,7 @@ type CompetitionGuardOptions = {
 };
 
 const isUserRegisteredForEvent = (registrations: any[], user: UserIdentity | null | undefined) =>
-  registrations.some((registration) => {
-    const registrationUser = registration?.user;
-    if (!registrationUser || !user) {
-      return false;
-    }
-
-    const registrationIdentifiers = normalizeComparableIdentifiers(registrationUser);
-    const userIdentifiers = normalizeComparableIdentifiers(user);
-    if (!registrationIdentifiers.length || !userIdentifiers.length) {
-      return false;
-    }
-
-    return registrationIdentifiers.some((identifier) => userIdentifiers.includes(identifier));
-  });
+  registrations.some((registration) => isOwnedByUser(registration?.user, user));
 
 const getCompetitionBlockReason = async (
   strapi: StrapiInstance,

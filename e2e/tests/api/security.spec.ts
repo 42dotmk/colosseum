@@ -191,11 +191,21 @@ test.describe('security, least privilege and multi-user isolation', () => {
       const testCases = `/api/test-cases?filters[problem][documentId][$eq]=${inviteProblem}`;
       expect((await alice.api.get(problems)).body.data).toHaveLength(1);
       expect((await alice.api.get(testCases)).body.data.length).toBeGreaterThan(0);
+      const statement = 'Created by the e2e suite'; // the description World gives to a problem
+      expect((await alice.api.get(`/api/events/${inviteEvent}`)).text).toContain(statement);
 
       expect((await invite(USERS.student.email)).status).toBe(200);
       expect((await alice.api.get(`/api/problems/${inviteProblem}`)).status).toBe(403);
       expect((await alice.api.get(problems)).body.data).toHaveLength(0);
       expect((await alice.api.get(testCases)).body.data).toHaveLength(0);
+      for (const path of [
+        `/api/events/${inviteEvent}`,
+        `/api/events?filters[documentId][$eq]=${inviteEvent}`,
+      ]) {
+        const event = await alice.api.get(path);
+        expect(event.status, path).toBe(200);
+        expect(event.text, path).not.toContain(statement);
+      }
     });
 
     test('anonymous requests are refused', async () => {

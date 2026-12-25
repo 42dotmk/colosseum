@@ -16,6 +16,7 @@ const load = (file) => {
 
 const { parseFilters, findParticipantPage } = load('participant-query.ts');
 const view = load('participant-view.ts');
+const { isUserAllowedForInviteOnly } = load('event-registration.ts');
 
 test('filters: the forms the web app sends are accepted', () => {
   const allowed = ['documentId', 'problem.documentId'];
@@ -45,6 +46,25 @@ test('filters: anything that could probe a protected field is rejected', () => {
     { documentId: { $null: true } },
   ]) {
     assert.throws(() => parseFilters(filters, allowed), JSON.stringify(filters));
+  }
+});
+
+test('invites: a username cannot pass for the email or document ID of someone else', () => {
+  const alice = {
+    id: 7,
+    documentId: 'a1b2c3d4e5f6g7h8i9j0k1l2',
+    username: 'alice',
+    email: 'a@x.mk',
+  };
+  for (const entry of [alice.documentId, alice.username, alice.email]) {
+    assert.ok(isUserAllowedForInviteOnly(alice, `someone, ${entry}`), entry);
+  }
+  for (const username of [alice.email, alice.documentId, ` ${alice.email.toUpperCase()}`]) {
+    const mallory = { id: 8, documentId: 'z', username, email: 'm@x.mk' };
+    assert.ok(
+      !isUserAllowedForInviteOnly(mallory, `${alice.email}\n${alice.documentId}`),
+      username,
+    );
   }
 });
 

@@ -11,7 +11,11 @@ import {
   isRegistrationOpenNow,
 } from '../../../utils/event-registration';
 import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
-import { getRegisteredEventIds, visibleEventScope } from '../../../utils/event-access';
+import {
+  getPlayableEventIds,
+  getRegisteredEventIds,
+  visibleEventScope,
+} from '../../../utils/event-access';
 import { findParticipantPage } from '../../../utils/participant-query';
 import { eventView, problemSummaryView } from '../../../utils/participant-view';
 import { calculateSubmissionScore, calculateProblemSubmissionStats } from '../../../utils/scoring';
@@ -230,8 +234,8 @@ const hasEventEnded = (event: EventLike, nowMs = Date.now()) =>
   !!event.end && new Date(event.end).getTime() <= nowMs;
 
 /** Problems appear when the event starts; their statements only for users who may open them. */
-const toEventResponse = (event: EventLike, isRegistered: boolean) => {
-  const canReadStatements = isRegistered || hasEventEnded(event);
+const toEventResponse = (event: EventLike, isPlayable: boolean) => {
+  const canReadStatements = isPlayable || hasEventEnded(event);
   return {
     ...eventView(event),
     problems: hasEventStarted(event)
@@ -258,6 +262,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
     }
 
     const registeredEventIds = await getRegisteredEventIds(strapi, user);
+    const playableEventIds = await getPlayableEventIds(strapi, user);
     const { rows, meta } = await findParticipantPage(strapi, ctx, 'api::event.event', {
       filterable: ['documentId', 'title', 'start', 'end'],
       sortable: ['start', 'end', 'title', 'createdAt'],
@@ -267,7 +272,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
     });
     return {
       data: rows.map((event: EventLike) =>
-        toEventResponse(event, registeredEventIds.includes(event.documentId)),
+        toEventResponse(event, playableEventIds.includes(event.documentId)),
       ),
       meta,
     };
@@ -293,8 +298,8 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       return ctx.notFound('Event not found');
     }
 
-    const registeredEventIds = await getRegisteredEventIds(strapi, user);
-    const view = toEventResponse(event, registeredEventIds.includes(event.documentId));
+    const playableEventIds = await getPlayableEventIds(strapi, user);
+    const view = toEventResponse(event, playableEventIds.includes(event.documentId));
 
     const submissions = (await strapi.documents('api::submission.submission').findMany({
       filters: {
