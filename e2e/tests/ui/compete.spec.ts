@@ -18,6 +18,8 @@ const setEditorCode = async (page: Page, code: string) => {
   await page.keyboard.press('Delete');
   await page.evaluate((c) => navigator.clipboard.writeText(c), code);
   await page.keyboard.press('Control+V');
+  // Pasting takes a moment: a shortcut pressed before it is done would act on an empty editor
+  await expect(page.locator('.monaco-editor .view-lines').first()).toContainText(code.slice(0, 12));
 };
 
 const portOpen = (port: number) =>
@@ -98,6 +100,20 @@ test.describe('participant experience in the browser', () => {
     await page.keyboard.press('Control+Enter');
     // A complete program is submitted as written, without a second main() around it
     expect((await request).postDataJSON().data.code).toBe(SOLUTIONS.sum);
+  });
+
+  test('a solve function gets its main() even when a string mentions one', async ({ page }) => {
+    await login(page, 'student');
+    await page.goto(`/compete/${problemId}`);
+    const code = 'string solve(string input) { return "main("; }\n';
+    await setEditorCode(page, code);
+    const request = page.waitForRequest(
+      (r) => r.method() === 'POST' && r.url().endsWith('/api/submissions'),
+    );
+    await page.keyboard.press('Control+Enter');
+    const submitted = (await request).postDataJSON().data.code;
+    expect(submitted).toContain(code.trim());
+    expect(submitted).toContain('int main()');
   });
 
   test('another participant sees none of those submissions', async ({ page }) => {

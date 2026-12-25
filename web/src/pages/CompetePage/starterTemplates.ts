@@ -463,11 +463,19 @@ const buildCpp = (
   return buildScaffold(CPP_SUPPORT, visible, postlude);
 };
 
+// Comments, raw strings, numbers with digit separators (1'000), strings and characters
+const CPP_NON_CODE =
+  /\/\*[\s\S]*?\*\/|\/\/.*$|R"([^()\\\s]*)\([\s\S]*?\)\1"|\b\d\w*(?:'\w+)+|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/gm;
+
 /** Code that has its own entry point is a complete program: wrapping it would define the entry point twice. */
 const isCompleteProgram = (codeName: string | undefined, code: string): boolean => {
   if (codeName === 'python') {
     const source = code.replace(/#.*$/gm, '');
     return !/\bdef\s+solve\b/.test(source) || /__main__|\binput\s*\(|\bstdin\b/.test(source);
+  }
+
+  if (codeName === 'cpp') {
+    return /(?<!\.|->)\bmain\s*\(/.test(code.replace(CPP_NON_CODE, ' '));
   }
 
   const source = code.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
@@ -479,8 +487,6 @@ const isCompleteProgram = (codeName: string | undefined, code: string): boolean 
       return /\bstatic\b[^;{}()]*\bMain\s*\(/.test(source);
     case 'java':
       return /\bstatic\s+void\s+main\s*\(/.test(source);
-    case 'cpp':
-      return /\bmain\s*\(/.test(source);
     default:
       return true;
   }
