@@ -102,7 +102,7 @@ jobs:
 
   senatus:
     name: Senatus
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.senatus == 'true'
     with:
@@ -113,7 +113,7 @@ jobs:
 
   web:
     name: Web (Production)
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.web == 'true'
     with:
@@ -125,7 +125,7 @@ jobs:
 
   web_dev:
     name: Web (Development)
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.web == 'true'
     with:
@@ -138,7 +138,7 @@ jobs:
 
   executioner:
     name: Executioner
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.executioner == 'true'
     with:
@@ -149,7 +149,7 @@ jobs:
 
   gcc_executioner:
     name: GCC executioner
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.gcc_executioner == 'true'
     with:
@@ -160,7 +160,7 @@ jobs:
 
   node_executioner:
     name: NodeJS executioner
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.node_executioner == 'true'
     with:
@@ -171,7 +171,7 @@ jobs:
 
   python_executioner:
     name: Python executioner
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.python_executioner == 'true'
     with:
@@ -182,7 +182,7 @@ jobs:
 
   java_executioner:
     name: Java executioner
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.java_executioner == 'true'
     with:
@@ -193,7 +193,7 @@ jobs:
 
   csharp_executioner:
     name: C# executioner
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.csharp_executioner == 'true'
     with:
@@ -204,7 +204,7 @@ jobs:
 
   rust_executioner:
     name: Rust executioner
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.rust_executioner == 'true'
     with:
@@ -215,7 +215,7 @@ jobs:
 
   golang_executioner:
     name: Golang executioner
-    needs: find_modified_files
+    needs: [validate, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.golang_executioner == 'true'
     with:
