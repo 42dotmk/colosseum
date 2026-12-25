@@ -178,6 +178,8 @@ Rebuild them when modifying runtime Dockerfiles:
 npm run runtimes:build
 ```
 
+The executioner checks the version of these images when it starts and refuses to run with an outdated one.
+
 ## Infrastructure
 
 Start:

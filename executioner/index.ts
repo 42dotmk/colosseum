@@ -1,6 +1,6 @@
 import os from 'node:os';
 import { connect } from '@colosseum/queue';
-import { execute } from './languages/docker';
+import { assertRuntimeImages, execute } from './languages/docker';
 import { canSatisfy, getServerCaps, normalizeRequest } from './languages/limits';
 
 const RABBIT_URL = process.env.RABBIT_URL || 'amqp://guest:guest@127.0.0.1:5672';
@@ -22,6 +22,7 @@ async function run() {
   console.log(
     `Executioner "${caps.name}": up to ${caps.maxTimeSeconds}s and ${caps.maxMemoryMb}MB per execution, time scale x${caps.timeScale}, ${PREFETCH_COUNT} concurrent jobs`,
   );
+  await assertRuntimeImages();
   console.log('Connecting to RabbitMQ');
   const { subscribe, publish } = await connect(RABBIT_URL);
   console.log('Connected to RabbitMQ');
@@ -97,4 +98,7 @@ async function run() {
   );
 }
 
-run().catch(console.error);
+run().catch((error: unknown) => {
+  console.error(error);
+  process.exit(1);
+});

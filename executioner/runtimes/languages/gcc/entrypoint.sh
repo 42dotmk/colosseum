@@ -11,9 +11,9 @@ COMPILE_TIMEOUT=${COMPILE_TIMEOUT:-60}    # compiling is not timed against the p
 run_limited() {
   local timeFile="$1"; shift
   /exc/runner --cpu "${TIMEOUT}" --wall "${WALL_TIMEOUT}" --mem "${MEMORY_LIMIT_MB:-0}" --fsize "${OUTPUT_LIMIT_MB:-0}" \
-    --time-file "${timeFile}" --mem-file "${timeFile%.time}.mem" --uid 65534 --confine -- "$@"
+    --time-file "${timeFile}" --mem-file "${timeFile%.time}.mem" --uid 65534 --confine ${ALLOW_NO_SECCOMP:+--allow-no-seccomp} -- "$@"
 }
-chmod 700 input src output
+chmod 700 input src output || exit 1
 
 # Compiling reads files too (#include, .incbin), so the participant's source is compiled by the same unprivileged
 # user, in a directory that holds nothing else.
@@ -38,7 +38,10 @@ compile_participant() {
 # Tests of one submission share the container. A program must not leave anything behind for the next test: it could
 # store a hidden input and print it in a visible test. (/exc/runner --confine closes shared memory and queues.)
 close_shared_storage() {
-  chmod 755 /tmp /var/tmp /dev/shm /dev/mqueue /run/lock 2>/dev/null
+  local dir
+  for dir in /tmp /var/tmp /dev/shm /dev/mqueue /run/lock; do
+    [ ! -d "$dir" ] || chmod 755 "$dir" || exit 1
+  done
 }
 
 # Files written after this call are cut at the output limit
@@ -89,7 +92,8 @@ if [ "${INTERACTIVE}" = "1" ]; then
   fi
 
   # judge binaries are root-only as well
-  chmod 700 interactor checker 2>/dev/null
+  chmod 700 interactor || exit 1
+  [ ! -f checker ] || chmod 700 checker || exit 1
   close_shared_storage
 
   files=($(find input -type f -maxdepth 1))

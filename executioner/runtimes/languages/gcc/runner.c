@@ -87,7 +87,7 @@ static void limit(int resource, rlim_t soft, rlim_t hard) {
 #define DENY_CALL(number, error) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (number), 0, 1), DENY(error)
 
 /* Starting a process and creating IPC objects that outlive it fail with EPERM. Starting a thread is clone() with CLONE_THREAD. */
-static int forbid_escapes(void) {
+static int forbid_escapes(int allow_no_seccomp) {
   struct sock_filter filter[] = {
       LOAD(arch), /* the 32-bit calls have other numbers */
       BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, NATIVE_ARCH, 1, 0),
@@ -113,7 +113,7 @@ static int forbid_escapes(void) {
   struct sock_fprog program = {sizeof filter / sizeof filter[0], filter};
   if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) == 0) return 0;
   /* user-mode CPU emulation (qemu) has no seccomp: the process limit of the container still applies there */
-  return errno == EINVAL ? 0 : -1;
+  return allow_no_seccomp && errno == EINVAL ? 0 : -1;
 }
 
 int main(int argc, char **argv) {
@@ -121,11 +121,12 @@ int main(int argc, char **argv) {
   long mem_mb = 0, fsize_mb = 0;
   const char *time_file = NULL, *mem_file = NULL;
   long uid = -1;
-  int confine = 0;
+  int confine = 0, allow_no_seccomp = 0;
   int i = 1;
   for (; i < argc; i++) {
     if (!strcmp(argv[i], "--")) { i++; break; }
     if (!strcmp(argv[i], "--confine")) { confine = 1; continue; }
+    if (!strcmp(argv[i], "--allow-no-seccomp")) { allow_no_seccomp = 1; continue; }
     if (i + 1 >= argc) break;
     if (!strcmp(argv[i], "--cpu")) cpu_limit = atof(argv[++i]);
     else if (!strcmp(argv[i], "--wall")) wall_limit = atof(argv[++i]);
@@ -141,7 +142,9 @@ int main(int argc, char **argv) {
   pid_t pid = fork();
   if (pid < 0) { perror("runner: fork"); return 2; }
   if (pid == 0) {
-    setpgid(0, 0); /* own process group so everything the program starts can be stopped together */
+    /* own process group, so everything the program starts can be stopped together. As the leader of a session it
+       cannot move to another group and survive the kill below. */
+    setsid();
     limit(RLIMIT_CORE, 0, 0);
     if (mem_mb > 0) limit(RLIMIT_AS, (rlim_t)mem_mb << 20, (rlim_t)mem_mb << 20);
     if (fsize_mb > 0) limit(RLIMIT_FSIZE, (rlim_t)fsize_mb << 20, (rlim_t)fsize_mb << 20);
@@ -157,7 +160,7 @@ int main(int argc, char **argv) {
       perror("runner: no_new_privs");
       _exit(126);
     }
-    if (confine && forbid_escapes() != 0) {
+    if (confine && forbid_escapes(allow_no_seccomp) != 0) {
       perror("runner: seccomp");
       _exit(126);
     }
@@ -165,7 +168,6 @@ int main(int argc, char **argv) {
     perror("runner: exec");
     _exit(127);
   }
-  setpgid(pid, pid);
 
   const double started = mono_now();
   const struct timespec tick = {0, 2 * 1000 * 1000}; /* 2 ms */
@@ -182,6 +184,7 @@ int main(int argc, char **argv) {
     else if (mono_now() - started > wall_limit) reason = 2;
     if (reason) {
       kill(-pid, SIGKILL);
+      kill(pid, SIGKILL); /* in case it has not reached setsid() yet */
       while (wait4(pid, &status, 0, &ru) < 0 && errno == EINTR) {}
       break;
     }

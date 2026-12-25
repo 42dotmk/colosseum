@@ -198,6 +198,16 @@ test.describe('abuse', () => {
     expect(fork.stdout).toBe('ok\n');
   });
 
+  test('a program cannot leave its process group to outlive the time limit', async () => {
+    const run = await execute(
+      '#include <iostream>\n#include <unistd.h>\nint main(){std::cout<<(setpgid(0,getpgid(getppid()))<0?"ok":"moved")<<std::endl;pause();}',
+      { maxCpuTime: 0.5 },
+      { WALL_FACTOR: '1', WALL_SLACK_SECONDS: '1' },
+    );
+    expect(run.stdout).toBe('ok\n');
+    expect(run.stderr).toContain('Execution exceeded');
+  });
+
   test('the right output does not count when the program then fails', async () => {
     const run = await execute('#include <iostream>\nint main(){std::cout<<"ok\\n";return 1;}', {});
     expect(run.stdout).toBe('ok\n');
