@@ -8,7 +8,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data/
   senatus:
-    image: ghcr.io/42dotmk/colosseum-senatus:latest
+    image: ghcr.io/42dotmk/colosseum-senatus:${IMAGE_TAG:-latest}
     environment:
       DATABASE_HOST: ${DATABASE_HOST}
       DATABASE_CLIENT: ${DATABASE_CLIENT}
@@ -21,14 +21,15 @@ services:
       ADMIN_JWT_SECRET: ${ADMIN_JWT_SECRET}
       JWT_SECRET: ${JWT_SECRET}
       TRANSFER_TOKEN_SALT: ${TRANSFER_TOKEN_SALT}
+      AUTH_ENABLED: ${AUTH_ENABLED:-true}
     ports:
       - 1337:1337
     depends_on:
       - db
     volumes:
       - strapi_uploads:/app/public/uploads
-  client:
-    image: ghcr.io/42dotmk/colosseum-client-prod:latest
+  web:
+    image: ghcr.io/42dotmk/colosseum-web:${IMAGE_TAG:-latest}
     ports:
       - 3333:80
 
