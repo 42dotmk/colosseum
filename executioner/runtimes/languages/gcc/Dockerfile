@@ -1,4 +1,4 @@
-FROM gcc:latest
+FROM gcc:16
 
 WORKDIR /exc/
 

@@ -1,4 +1,4 @@
-FROM python
+FROM python:3.15
 
 WORKDIR /exc/
 
