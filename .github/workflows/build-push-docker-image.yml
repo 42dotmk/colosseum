@@ -19,6 +19,12 @@ on:
         required: true
         type: string
 
+      tag-suffix:
+        description: 'Suffix for the auto-generated tags. Needed when several variants share one image name.'
+        required: false
+        type: string
+        default: ''
+
       docker-build-args:
         required: false
         type: string
@@ -45,6 +51,9 @@ jobs:
           DOCKER_METADATA_PR_HEAD_SHA: true
         with:
           images: ${{ inputs.image-name }}
+          flavor: |
+            latest=false
+            suffix=${{ inputs.tag-suffix }}
           tags: |
             type=sha,format=short
             type=ref,event=branch
@@ -63,7 +72,8 @@ jobs:
 
   push_image:
     name: Push docker image
-    if: true
+    # Published images are what the servers pull, so only reviewed code on development may reach them.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/development'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -89,6 +99,9 @@ jobs:
           DOCKER_METADATA_PR_HEAD_SHA: true
         with:
           images: ${{ inputs.image-name }}
+          flavor: |
+            latest=false
+            suffix=${{ inputs.tag-suffix }}
           tags: |
             type=sha,format=short
             type=ref,event=branch

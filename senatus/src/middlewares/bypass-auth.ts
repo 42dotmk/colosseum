@@ -1,34 +1,43 @@
-import type { UserIdentity } from '../utils/types';
-export default (config, { strapi }) => {
-  return async (ctx, next) => {
-    if (!strapi.config.get('server.app.authEnabled') && !ctx.state?.user) {
-      // Fetch (or synthesize) a user and attach the authenticated role so that
-      // Strapi's users-permissions policy grants access without a JWT token.
-      let user: (UserIdentity & { role?: unknown }) | null | undefined = await strapi.db
-        .query('plugin::users-permissions.user')
-        .findOne({
-          where: {},
-          populate: ['role'],
-          select: ['id', 'documentId', 'username', 'email'],
-        });
+import type { RequestContext, StrapiInstance } from '../utils/types';
 
-      if (!user) {
-        // No real user exists — look up the authenticated role so Strapi's
-        // permission check still passes.
-        const authenticatedRole = await strapi.db
-          .query('plugin::users-permissions.role')
-          .findOne({ where: { type: 'authenticated' } });
+/**
+ * Login-free mode for local development (AUTH_ENABLED=false; refused in production, see src/index.ts).
+ * API requests without credentials are signed in as a dedicated demo user, never as an existing account, and then
+ * go through the normal authentication and permission checks.
+ */
+const DEMO_USER = { username: 'demo', email: 'demo@colosseum.local' };
 
-        user = {
-          id: 0,
-          documentId: 'dev-user',
-          username: 'dev',
-          email: 'dev@localhost',
-          role: authenticatedRole ?? { id: 1, type: 'authenticated', name: 'Authenticated' },
-        };
-      }
+const getDemoUser = async (strapi: StrapiInstance) => {
+  const users = strapi.db.query('plugin::users-permissions.user');
+  const existing = await users.findOne({ where: { email: DEMO_USER.email } });
+  if (existing) return existing;
 
-      ctx.state.user = user;
+  const role = await strapi.db
+    .query('plugin::users-permissions.role')
+    .findOne({ where: { type: 'authenticated' } });
+  return strapi
+    .plugin('users-permissions')
+    .service('user')
+    .add({ ...DEMO_USER, provider: 'local', confirmed: true, blocked: false, role: role.id });
+};
+
+export default (_config: unknown, { strapi }: { strapi: StrapiInstance }) => {
+  let demoUser: Promise<{ id: number }> | null = null;
+
+  return async (ctx: RequestContext, next: () => Promise<unknown>) => {
+    if (
+      !strapi.config.get('server.app.authEnabled') &&
+      ctx.path.startsWith('/api/') &&
+      !ctx.path.startsWith('/api/auth/') && // logging in and registering are for signed-out visitors
+      !ctx.request.header.authorization
+    ) {
+      demoUser ??= getDemoUser(strapi).catch((error: unknown) => {
+        demoUser = null;
+        throw error;
+      });
+      const { id } = await demoUser;
+      const token = strapi.plugin('users-permissions').service('jwt').issue({ id });
+      ctx.request.header.authorization = `Bearer ${token}`;
     }
 
     await next();

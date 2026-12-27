@@ -1,52 +1,44 @@
-import type { StrapiInstance, RequestContext } from './types';
-const DEV_USER = { id: 0, documentId: 'dev-user', username: 'dev', email: 'dev@localhost' };
+import type { StrapiInstance, RequestContext, UserIdentity } from './types';
 
-export const getCurrentUser = async (strapi: StrapiInstance, ctx: RequestContext) => {
-  if (!strapi.config.server.app.authEnabled) {
-    if (ctx.state?.user) {
-      return ctx.state.user;
-    }
-    const dbUser = await strapi.db.query('plugin::users-permissions.user').findOne({
-      where: {},
-      select: ['id', 'documentId', 'username', 'email'],
-    });
-    return dbUser ?? DEV_USER;
+/**
+ * The signed-in user, or null. Strapi has already resolved it on routes that use its auth. Custom routes with
+ * `auth: false` reach this without that step, so the token is checked here with the same rules.
+ */
+export const getCurrentUser = async (
+  strapi: StrapiInstance,
+  ctx: RequestContext,
+): Promise<UserIdentity | null> => {
+  if (ctx.state?.user?.documentId) {
+    return ctx.state.user;
   }
 
-  const authUser = ctx.state?.user;
-  if (authUser?.documentId) {
-    return authUser;
-  }
-
-  if (authUser?.id) {
-    const dbUser = await strapi.db.query('plugin::users-permissions.user').findOne({
-      where: { id: authUser.id },
-      select: ['id', 'documentId', 'username', 'email'],
-    });
-
-    return dbUser || authUser;
-  }
-
-  const jwtService = strapi.plugin('users-permissions')?.service('jwt');
-  let tokenUserId: number | undefined;
+  let userId: number | undefined;
   try {
-    const token = jwtService?.getToken ? await jwtService.getToken(ctx) : null;
-    tokenUserId = token?.id;
+    const token = await strapi.plugin('users-permissions').service('jwt').getToken(ctx);
+    userId = token?.id;
   } catch {
     // not a user JWT (for example an API token): no user, never a 500
-    tokenUserId = undefined;
   }
-
-  if (!tokenUserId) {
+  if (!userId) {
     return null;
   }
 
-  const dbUser = await strapi.db.query('plugin::users-permissions.user').findOne({
-    where: { id: tokenUserId },
-    select: ['id', 'documentId', 'username', 'email'],
+  const user = await strapi.db.query('plugin::users-permissions.user').findOne({
+    where: { id: userId },
+    select: ['id', 'documentId', 'username', 'email', 'blocked', 'confirmed'],
   });
+  if (!user || user.blocked) {
+    return null;
+  }
 
-  return dbUser || null;
+  const settings = (await strapi
+    .store({ type: 'plugin', name: 'users-permissions', key: 'advanced' })
+    .get()) as { email_confirmation?: boolean } | null;
+  if (settings?.email_confirmation && !user.confirmed) {
+    return null;
+  }
+
+  return { id: user.id, documentId: user.documentId, username: user.username, email: user.email };
 };
 
 /** True when the request was authenticated with an admin-issued API token instead of a user JWT. */

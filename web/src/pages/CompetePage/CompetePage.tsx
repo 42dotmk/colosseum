@@ -18,7 +18,7 @@ import Header from './components/Header/Header';
 import ProblemMode from './components/ProblemMode/ProblemMode';
 import LeftPanel from './components/LeftPanel/LeftPanel';
 import RightPanel from './components/RightPanel/RightPanel';
-import { DEFAULT_CODE, getScaffold, inferParameterNames } from './starterTemplates';
+import { DEFAULT_CODE, getScaffold } from './starterTemplates';
 import { useCodeDrafts } from './hooks/useCodeDrafts';
 
 interface RawTestCase {
@@ -83,10 +83,9 @@ export default function CompetePage() {
   const selectedLanguageObject = languages.find((l: Language) => l.documentId === currentLanguage);
   const isInteractiveProblem = !!problem?.isInteractive;
 
-  const parameterNames = useMemo(() => inferParameterNames(problem?.testCases), [problem]);
   const scaffold = useMemo(
-    () => getScaffold(selectedLanguageObject?.codeName, parameterNames, problem?.testCases),
-    [selectedLanguageObject?.codeName, parameterNames, problem?.testCases],
+    () => getScaffold(selectedLanguageObject?.codeName, problem),
+    [selectedLanguageObject?.codeName, problem],
   );
 
   // Per-language buffers: storage, debounce and restore semantics live in the hook.
@@ -307,8 +306,7 @@ export default function CompetePage() {
           ?.userCode;
         const submissionScaffold = getScaffold(
           latestSubmission.language?.codeName,
-          inferParameterNames(problemRef.current?.testCases),
-          problemRef.current?.testCases,
+          problemRef.current,
         );
 
         initialCodeLoadedRef.current = true;
@@ -358,12 +356,7 @@ export default function CompetePage() {
           : undefined;
 
         if (restoredLanguage) {
-          const restoredNames = inferParameterNames(loadedProblem.testCases);
-          const restoredScaffold = getScaffold(
-            restoredLanguage.codeName,
-            restoredNames,
-            loadedProblem.testCases,
-          );
+          const restoredScaffold = getScaffold(restoredLanguage.codeName, loadedProblem);
           const restoredCode = getDraft(restoredLanguage.codeName);
 
           starterAppliedRef.current = true;
@@ -577,12 +570,17 @@ export default function CompetePage() {
     // write could otherwise be cancelled before the old language's text is on disk.
     selectLanguage(nextLanguage.codeName);
 
-    const nextScaffold = getScaffold(nextLanguage.codeName, parameterNames, problem?.testCases);
+    const nextScaffold = getScaffold(nextLanguage.codeName, problem);
     setCode(getDraft(nextLanguage.codeName) ?? nextScaffold.visible);
     setCurrentLanguage(nextLanguageId);
   };
 
   const handleSubmit = async () => {
+    // The keyboard shortcut works while the button is disabled
+    if (isSubmitting) {
+      return;
+    }
+
     if (isViewMode) {
       toast({
         title: 'View mode',

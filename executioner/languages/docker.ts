@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import cp from 'child_process';
+import { promisify } from 'util';
 import { v4 } from 'uuid';
 
 import { readFile, writeFile } from 'fs/promises';
@@ -60,6 +61,44 @@ const normalizeRuntimeLanguage = (language: string) => {
   return normalized;
 };
 
+// A runtime may only be listed here once it runs programs through a supervisor like gcc/runner.c (unprivileged user,
+// CPU, memory and output limits) and writes output/<name>.status. The other images do neither yet.
+const SUPPORTED_RUNTIMES = new Set(['gcc']);
+
+// Raise this and the label in the Dockerfile of the runtimes together whenever they stop working with older versions
+const RUNTIME_VERSION = '1';
+
+/** An outdated image would fail every submission, so the server must not take jobs with one. */
+export const assertRuntimeImages = async () => {
+  const docker = promisify(cp.execFile);
+  for (const runtime of SUPPORTED_RUNTIMES) {
+    const image = `${IMAGE_BASE}${runtime}`;
+    const readVersion = async () => {
+      const format = '{{index .Config.Labels "colosseum.runtime.version"}}';
+      const { stdout } = await docker('docker', ['image', 'inspect', '--format', format, image]);
+      return stdout.trim();
+    };
+    const version = await readVersion().catch(async () => {
+      console.log(`Pulling ${image}`);
+      await docker('docker', ['pull', ...(PLATFORM ? [`--platform=${PLATFORM}`] : []), image]);
+      return readVersion();
+    });
+    if (version !== RUNTIME_VERSION) {
+      throw new Error(
+        `${image} has runtime version ${version || 'none'}, but this executioner needs ${RUNTIME_VERSION}. ` +
+          'Update the image (npm run runtimes:pull) or build it from this checkout (npm run runtimes:build).',
+      );
+    }
+  }
+};
+
+/** Names come from the job and end up in paths: only a plain file name is accepted. */
+const assertPlainFilename = (name: string) => {
+  if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(name)) {
+    throw new Error(`Invalid file name: ${JSON.stringify(name)}`);
+  }
+};
+
 if (!fs.existsSync(WORKDIR)) {
   fs.mkdirSync(WORKDIR);
 }
@@ -72,13 +111,21 @@ const readIfExists = async (path: string) => {
 };
 
 export const execute = async (files: File[], input: File[], options: LanguageOptions) => {
+  const lang = normalizeRuntimeLanguage(options.language);
+  if (!SUPPORTED_RUNTIMES.has(lang)) {
+    throw new Error(`Language ${options.language} is not supported`);
+  }
+  [...files, ...input].forEach((file) => assertPlainFilename(file.filename));
+  if (options.interactive === '1') {
+    assertPlainFilename(options.entrypointFile);
+  }
+
   const id = v4();
 
   const subWorkspace = path.join(WORKDIR, id);
   const srcDir = path.resolve(path.join(subWorkspace, 'src'));
   const inputDir = path.resolve(path.join(subWorkspace, 'input'));
   const outputDir = path.resolve(path.join(subWorkspace, 'output'));
-  const lang = normalizeRuntimeLanguage(options.language);
 
   if (!fs.existsSync(subWorkspace)) {
     fs.mkdirSync(subWorkspace);
@@ -168,7 +215,8 @@ export const execute = async (files: File[], input: File[], options: LanguageOpt
         `OUTPUT_LIMIT_MB=${OUTPUT_LIMIT_MB}`,
       );
       if (PLATFORM) {
-        extraArgs.push(`--platform=${PLATFORM}`);
+        // Emulated CPUs have no seccomp. Anywhere else a missing process filter fails the run.
+        extraArgs.push(`--platform=${PLATFORM}`, '-e', 'ALLOW_NO_SECCOMP=1');
       }
       if (PIDS_LIMIT_PER_EXECUTION) {
         extraArgs.push(`--pids-limit=${PIDS_LIMIT_PER_EXECUTION}`);
@@ -267,6 +315,9 @@ export const execute = async (files: File[], input: File[], options: LanguageOpt
           output.push({
             stdout: stdout.toString(),
             stderr: stderr.toString(),
+            // The program ran to a clean end within its limits. Whether the output is right is up to the caller.
+            ok:
+              (await readIfExists(path.join(outputDir, `${inp.filename}.status`))).trim() === 'ok',
             time: parsedTime,
             // peak resident memory of the program in MB, reported next to the time
             memory:

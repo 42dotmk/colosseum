@@ -1,71 +1,51 @@
-import type { UserIdentity } from '../../../utils/types';
 /**
  * event-registration controller
  */
 
 import { factories } from '@strapi/strapi';
 import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
-
-const getCurrentUserFilter = (user: UserIdentity | null | undefined) => {
-  if (user?.documentId) {
-    return { documentId: user.documentId };
-  }
-
-  if (typeof user?.id === 'number') {
-    return { id: user.id };
-  }
-
-  return null;
-};
+import { findParticipantPage } from '../../../utils/participant-query';
+import { eventSummaryView } from '../../../utils/participant-view';
 
 export default factories.createCoreController(
   'api::event-registration.event-registration',
   ({ strapi }) => ({
     async find(ctx) {
+      // Admin-issued API tokens are trusted server-to-server credentials: Strapi already enforced their permissions
+      if (isApiTokenRequest(ctx)) {
+        return super.find(ctx);
+      }
+
       const user = await getCurrentUser(strapi, ctx);
       if (!user) {
-        // Admin-issued API tokens are trusted server-to-server credentials: Strapi already enforced their permissions
-        if (isApiTokenRequest(ctx)) {
-          return super.find(ctx);
-        }
         return ctx.unauthorized('Authentication required');
       }
 
-      const userFilter = getCurrentUserFilter(user);
-      if (!userFilter) {
-        return ctx.unauthorized('Authentication required');
-      }
-
-      const sortQuery = ctx.query?.sort;
-      const sort = Array.isArray(sortQuery)
-        ? sortQuery.join(',')
-        : sortQuery || 'registeredAt:desc';
-
-      const registrations = await strapi
-        .documents('api::event-registration.event-registration')
-        .findMany({
-          filters: {
-            user: userFilter,
-          },
-          populate: ['event'],
-          sort,
-          pagination: {
-            page: 1,
-            pageSize: 10000,
-          },
-        });
-
-      ctx.body = {
-        data: registrations,
-        meta: {
-          pagination: {
-            page: 1,
-            pageSize: registrations.length,
-            pageCount: 1,
-            total: registrations.length,
-          },
+      const { rows, meta } = await findParticipantPage(
+        strapi,
+        ctx,
+        'api::event-registration.event-registration',
+        {
+          filterable: ['event.documentId'],
+          sortable: ['registeredAt', 'createdAt'],
+          defaultSort: 'registeredAt:desc',
+          scope: { user: { documentId: user.documentId } },
+          populate: { event: true },
         },
+      );
+      return {
+        data: rows.map((registration) => ({
+          id: registration.id,
+          documentId: registration.documentId,
+          registeredAt: registration.registeredAt,
+          event: eventSummaryView(registration.event),
+        })),
+        meta,
       };
+    },
+
+    async findOne(ctx) {
+      return isApiTokenRequest(ctx) ? super.findOne(ctx) : ctx.forbidden();
     },
   }),
 );

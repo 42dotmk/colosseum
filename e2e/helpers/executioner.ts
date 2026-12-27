@@ -19,6 +19,8 @@ export type Outcome = {
   /** wall time of the whole job including compile and container start */
   wallMs: number;
   limitsLine?: string;
+  /** the program ended cleanly within its limits */
+  ok: boolean;
   passed: boolean;
 };
 
@@ -66,7 +68,7 @@ export const executeMany = async (
     ...result,
     wallMs: Date.now() - started,
     limitsLine,
-    passed: String(result.stdout).trim() === 'ok' && !result.stderr,
+    passed: result.ok && String(result.stdout).trim() === 'ok' && !result.stderr,
   }));
 };
 

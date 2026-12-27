@@ -17,6 +17,9 @@
  *   --time-file  receives the CPU seconds the program used, for example "0.123"
  *   --mem-file   receives the peak resident memory of the program in MB, for example "52.31"
  *   --uid        run the program as this unprivileged user (and group), with no way to regain privileges
+ *   --confine    the program may start threads but no other processes (their CPU time and memory would escape the
+ *                limits, and they could outlive the run), and no System V or message queue objects (they stay after
+ *                the run, so a program could pass the input of one test on to the next)
  *
  * Exit status: 124 CPU limit exceeded, 125 wall-clock safety net hit, otherwise the program's own status
  * (128 + signal when it was killed by a signal).
@@ -24,13 +27,19 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <grp.h>
+#include <linux/audit.h>
+#include <linux/filter.h>
+#include <linux/seccomp.h>
 #include <math.h>
+#include <sched.h>
 #include <signal.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
+#include <sys/syscall.h>
 #include <sys/time.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -65,14 +74,59 @@ static void limit(int resource, rlim_t soft, rlim_t hard) {
   setrlimit(resource, &rl);
 }
 
+#if defined(__x86_64__)
+#define NATIVE_ARCH AUDIT_ARCH_X86_64
+#elif defined(__aarch64__)
+#define NATIVE_ARCH AUDIT_ARCH_AARCH64
+#else
+#error "runner: add the seccomp architecture of this CPU"
+#endif
+
+#define DENY(error) BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | (error))
+#define LOAD(field) BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, field))
+#define DENY_CALL(number, error) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (number), 0, 1), DENY(error)
+
+/* Starting a process and creating IPC objects that outlive it fail with EPERM. Starting a thread is clone() with CLONE_THREAD. */
+static int forbid_escapes(int allow_no_seccomp) {
+  struct sock_filter filter[] = {
+      LOAD(arch), /* the 32-bit calls have other numbers */
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, NATIVE_ARCH, 1, 0),
+      DENY(EPERM),
+      LOAD(nr),
+#if defined(__x86_64__)
+      BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 0x40000000, 0, 1), /* x32 */
+      DENY(EPERM),
+      DENY_CALL(__NR_fork, EPERM),
+      DENY_CALL(__NR_vfork, EPERM),
+#endif
+      DENY_CALL(__NR_shmget, EPERM),
+      DENY_CALL(__NR_semget, EPERM),
+      DENY_CALL(__NR_msgget, EPERM),
+      DENY_CALL(__NR_mq_open, EPERM),
+      DENY_CALL(435, ENOSYS), /* clone3: its flags cannot be inspected, and libc falls back to clone */
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_clone, 0, 3),
+      LOAD(args[0]),
+      BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, CLONE_THREAD, 1, 0),
+      DENY(EPERM),
+      BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+  };
+  struct sock_fprog program = {sizeof filter / sizeof filter[0], filter};
+  if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) == 0) return 0;
+  /* user-mode CPU emulation (qemu) has no seccomp: the process limit of the container still applies there */
+  return allow_no_seccomp && errno == EINVAL ? 0 : -1;
+}
+
 int main(int argc, char **argv) {
   double cpu_limit = 10, wall_limit = 60;
   long mem_mb = 0, fsize_mb = 0;
   const char *time_file = NULL, *mem_file = NULL;
   long uid = -1;
+  int confine = 0, allow_no_seccomp = 0;
   int i = 1;
   for (; i < argc; i++) {
     if (!strcmp(argv[i], "--")) { i++; break; }
+    if (!strcmp(argv[i], "--confine")) { confine = 1; continue; }
+    if (!strcmp(argv[i], "--allow-no-seccomp")) { allow_no_seccomp = 1; continue; }
     if (i + 1 >= argc) break;
     if (!strcmp(argv[i], "--cpu")) cpu_limit = atof(argv[++i]);
     else if (!strcmp(argv[i], "--wall")) wall_limit = atof(argv[++i]);
@@ -88,7 +142,9 @@ int main(int argc, char **argv) {
   pid_t pid = fork();
   if (pid < 0) { perror("runner: fork"); return 2; }
   if (pid == 0) {
-    setpgid(0, 0); /* own process group so everything the program starts can be stopped together */
+    /* own process group, so everything the program starts can be stopped together. As the leader of a session it
+       cannot move to another group and survive the kill below. */
+    setsid();
     limit(RLIMIT_CORE, 0, 0);
     if (mem_mb > 0) limit(RLIMIT_AS, (rlim_t)mem_mb << 20, (rlim_t)mem_mb << 20);
     if (fsize_mb > 0) limit(RLIMIT_FSIZE, (rlim_t)fsize_mb << 20, (rlim_t)fsize_mb << 20);
@@ -99,13 +155,19 @@ int main(int argc, char **argv) {
         perror("runner: cannot drop privileges");
         _exit(126);
       }
-      prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
+    }
+    if ((uid >= 0 || confine) && prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) {
+      perror("runner: no_new_privs");
+      _exit(126);
+    }
+    if (confine && forbid_escapes(allow_no_seccomp) != 0) {
+      perror("runner: seccomp");
+      _exit(126);
     }
     execvp(argv[i], &argv[i]);
     perror("runner: exec");
     _exit(127);
   }
-  setpgid(pid, pid);
 
   const double started = mono_now();
   const struct timespec tick = {0, 2 * 1000 * 1000}; /* 2 ms */
@@ -122,6 +184,7 @@ int main(int argc, char **argv) {
     else if (mono_now() - started > wall_limit) reason = 2;
     if (reason) {
       kill(-pid, SIGKILL);
+      kill(pid, SIGKILL); /* in case it has not reached setsid() yet */
       while (wait4(pid, &status, 0, &ru) < 0 && errno == EINTR) {}
       break;
     }

@@ -1,0 +1,2 @@
+# Shell scripts and Prettier need LF, also on Windows checkouts.
+* text=auto eol=lf

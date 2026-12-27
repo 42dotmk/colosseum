@@ -1,42 +1,65 @@
 /**
  * test-case controller
  *
- * Participants may be allowed to read test cases (the problem page populates them), so
- * hidden/locked cases must never leak through the public REST API: locked cases are dropped,
- * hidden cases lose their input/output/explanation.
+ * Participants see the test cases of problems they may open. Locked ones are never listed, hidden ones lose their
+ * input, output and explanation.
  */
 
 import { factories } from '@strapi/strapi';
+import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
+import {
+  getPlayableEventIds,
+  readableProblemScope,
+  UNLOCKED_TEST_CASE,
+} from '../../../utils/event-access';
+import { findParticipantPage } from '../../../utils/participant-query';
+import { testCaseView } from '../../../utils/participant-view';
+import type { StrapiInstance, UserIdentity } from '../../../utils/types';
 
-const sanitizeTestCase = (testCase: any) => {
-  if (!testCase || testCase.locked) {
-    return null;
-  }
-  if (!testCase.hidden) {
-    return testCase;
-  }
-  return { ...testCase, input: undefined, output: undefined, explanation: undefined };
-};
+const readableTestCaseScope = async (strapi: StrapiInstance, user: UserIdentity) => ({
+  $and: [
+    UNLOCKED_TEST_CASE,
+    { problem: readableProblemScope(await getPlayableEventIds(strapi, user)) },
+  ],
+});
 
-export default factories.createCoreController('api::test-case.test-case', () => ({
+export default factories.createCoreController('api::test-case.test-case', ({ strapi }) => ({
   async find(ctx) {
-    const response: any = await super.find(ctx);
-    if (Array.isArray(response?.data)) {
-      response.data = response.data.map(sanitizeTestCase).filter(Boolean);
-      if (response.meta?.pagination) {
-        response.meta.pagination.total = response.data.length;
-      }
+    if (isApiTokenRequest(ctx)) {
+      return super.find(ctx);
     }
-    return response;
+
+    const user = await getCurrentUser(strapi, ctx);
+    if (!user) {
+      return ctx.unauthorized('Authentication required');
+    }
+
+    const { rows, meta } = await findParticipantPage(strapi, ctx, 'api::test-case.test-case', {
+      filterable: ['documentId', 'problem.documentId'],
+      sortable: ['createdAt', 'weight'],
+      defaultSort: 'createdAt:asc',
+      scope: await readableTestCaseScope(strapi, user),
+    });
+    return { data: rows.map(testCaseView).filter(Boolean), meta };
   },
 
   async findOne(ctx) {
-    const response: any = await super.findOne(ctx);
-    const sanitized = sanitizeTestCase(response?.data);
-    if (!sanitized) {
-      return ctx.notFound('Test case not found');
+    if (isApiTokenRequest(ctx)) {
+      return super.findOne(ctx);
     }
-    response.data = sanitized;
-    return response;
+
+    const user = await getCurrentUser(strapi, ctx);
+    if (!user) {
+      return ctx.unauthorized('Authentication required');
+    }
+
+    const testCase = await strapi.documents('api::test-case.test-case').findFirst({
+      filters: {
+        $and: [{ documentId: ctx.params.id }, await readableTestCaseScope(strapi, user)],
+      },
+      status: 'published',
+    } as any);
+    const view = testCaseView(testCase);
+    return view ? { data: view, meta: {} } : ctx.notFound('Test case not found');
   },
 }));

@@ -1,5 +1,6 @@
-import { Table, TableBody, TableHeader } from '@/components/ui/table';
+import { Table, TableBody } from '@/components/ui/table';
 import { TabsContent } from '@/components/ui/tabs';
+import LeaderboardHeader from './LeaderboardHeader';
 import LeaderboardRow from './LeaderboardRow';
 import { useEffect, useState } from 'react';
 import { LeaderboardResponse } from '../../types';
@@ -80,7 +81,7 @@ export default function Leaderboard({ activeTab, eventId }: LeaderboardProps) {
           </div>
         ) : (
           <Table>
-            <TableHeader />
+            <LeaderboardHeader />
             <TableBody>
               {leaderboard.leaderboard.map((row) => (
                 <LeaderboardRow key={row.user.documentId} row={row} />

@@ -19,6 +19,9 @@ const splitIdentifiers = (value?: string | null) => {
     .filter(Boolean);
 };
 
+// Users choose their own username: one that looks like an email address or a document ID could be someone else's
+const isMisleadingUsername = (username = '') => /@|^[a-z0-9]{24}$/i.test(username.trim());
+
 export const normalizeComparableIdentifiers = (user?: UserIdentity) => {
   if (!user) {
     return [];
@@ -26,7 +29,7 @@ export const normalizeComparableIdentifiers = (user?: UserIdentity) => {
 
   const candidates = [
     user.documentId,
-    user.username,
+    isMisleadingUsername(user.username) ? undefined : user.username,
     user.email,
     user.id !== undefined ? String(user.id) : undefined,
   ]

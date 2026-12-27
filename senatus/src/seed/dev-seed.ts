@@ -3,7 +3,7 @@ import type { StrapiInstance } from '../utils/types';
  * Local development seed. Enabled with SEED_DEV_DATA=true (see senatus/.env.example).
  * Idempotent: safe to run on every bootstrap.
  *
- * Seeds: Strapi admin, participant users, role permissions, the C++ language and the
+ * Seeds: Strapi admin, participant users, the C++ language and the
  * C++ course homework as one event per lecture (first event starts at
  * SEED_FIRST_EVENT_START, default 2027-01-12 21:00 CET, each next one 14 days later).
  */
@@ -53,56 +53,6 @@ const seedAdmin = async (strapi: StrapiInstance) => {
     roles: role ? [role.id] : [],
   });
   log(`created admin ${email}`);
-};
-
-// Actions participants need through the REST API. The test-case controller strips hidden/locked data.
-const AUTHENTICATED_ACTIONS = [
-  'api::event.event.find',
-  'api::event.event.findOne',
-  'api::problem.problem.find',
-  'api::problem.problem.findOne',
-  'api::language.language.find',
-  'api::language.language.findOne',
-  'api::test-case.test-case.find',
-  'api::test-case.test-case.findOne',
-  'api::tutorial.tutorial.find',
-  'api::tutorial.tutorial.findOne',
-  'api::submission.submission.find',
-  'api::submission.submission.findOne',
-  'api::submission.submission.create',
-  'api::execution.execution.find',
-  'api::execution.execution.findOne',
-  'api::event-registration.event-registration.find',
-  'api::event-registration.event-registration.findOne',
-  'api::event-question.event-question.find',
-  'plugin::users-permissions.user.me',
-  'plugin::users-permissions.user.findOne',
-  'plugin::users-permissions.user.update',
-];
-
-const PUBLIC_ACTIONS = [
-  'api::event.event.find',
-  'api::event.event.findOne',
-  'api::language.language.find',
-  'api::tutorial.tutorial.find',
-  'api::tutorial.tutorial.findOne',
-];
-
-const grant = async (strapi: StrapiInstance, roleType: string, actions: string[]) => {
-  const role = await strapi.db
-    .query('plugin::users-permissions.role')
-    .findOne({ where: { type: roleType } });
-  if (!role) return;
-  for (const action of actions) {
-    const exists = await strapi.db
-      .query('plugin::users-permissions.permission')
-      .findOne({ where: { action, role: role.id } });
-    if (!exists) {
-      await strapi.db
-        .query('plugin::users-permissions.permission')
-        .create({ data: { action, role: role.id } });
-    }
-  }
 };
 
 const seedUsers = async (strapi: StrapiInstance) => {
@@ -303,8 +253,6 @@ const seedCourse = async (strapi: StrapiInstance, language: any, users: Record<s
 export const runDevSeed = async (strapi: StrapiInstance) => {
   log('seeding development data');
   await seedAdmin(strapi);
-  await grant(strapi, 'authenticated', AUTHENTICATED_ACTIONS);
-  await grant(strapi, 'public', PUBLIC_ACTIONS);
   const users = await seedUsers(strapi);
   const language = await seedLanguage(strapi);
   await seedCourse(strapi, language, users);

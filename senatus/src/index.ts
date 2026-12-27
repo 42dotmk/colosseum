@@ -1,14 +1,11 @@
 import type { StrapiInstance } from './utils/types';
+import { saveResults } from './utils/results';
 import { connect } from '@colosseum/queue';
 import type { Core } from '@strapi/strapi';
 import { runDevSeed } from './seed/dev-seed';
+import { syncParticipantPermissions } from './utils/participant-permissions';
 
 let disconnectRabbit: (() => Promise<void>) | undefined;
-
-const normalizeOutput = (value: unknown) =>
-  String(value ?? '')
-    .replace(/\r\n/g, '\n')
-    .trim();
 
 const ensureDefaultTutorialExists = async (strapi: StrapiInstance) => {
   const existing = await strapi.documents('api::tutorial.tutorial').findMany({
@@ -76,7 +73,13 @@ export default {
    *
    * This gives you an opportunity to extend code.
    */
-  register(/*{ strapi }*/) {},
+  register({ strapi }: { strapi: Core.Strapi }) {
+    if (process.env.NODE_ENV === 'production' && !strapi.config.get('server.app.authEnabled')) {
+      throw new Error(
+        'AUTH_ENABLED=false signs every visitor in and is for local development only',
+      );
+    }
+  },
 
   /**
    * An asynchronous bootstrap function that runs before
@@ -87,7 +90,7 @@ export default {
    */
   async bootstrap({ strapi }: { strapi: Core.Strapi }) {
     console.log('Senatus is bootstrapping');
-    console.log(strapi.config.get('server.app.rabbitUrl'));
+    await syncParticipantPermissions(strapi);
     await ensureDefaultTutorialExists(strapi);
     if (process.env.SEED_DEV_DATA === 'true') {
       await runDevSeed(strapi);
@@ -104,41 +107,7 @@ export default {
       'results',
       async (msg) => {
         try {
-          const parsed = JSON.parse(msg);
-
-          for (const result of parsed.result) {
-            console.log('Updating execution', result.metadata.executionId);
-            const existing = await strapi.documents('api::execution.execution').findOne({
-              documentId: result.metadata.executionId,
-              populate: ['testCase'],
-            });
-
-            if (!existing) {
-              throw new Error(`Execution ${result.metadata.executionId} was not found`);
-            }
-
-            if (!existing.testCase) {
-              throw new Error(`Execution ${result.metadata.executionId} has no test case`);
-            }
-
-            const expectedOutput = normalizeOutput(existing.testCase.output);
-            const actualOutput = normalizeOutput(result.stdout);
-
-            await strapi.documents('api::execution.execution').update({
-              documentId: result.metadata.executionId,
-
-              data: {
-                stdout: result.stdout,
-                stderr: result.stderr,
-                executionTime: result.time,
-                processed: true,
-                passed: expectedOutput === actualOutput,
-                processedAt: new Date(),
-                publishedAt: new Date(),
-              },
-              status: 'published',
-            });
-          }
+          await saveResults(strapi, JSON.parse(msg).result);
         } catch (err) {
           console.error('Error in processing result', err);
           console.error(err);

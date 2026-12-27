@@ -11,6 +11,13 @@ import {
   isRegistrationOpenNow,
 } from '../../../utils/event-registration';
 import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
+import {
+  getPlayableEventIds,
+  getRegisteredEventIds,
+  visibleEventScope,
+} from '../../../utils/event-access';
+import { findParticipantPage } from '../../../utils/participant-query';
+import { eventView, problemSummaryView } from '../../../utils/participant-view';
 import { calculateSubmissionScore, calculateProblemSubmissionStats } from '../../../utils/scoring';
 
 type LeaderboardVisibilityMode = 'public_only_live' | 'full_live';
@@ -223,71 +230,76 @@ const hasEventStarted = (event: EventLike, nowMs = Date.now()) => {
   return startMs <= nowMs;
 };
 
-const sanitizeEventForCompetitionView = (event: EventLike) => {
-  if (hasEventStarted(event)) {
-    return event;
-  }
+const hasEventEnded = (event: EventLike, nowMs = Date.now()) =>
+  !!event.end && new Date(event.end).getTime() <= nowMs;
 
+/** Problems appear when the event starts; their statements only for users who may open them. */
+const toEventResponse = (event: EventLike, isPlayable: boolean) => {
+  const canReadStatements = isPlayable || hasEventEnded(event);
   return {
-    ...event,
-    problems: [],
+    ...eventView(event),
+    problems: hasEventStarted(event)
+      ? (event.problems ?? []).map((problem: any) => ({
+          ...problemSummaryView(problem),
+          ...(canReadStatements ? { description: problem.description } : {}),
+        }))
+      : [],
   };
 };
 
+const EVENT_POPULATE = { problems: true, supportedLanguages: true };
+
 export default factories.createCoreController('api::event.event', ({ strapi }) => ({
   async find(ctx) {
+    // Admin-issued API tokens are trusted server-to-server credentials: Strapi already enforced their permissions
+    if (isApiTokenRequest(ctx)) {
+      return super.find(ctx);
+    }
+
     const user = await getCurrentUser(strapi, ctx);
     if (!user) {
-      // Admin-issued API tokens are trusted server-to-server credentials: Strapi already enforced their permissions
-      if (isApiTokenRequest(ctx)) {
-        return super.find(ctx);
-      }
       return ctx.unauthorized('Authentication required');
     }
 
-    const response = (await super.find(ctx)) as any;
-    const events = response?.data || [];
-
-    const visibilityChecks = await Promise.all(
-      events.map(async (event: EventLike) => ({
-        event,
-        visible: await ensureEventIsVisibleForUser(strapi, event, user),
-      })),
-    );
-
-    response.data = visibilityChecks
-      .filter((entry) => entry.visible)
-      .map((entry) => sanitizeEventForCompetitionView(entry.event));
-
-    if (response.meta?.pagination) {
-      response.meta.pagination.total = response.data.length;
-    }
-
-    return response;
+    const registeredEventIds = await getRegisteredEventIds(strapi, user);
+    const playableEventIds = await getPlayableEventIds(strapi, user);
+    const { rows, meta } = await findParticipantPage(strapi, ctx, 'api::event.event', {
+      filterable: ['documentId', 'title', 'start', 'end'],
+      sortable: ['start', 'end', 'title', 'createdAt'],
+      defaultSort: 'createdAt:asc',
+      scope: await visibleEventScope(strapi, user, registeredEventIds),
+      populate: EVENT_POPULATE,
+    });
+    return {
+      data: rows.map((event: EventLike) =>
+        toEventResponse(event, playableEventIds.includes(event.documentId)),
+      ),
+      meta,
+    };
   },
 
   async findOne(ctx) {
+    if (isApiTokenRequest(ctx)) {
+      return super.findOne(ctx);
+    }
+
     const user = await getCurrentUser(strapi, ctx);
     if (!user) {
-      if (isApiTokenRequest(ctx)) {
-        return super.findOne(ctx);
-      }
       return ctx.unauthorized('Authentication required');
     }
 
-    const response = (await super.findOne(ctx)) as any;
-    const event = response?.data as EventLike | undefined;
+    const event = (await strapi.documents('api::event.event').findOne({
+      documentId: ctx.params.id,
+      populate: EVENT_POPULATE,
+      status: 'published',
+    } as any)) as EventLike | null;
 
-    if (!event) {
-      return response;
-    }
-
-    const visible = await ensureEventIsVisibleForUser(strapi, event, user);
-    if (!visible) {
+    if (!event || !(await ensureEventIsVisibleForUser(strapi, event, user))) {
       return ctx.notFound('Event not found');
     }
 
-    const eventEnded = event.end ? new Date(event.end).getTime() <= Date.now() : false;
+    const playableEventIds = await getPlayableEventIds(strapi, user);
+    const view = toEventResponse(event, playableEventIds.includes(event.documentId));
 
     const submissions = (await strapi.documents('api::submission.submission').findMany({
       filters: {
@@ -318,21 +330,16 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       },
     })) as SubmissionLike[];
 
-    const sanitizedEvent = sanitizeEventForCompetitionView(event) as any;
-    sanitizedEvent.problems = (sanitizedEvent.problems || []).map((problem: any) => {
+    const problems = view.problems.map((problem: any) => {
       const submissionsForProblem = submissions
         .filter((submission) => submission.problem?.documentId === problem.documentId)
         .map((submission: any) => {
           const result = calculateSubmissionScore(
             submission.problem,
             submission.executions || [],
-            eventEnded,
+            hasEventEnded(event),
           );
-          return {
-            ...submission,
-            score: result.score,
-            maxScore: result.problemMaxScore,
-          };
+          return { score: result.score, maxScore: result.problemMaxScore };
         });
       return {
         ...problem,
@@ -340,13 +347,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       };
     });
 
-    response.data = sanitizedEvent;
-
-    return response;
-
-    /*response.data = sanitizeEventForCompetitionView(event) as any;
-
-		return response;*/
+    return { data: { ...view, problems }, meta: {} };
   },
 
   async registrationStatus(ctx) {
@@ -823,7 +824,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       },
     });
 
-    if (!event) {
+    if (!event || !(await ensureEventIsVisibleForUser(strapi, event as EventLike, requester))) {
       return ctx.notFound('Event not found');
     }
 
@@ -923,7 +924,8 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       const key = `${submission.user.documentId}::${problem.documentId}`;
       const existing = bestByUserProblem.get(key);
 
-      const shouldReplace = !existing || createdAtTs >= existing.createdAtTs;
+      // The best submission counts, the earliest one of equals: submitting again never costs points
+      const shouldReplace = !existing || score > existing.score;
 
       if (shouldReplace) {
         bestByUserProblem.set(key, {
