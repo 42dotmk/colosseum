@@ -21,7 +21,7 @@ a refused socket fires `error`/`close`, which `RightPanel` renders as `LSP error
 
 ## Requirements
 
-- Node 20+
+- Node 26
 - `clangd` on `PATH` (Windows: `winget install LLVM.LLVM` or `scoop install llvm`; Debian/Ubuntu:
   `sudo apt install clangd`; macOS: `brew install llvm`)
 - Optional but recommended on Windows: a GCC on `PATH` (`MinGW`, `msys2`). clangd cannot see

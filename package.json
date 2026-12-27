@@ -2,23 +2,23 @@
   "name": "colosseum",
   "version": "1.0.0",
   "engines": {
-    "node": "20.x"
+    "node": "26.x"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/node": "^26.2.0",
-    "concurrently": "^9.2.4",
-    "eslint": "^10.8.1",
-    "eslint-config-prettier": "^10.1.8",
+    "@types/node": "^26.6.12",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "eslint-plugin-react-refresh": "^0.5.4",
-    "globals": "^17.11.0",
-    "husky": "^9.0.10",
-    "lint-staged": "^16.4.0",
-    "prettier": "^3.9.6",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.1",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.1",
+    "prettier": "^3.10.3",
     "type-coverage": "^2.31.3",
     "typescript": "6.0.3",
-    "typescript-eslint": "^8.67.0"
+    "typescript-eslint": "^8.77.0"
   },
   "scripts": {
     "install:all": "npm ci && npm --prefix senatus ci && npm --prefix executioner ci && npm --prefix web ci && npm --prefix lib/queue ci && npm --prefix lsp-proxy ci",
