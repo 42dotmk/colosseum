@@ -5,9 +5,9 @@ ENV VITE_SENATUS_URL=$VITE_SENATUS_URL
 
 WORKDIR /app
 
-COPY package.json .
+COPY package.json package-lock.json ./
 
-RUN npm install
+RUN npm ci
 
 COPY . .
 
