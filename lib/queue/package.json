@@ -8,10 +8,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "rabbitmq-client": "^4.5.2"
+    "rabbitmq-client": "^5.2.0"
   },
   "devDependencies": {
-    "@types/node": "20.19.43",
+    "@types/node": "26.6.12",
     "typescript": "6.0.3"
   }
 }
