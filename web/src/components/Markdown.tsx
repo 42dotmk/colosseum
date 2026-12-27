@@ -12,13 +12,14 @@ interface MarkdownProps {
 
 export default function Markdown({ content, className = '' }: MarkdownProps) {
   return (
-    <ReactMarkdown
-      className={`prose max-w-none dark:prose-invert ${className}`}
-      remarkPlugins={[remarkGfm]}
-      // Raw HTML is allowed in content, scripts and event handlers are not. Highlighting runs on the clean result.
-      rehypePlugins={[rehypeRaw, rehypeSanitize, rehypeHighlight]}
-    >
-      {content}
-    </ReactMarkdown>
+    <div className={`prose max-w-none dark:prose-invert ${className}`}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        // Raw HTML is allowed in content, scripts and event handlers are not. Highlighting runs on the clean result.
+        rehypePlugins={[rehypeRaw, rehypeSanitize, rehypeHighlight]}
+      >
+        {content}
+      </ReactMarkdown>
+    </div>
   );
 }

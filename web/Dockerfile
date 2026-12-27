@@ -1,4 +1,4 @@
-FROM node:20-alpine AS build-step
+FROM node:26-alpine AS build-step
 
 ARG VITE_SENATUS_URL=https://senatus.colosseum.dev
 ENV VITE_SENATUS_URL=$VITE_SENATUS_URL
@@ -13,7 +13,7 @@ COPY . .
 
 RUN npm run build
 
-FROM nginx:alpine
+FROM nginx:1.30-alpine
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build-step /app/dist /usr/share/nginx/html
