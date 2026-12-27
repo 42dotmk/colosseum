@@ -22,6 +22,8 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       TRANSFER_TOKEN_SALT: ${TRANSFER_TOKEN_SALT}
       AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      AUTH_RATE_LIMIT: ${AUTH_RATE_LIMIT:-60}
+      BEHIND_PROXY: ${BEHIND_PROXY:-false}
     ports:
       - 1337:1337
     depends_on:
