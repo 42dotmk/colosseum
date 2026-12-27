@@ -79,13 +79,6 @@ export default defineConfig([
     },
   },
   {
-    files: ['**/*.cjs'],
-
-    rules: {
-      '@typescript-eslint/no-require-imports': 'off',
-    },
-  },
-  {
     files: ['web/src/**/*.{js,jsx,ts,tsx}'],
 
     languageOptions: {
@@ -119,12 +112,12 @@ export default defineConfig([
   },
   {
     files: [
-      'senatus/**/*.{js,mjs,cjs,ts}',
-      'executioner/**/*.{js,mjs,cjs,ts}',
-      'lib/queue/**/*.{js,mjs,cjs,ts}',
-      'lsp-proxy/**/*.{js,mjs,cjs,ts}',
-      'e2e/**/*.{js,mjs,cjs,ts}',
-      'scripts/**/*.{js,mjs,cjs,ts}',
+      'senatus/**/*.{js,ts}',
+      'executioner/**/*.{js,ts}',
+      'lib/queue/**/*.{js,ts}',
+      'lsp-proxy/**/*.{js,ts}',
+      'e2e/**/*.{js,ts}',
+      'scripts/**/*.{js,ts}',
     ],
 
     languageOptions: {
@@ -139,7 +132,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['web/*.config.{js,mjs,cjs,ts}', 'web/codegen.ts', '*.config.{js,mjs,cjs,ts}', '*.mjs'],
+    files: ['web/*.config.{js,ts}', 'web/codegen.ts', '*.config.{js,ts}'],
 
     languageOptions: {
       globals: {

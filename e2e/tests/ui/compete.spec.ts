@@ -7,12 +7,7 @@ const login = async (page: Page, name: UserName) => {
   await page.goto('/login');
   await page.locator('input').nth(0).fill(USERS[name].email);
   await page.locator('input[type=password]').fill(USERS[name].password);
-  // Strapi limits logins per IP address, and every test here logs in from the same one
-  await expect(async () => {
-    const response = page.waitForResponse((r) => r.url().endsWith('/api/auth/local'));
-    await page.getByRole('button', { name: /log ?in|sign ?in/i }).click();
-    expect((await response).status()).not.toBe(429);
-  }).toPass({ intervals: [10_000], timeout: 90_000 });
+  await page.getByRole('button', { name: /log ?in|sign ?in/i }).click();
   await page.waitForURL((url) => url.pathname === '/', { timeout: 20_000 });
 };
 

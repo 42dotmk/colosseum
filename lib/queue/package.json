@@ -1,5 +1,6 @@
 {
   "name": "@colosseum/queue",
+  "type": "module",
   "main": "dist/amqp.js",
   "types": "dist/amqp.d.ts",
   "scripts": {

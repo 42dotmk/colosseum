@@ -1,9 +1,12 @@
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const { test } = require('node:test');
-const ts = require('typescript');
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import ts from 'typescript';
+
+const require = createRequire(import.meta.url);
 
 // Exercise the controller boundary with Strapi's actual installed relation parser.
 // Database and authentication calls are mocked; no server or database is started.
@@ -11,7 +14,10 @@ const coreDirectory = path.dirname(require.resolve('@strapi/core'));
 const { mapRelation } = require(
   path.join(coreDirectory, 'services/document-service/transform/relations/utils/map-relation.js'),
 );
-const controllerPath = path.join(__dirname, '../src/api/submission/controllers/submission.ts');
+const controllerPath = path.join(
+  import.meta.dirname,
+  '../src/api/submission/controllers/submission.ts',
+);
 const source = fs.readFileSync(controllerPath, 'utf8');
 const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
