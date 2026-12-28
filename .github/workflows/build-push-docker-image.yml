@@ -61,7 +61,7 @@ jobs:
             type=ref,event=pr
 
       - name: Build image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        uses: docker/build-push-action@v7
         with:
           context: ${{ inputs.docker-context }}
           file: ${{ inputs.docker-file-path }}
@@ -72,7 +72,6 @@ jobs:
 
   push_image:
     name: Push docker image
-    # Published images are what the servers pull, so only reviewed code on development may reach them.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/development'
     runs-on: ubuntu-latest
     permissions:
@@ -109,7 +108,7 @@ jobs:
             type=ref,event=pr
 
       - name: Push production image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        uses: docker/build-push-action@v7
         with:
           context: ${{ inputs.docker-context }}
           file: ${{ inputs.docker-file-path }}
