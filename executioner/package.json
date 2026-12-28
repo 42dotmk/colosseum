@@ -10,7 +10,7 @@
     "@types/dockerode": "^4.0.2",
     "bun-types": "latest",
     "tsx": "^4.23.16",
-    "typescript": "6.0.3"
+    "typescript": "~6.0.3"
   },
   "dependencies": {
     "@colosseum/queue": "file:../lib/queue",
