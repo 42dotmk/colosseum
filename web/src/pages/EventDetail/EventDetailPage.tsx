@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
+import { PageBand, PageContainer } from '@/components/PageBand';
 import { REST_URL } from '@/config';
 import { useToast } from '@/components/ui/use-toast';
 import { Event, RegistrationStatus } from './types';
@@ -128,17 +129,21 @@ export default function EventDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <div className="animate-spin rounded-full h-6 w-6 border-2 border-primary border-t-transparent"></div>
-      </div>
+      <PageContainer>
+        <div className="flex items-center justify-center py-20">
+          <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+        </div>
+      </PageContainer>
     );
   }
 
   if (error || !event) {
     return (
-      <div className="text-center py-20">
-        <p className="text-destructive">Failed to load event.</p>
-      </div>
+      <PageContainer>
+        <div className="py-20 text-center">
+          <p className="text-sm text-destructive">Failed to load event.</p>
+        </div>
+      </PageContainer>
     );
   }
 
@@ -148,38 +153,42 @@ export default function EventDetailPage() {
   const isActive = now >= startDate && now <= endDate;
   const isUpcoming = startDate > now;
   const isEnded = endDate < now;
-  const problems = event.problems || [];
+  const problems = event.problems ?? [];
   const visibleProblems = isUpcoming ? [] : problems;
   const isViewOnlyEvent = isEnded;
   const isRegisteredForEvent = registrationStatus?.isRegistered ?? false;
 
   return (
-    <div className="max-w-5xl mx-auto">
-      <EventDetailHeader
-        registrationLoading={registrationLoading}
-        registrationError={registrationError}
-        registrationStatus={registrationStatus}
-        handleRegister={handleRegister}
-        isRegistering={isRegistering}
-        startDate={startDate}
-        endDate={endDate}
-        visibleProblemsLength={visibleProblems.length}
-        isActive={isActive}
-        isEnded={isEnded}
-        isUpcoming={isUpcoming}
-        title={event.title}
-      />
+    <>
+      <PageBand>
+        <EventDetailHeader
+          registrationLoading={registrationLoading}
+          registrationError={registrationError}
+          registrationStatus={registrationStatus}
+          handleRegister={handleRegister}
+          isRegistering={isRegistering}
+          startDate={startDate}
+          endDate={endDate}
+          visibleProblemsLength={visibleProblems.length}
+          isActive={isActive}
+          isEnded={isEnded}
+          isUpcoming={isUpcoming}
+          title={event.title}
+        />
+      </PageBand>
 
-      <EventDetailTabs
-        eventId={eventId}
-        isRegisteredForEvent={isRegisteredForEvent}
-        supportedLanguages={event.supportedLanguages}
-        description={event.description}
-        visibleProblems={visibleProblems}
-        isViewOnlyEvent={isViewOnlyEvent}
-        isUpcoming={isUpcoming}
-        isEnded={isEnded}
-      />
-    </div>
+      <PageContainer>
+        <EventDetailTabs
+          eventId={eventId}
+          isRegisteredForEvent={isRegisteredForEvent}
+          supportedLanguages={event.supportedLanguages}
+          description={event.description}
+          visibleProblems={visibleProblems}
+          isViewOnlyEvent={isViewOnlyEvent}
+          isUpcoming={isUpcoming}
+          isEnded={isEnded}
+        />
+      </PageContainer>
+    </>
   );
 }

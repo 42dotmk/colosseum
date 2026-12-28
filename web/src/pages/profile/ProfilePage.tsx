@@ -1,6 +1,8 @@
+import { PageBand, PageContainer } from '@/components/PageBand';
 import { useAuth } from '@/contexts/AuthContext';
 import ProfileHeader from './components/ProfileHeader';
 import AccountCard from './components/AccountCard';
+import PasswordCard from './components/PasswordCard';
 import ParticipationHistoryCard from './components/ParticipationHistoryCard';
 
 export default function ProfilePage() {
@@ -8,17 +10,23 @@ export default function ProfilePage() {
 
   if (!user) {
     return (
-      <div className="max-w-3xl mx-auto">
+      <PageContainer maxWidthClass="max-w-4xl">
         <p className="text-sm text-muted-foreground">You are not logged in.</p>
-      </div>
+      </PageContainer>
     );
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      <ProfileHeader />
-      <AccountCard />
-      <ParticipationHistoryCard />
-    </div>
+    <>
+      <PageBand maxWidthClass="max-w-4xl">
+        <ProfileHeader />
+      </PageBand>
+
+      <PageContainer maxWidthClass="max-w-4xl" className="space-y-6">
+        <AccountCard />
+        <PasswordCard />
+        <ParticipationHistoryCard />
+      </PageContainer>
+    </>
   );
 }

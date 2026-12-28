@@ -43,6 +43,9 @@ interface RawExecution {
 
 type ApiResult<T> = T & { error?: { message?: string }; message?: string };
 
+const COMPETE_SHELL_CLASS =
+  'max-w-[1440px] mx-auto w-full px-6 py-4 md:h-[calc(100vh-3.5rem)] flex flex-col';
+
 export default function CompetePage() {
   const { problemId } = useParams();
   // Each problem starts fresh: nothing of the previous one (an error, its code, its results) may stay behind
@@ -685,15 +688,23 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
   };
 
   if (loading) {
-    return <Loading />;
+    return (
+      <div className={COMPETE_SHELL_CLASS}>
+        <Loading />
+      </div>
+    );
   }
 
   if (error || !problem) {
-    return <ErrorComponent />;
+    return (
+      <div className={COMPETE_SHELL_CLASS}>
+        <ErrorComponent />
+      </div>
+    );
   }
 
   return (
-    <div className="md:h-[calc(100vh-7rem)] flex flex-col">
+    <div className={COMPETE_SHELL_CLASS}>
       <Header
         languageProps={{
           selectedLanguageObject,

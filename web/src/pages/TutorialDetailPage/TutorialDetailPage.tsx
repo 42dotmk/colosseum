@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
+import { PageBand, PageContainer } from '@/components/PageBand';
 
 import { resolveThumbnail } from './utils/resolveThumbnail';
 import useTutorialDetail from './hooks/useTutorialDetail';
@@ -18,28 +19,41 @@ export default function TutorialDetailPage() {
   const thumbnail = useMemo(() => resolveThumbnail(tutorial), [tutorial]);
 
   if (loading) {
-    return <Loading />;
+    return (
+      <PageContainer maxWidthClass="max-w-4xl">
+        <Loading />
+      </PageContainer>
+    );
   }
 
   if (error || !tutorial) {
-    return <ErrorState error={error} />;
+    return (
+      <PageContainer maxWidthClass="max-w-4xl">
+        <ErrorState error={error} />
+      </PageContainer>
+    );
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5">
-      <BackToTutorialsButton />
-      <TutorialThumbnail
-        src={thumbnail}
-        alt={tutorial.title}
-        className="w-full h-64 object-cover rounded-lg border"
-      />
-      <TutorialDetails
-        title={tutorial.title}
-        readTimeMinutes={tutorial.readTimeMinutes}
-        summary={tutorial.summary}
-        relatedProblem={tutorial.relatedProblem}
-      />
-      <TutorialContent content={tutorial.content} className="prose-sm" />
-    </div>
+    <>
+      <PageBand maxWidthClass="max-w-4xl" innerClassName="space-y-4">
+        <BackToTutorialsButton />
+        <TutorialDetails
+          title={tutorial.title}
+          readTimeMinutes={tutorial.readTimeMinutes}
+          summary={tutorial.summary}
+          relatedProblem={tutorial.relatedProblem}
+        />
+      </PageBand>
+
+      <PageContainer maxWidthClass="max-w-4xl" className="space-y-6">
+        <TutorialThumbnail
+          src={thumbnail}
+          alt={tutorial.title}
+          className="h-64 w-full rounded-md border border-border object-cover"
+        />
+        <TutorialContent content={tutorial.content} className="prose-sm" />
+      </PageContainer>
+    </>
   );
 }

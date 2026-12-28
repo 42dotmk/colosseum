@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ChevronRight, Circle, Trophy } from 'lucide-react';
+import { PageBand, PageContainer } from '@/components/PageBand';
 import { REST_URL } from '@/config';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,7 +13,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { ChevronRight, Circle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { readJson, unwrapList } from '@/lib/http';
 
@@ -78,11 +79,11 @@ export default function TrainingPage() {
   const getProblemStatusClass = (status: ProblemStatus | undefined) => {
     switch (status) {
       case 'zero':
-        return 'text-red-500 fill-current';
+        return 'text-destructive fill-current';
       case 'partial':
-        return 'text-amber-500 fill-current';
+        return 'text-warning fill-current';
       case 'full':
-        return 'text-emerald-500 fill-current';
+        return 'text-success fill-current';
       default:
         return 'text-muted-foreground/30 fill-transparent';
     }
@@ -209,97 +210,119 @@ export default function TrainingPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <div className="animate-spin rounded-full h-6 w-6 border-2 border-primary border-t-transparent"></div>
-      </div>
+      <PageContainer>
+        <div className="flex items-center justify-center py-20">
+          <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+        </div>
+      </PageContainer>
     );
   }
 
   if (error) {
     return (
-      <div className="text-center py-20">
-        <p className="text-destructive">{error}</p>
-      </div>
+      <PageContainer>
+        <div className="py-20 text-center">
+          <p className="text-sm text-destructive">{error}</p>
+        </div>
+      </PageContainer>
     );
   }
 
   return (
-    <div className="max-w-5xl mx-auto">
-      <div className="mb-6">
-        <div className="flex items-center justify-between gap-3">
+    <>
+      <PageBand>
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Training</h1>
-            <p className="text-sm text-muted-foreground mt-1">
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Training</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
               Practice with problems from past events in training mode.
             </p>
           </div>
           <Button asChild variant="outline" size="sm">
-            <Link to="/training/leaderboard">View leaderboard</Link>
+            <Link to="/training/leaderboard">
+              <Trophy className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
+              Training leaderboard
+            </Link>
           </Button>
         </div>
-      </div>
+      </PageBand>
 
-      {problems.length === 0 ? (
-        <div className="text-center py-16 border rounded-lg text-muted-foreground text-sm">
-          No past-event problems available yet.
-        </div>
-      ) : (
-        <div className="border rounded-lg overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead>Problem</TableHead>
-                <TableHead>Event</TableHead>
-                <TableHead className="w-30 text-center">Score</TableHead>
-                <TableHead className="w-32">Difficulty</TableHead>
-                <TableHead className="w-20 text-center">Status</TableHead>
-                <TableHead className="w-12"></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {problems.map((item) => {
-                return (
-                  <TableRow
-                    key={`${item.eventId}-${item.documentId}`}
-                    className="group cursor-pointer"
-                    onClick={() => navigate(`/compete/${item.documentId}?mode=training`)}
-                  >
-                    <TableCell>
-                      <span className="font-medium group-hover:text-primary transition-colors">
-                        {item.title}
-                      </span>
-                    </TableCell>
-                    <TableCell>{item.eventTitle}</TableCell>
-                    <TableCell className="text-center font-mono">
-                      {item.bestSubmission?.score ?? '-'} / {item.points ?? '—'}
-                    </TableCell>
-                    <TableCell>
-                      {item.difficulty ? (
-                        <Badge variant="outline" className="text-[10px] h-5 px-1.5">
-                          {item.difficulty}
-                        </Badge>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-center">
-                      <Circle
-                        className={cn(
-                          'h-4 w-4 mx-auto',
-                          getProblemStatusClass(problemStatusById[item.documentId]),
+      <PageContainer>
+        {problems.length === 0 ? (
+          <div className="rounded-md border border-dashed border-border bg-card px-6 py-12 text-center">
+            <p className="text-sm font-medium text-foreground">
+              No training problems available yet
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Problems from past events appear here automatically once a contest ends.
+            </p>
+            <div className="mt-5 flex justify-center">
+              <Button asChild variant="outline" size="sm">
+                <Link to="/">View contests</Link>
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-md border border-border bg-card">
+            <Table>
+              <TableHeader className="bg-band">
+                <TableRow className="border-border hover:bg-transparent">
+                  <TableHead>Problem</TableHead>
+                  <TableHead>Event</TableHead>
+                  <TableHead className="w-32 text-center">Score</TableHead>
+                  <TableHead className="w-32">Difficulty</TableHead>
+                  <TableHead className="w-20 text-center">Status</TableHead>
+                  <TableHead className="w-12" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {problems.map((item) => {
+                  return (
+                    <TableRow
+                      key={`${item.eventId}-${item.documentId}`}
+                      className="group cursor-pointer border-border transition-colors duration-140 hover:bg-elevated"
+                      onClick={() => navigate(`/compete/${item.documentId}?mode=training`)}
+                    >
+                      <TableCell>
+                        <span className="font-medium text-foreground transition-colors duration-140 group-hover:text-primary">
+                          {item.title}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">{item.eventTitle}</TableCell>
+                      <TableCell className="text-center font-mono tabular-nums">
+                        {item.bestSubmission?.score ?? '-'} / {item.points ?? '—'}
+                      </TableCell>
+                      <TableCell>
+                        {item.difficulty ? (
+                          <Badge
+                            variant="outline"
+                            className="h-5 rounded px-1.5 text-[11px] font-normal"
+                          >
+                            {item.difficulty}
+                          </Badge>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
                         )}
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <ChevronRight className="h-4 w-4 text-muted-foreground/50 group-hover:text-primary" />
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-    </div>
+                      </TableCell>
+                      <TableCell className="text-center">
+                        <Circle
+                          className={cn(
+                            'mx-auto h-4 w-4',
+                            getProblemStatusClass(problemStatusById[item.documentId]),
+                          )}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <ChevronRight className="h-4 w-4 text-muted-foreground/60 transition-colors duration-140 group-hover:text-primary" />
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </PageContainer>
+    </>
   );
 }

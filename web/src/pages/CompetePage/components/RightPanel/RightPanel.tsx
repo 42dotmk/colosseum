@@ -19,35 +19,104 @@ type RightPanelProps = {
   handleSubmit: () => Promise<void>;
 };
 
-type LspStatus = 'off' | 'connecting' | 'ready' | 'error';
+type LspBadgeStatus = 'off' | 'connecting' | 'initializing' | 'ready' | 'error';
+type LspServiceTone = 'ready' | 'pending' | 'off' | 'error';
 
-const LSP_STATUS_CLASSES: Record<LspStatus, string> = {
-  off: 'bg-muted text-muted-foreground hover:bg-muted/80',
-  connecting: 'bg-yellow-500/15 text-yellow-400 hover:bg-yellow-500/25',
-  ready: 'bg-green-500/15 text-green-400 hover:bg-green-500/25',
-  error: 'bg-red-500/15 text-red-400 hover:bg-red-500/25',
+interface LspBadgeMeta {
+  label: string;
+  badgeClass: string;
+  dotClass: string;
+  proxyText: string;
+  proxyTone: LspServiceTone;
+  clangdText: string;
+  clangdTone: LspServiceTone;
+  hint: string;
+}
+
+const LSP_BADGE_META: Record<LspBadgeStatus, LspBadgeMeta> = {
+  off: {
+    label: 'clangd off',
+    badgeClass: 'bg-muted text-muted-foreground hover:bg-elevated',
+    dotClass: 'bg-muted-foreground',
+    proxyText: 'Off',
+    proxyTone: 'off',
+    clangdText: 'Off',
+    clangdTone: 'off',
+    hint: 'Click to enable',
+  },
+  connecting: {
+    label: 'clangd…',
+    badgeClass: 'bg-warning/15 text-warning hover:bg-warning/25',
+    dotClass: 'bg-warning animate-pulse',
+    proxyText: 'Connecting…',
+    proxyTone: 'pending',
+    clangdText: 'Waiting',
+    clangdTone: 'off',
+    hint: 'Connecting to LSP proxy…',
+  },
+  initializing: {
+    label: 'clangd…',
+    badgeClass: 'bg-warning/15 text-warning hover:bg-warning/25',
+    dotClass: 'bg-warning animate-pulse',
+    proxyText: 'Connected',
+    proxyTone: 'ready',
+    clangdText: 'Initializing…',
+    clangdTone: 'pending',
+    hint: 'LSP proxy ready — initializing clangd…',
+  },
+  ready: {
+    label: 'clangd',
+    badgeClass: 'bg-primary/15 text-primary hover:bg-primary/25',
+    dotClass: 'bg-primary',
+    proxyText: 'Connected',
+    proxyTone: 'ready',
+    clangdText: 'Ready',
+    clangdTone: 'ready',
+    hint: 'clangd & LSP ready — click to disable',
+  },
+  error: {
+    label: 'clangd error',
+    badgeClass: 'bg-destructive/15 text-destructive hover:bg-destructive/25',
+    dotClass: 'bg-destructive',
+    proxyText: 'Unavailable',
+    proxyTone: 'error',
+    clangdText: 'Unavailable',
+    clangdTone: 'error',
+    hint: 'Click to retry',
+  },
 };
 
-const LSP_DOT_CLASSES: Record<LspStatus, string> = {
+const LSP_TONE_DOT_CLASSES: Record<LspServiceTone, string> = {
   off: 'bg-muted-foreground',
-  connecting: 'bg-yellow-500 animate-pulse',
-  ready: 'bg-green-500',
-  error: 'bg-red-500',
+  pending: 'bg-warning animate-pulse',
+  ready: 'bg-primary',
+  error: 'bg-destructive',
 };
 
-const LSP_LABELS: Record<LspStatus, string> = {
-  off: 'clangd off',
-  connecting: 'connecting…',
-  ready: 'clangd on',
-  error: 'LSP error',
+const LSP_TONE_TEXT_CLASSES: Record<LspServiceTone, string> = {
+  off: 'text-muted-foreground',
+  pending: 'text-warning',
+  ready: 'text-primary',
+  error: 'text-destructive',
 };
 
-const getLspStatus = (enabled: boolean, state: LspClientState | 'disabled'): LspStatus => {
-  if (!enabled) return 'off';
-  if (state === 'ready') return 'ready';
-  if (state === 'error' || state === 'closed') return 'error';
-  return 'connecting';
-};
+function getLspBadgeStatus(enabled: boolean, state: LspClientState | 'disabled'): LspBadgeStatus {
+  if (!enabled) {
+    return 'off';
+  }
+  switch (state) {
+    case 'ready':
+      return 'ready';
+    case 'proxy_connected':
+      return 'initializing';
+    case 'error':
+    case 'closed':
+      return 'error';
+    case 'connecting':
+    case 'disabled':
+      return 'connecting';
+  }
+}
 
 export default function RightPanel({
   selectedLanguageObject,
@@ -65,7 +134,8 @@ export default function RightPanel({
   const { theme } = useTheme();
   const [lspEnabled, setLspEnabled] = useState(false);
   const { lspState, attachLsp, detachLsp } = useCppLsp(isCpp && lspEnabled);
-  const lspStatus = getLspStatus(lspEnabled, lspState);
+  const lspStatus = getLspBadgeStatus(lspEnabled, lspState);
+  const lspMeta = LSP_BADGE_META[lspStatus];
 
   useEffect(() => {
     handleSubmitRef.current = handleSubmit;
@@ -73,11 +143,29 @@ export default function RightPanel({
 
   useEffect(() => {
     if (isCpp && lspEnabled && editorRef.current && monacoRef.current) {
-      attachLsp(editorRef.current, monacoRef.current);
+      void attachLsp(editorRef.current, monacoRef.current);
     } else {
       detachLsp();
     }
   }, [isCpp, lspEnabled, attachLsp, detachLsp]);
+
+  const handleLspClick = () => {
+    switch (lspStatus) {
+      case 'off':
+        setLspEnabled(true);
+        return;
+      case 'error':
+        if (editorRef.current && monacoRef.current) {
+          void attachLsp(editorRef.current, monacoRef.current);
+        }
+        return;
+      case 'connecting':
+      case 'initializing':
+      case 'ready':
+        setLspEnabled(false);
+        return;
+    }
+  };
 
   const handleReset = () => {
     const editor = editorRef.current;
@@ -100,25 +188,73 @@ export default function RightPanel({
   };
 
   return (
-    <Card className="flex flex-col overflow-hidden">
-      <div className="border-b px-4 py-2 flex items-center gap-2">
+    <Card className="flex flex-col min-h-0">
+      <div className="relative z-20 flex items-center gap-2 rounded-t-md border-b border-border bg-band px-4 py-2">
         <span className="text-xs font-medium text-muted-foreground">Editor</span>
 
         {isCpp && (
-          <button
-            onClick={() => setLspEnabled((v) => !v)}
-            title={lspEnabled ? 'Disable clangd IntelliSense' : 'Enable clangd IntelliSense'}
-            className={cn(
-              'flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium transition-colors',
-              LSP_STATUS_CLASSES[lspStatus],
-            )}
-          >
-            <span
-              className={cn('inline-block w-1.5 h-1.5 rounded-full', LSP_DOT_CLASSES[lspStatus])}
-            />
+          <div className="relative group">
+            <button
+              type="button"
+              onClick={handleLspClick}
+              aria-describedby="clangd-lsp-tooltip"
+              className={cn(
+                'flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium transition-colors duration-140',
+                lspMeta.badgeClass,
+              )}
+            >
+              <span className={cn('inline-block h-1.5 w-1.5 rounded-full', lspMeta.dotClass)} />
+              <span>{lspMeta.label}</span>
+            </button>
 
-            {LSP_LABELS[lspStatus]}
-          </button>
+            <div
+              id="clangd-lsp-tooltip"
+              role="tooltip"
+              className="pointer-events-none absolute left-0 top-full mt-1.5 z-50 w-56 rounded-md border border-border bg-popover p-2.5 text-xs text-popover-foreground shadow-md opacity-0 invisible translate-y-0.5 transition-all duration-140 group-hover:opacity-100 group-hover:visible group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:visible group-focus-within:translate-y-0"
+            >
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">LSP proxy</span>
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1.5 font-medium',
+                      LSP_TONE_TEXT_CLASSES[lspMeta.proxyTone],
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'inline-block h-1.5 w-1.5 rounded-full',
+                        LSP_TONE_DOT_CLASSES[lspMeta.proxyTone],
+                      )}
+                    />
+                    {lspMeta.proxyText}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">clangd</span>
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1.5 font-medium',
+                      LSP_TONE_TEXT_CLASSES[lspMeta.clangdTone],
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'inline-block h-1.5 w-1.5 rounded-full',
+                        LSP_TONE_DOT_CLASSES[lspMeta.clangdTone],
+                      )}
+                    />
+                    {lspMeta.clangdText}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-2 border-t border-border pt-2 text-[11px] text-muted-foreground">
+                {lspMeta.hint}
+              </div>
+            </div>
+          </div>
         )}
 
         <button
@@ -132,12 +268,12 @@ export default function RightPanel({
         </button>
       </div>
 
-      <div className="flex-1 min-h-0">
+      <div className="relative z-0 flex-1 min-h-0 overflow-hidden rounded-b-md">
         <Editor
           height="100%"
           language={getEditorLanguage(selectedLanguageObject?.codeName)}
           value={code}
-          onChange={(value) => setCode(value || '')}
+          onChange={(value) => setCode(value ?? '')}
           theme={theme === 'dark' ? 'vs-dark' : 'vs'}
           options={{
             minimap: { enabled: false },
@@ -158,7 +294,7 @@ export default function RightPanel({
             });
 
             if (isCpp && lspEnabled) {
-              attachLsp(editor, monaco);
+              void attachLsp(editor, monaco);
             }
           }}
         />
@@ -168,7 +304,9 @@ export default function RightPanel({
 }
 
 function getEditorLanguage(codeName: string | undefined): string {
-  if (!codeName) return 'javascript';
+  if (!codeName) {
+    return 'javascript';
+  }
 
   const languageMap: Record<string, string> = {
     python: 'python',
@@ -182,5 +320,5 @@ function getEditorLanguage(codeName: string | undefined): string {
     rust: 'rust',
   };
 
-  return languageMap[codeName] || 'javascript';
+  return languageMap[codeName] ?? 'javascript';
 }
