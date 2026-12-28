@@ -41,8 +41,9 @@ export class World {
     end: number;
     languageId?: string;
     problems?: string[];
+    draft?: boolean;
   }) {
-    const res = await this.admin.post('/api/events?status=published', {
+    const res = await this.admin.post(`/api/events?status=${opts.draft ? 'draft' : 'published'}`, {
       data: {
         title: `E2E ${opts.title} ${Date.now()}`,
         description: 'created by the e2e suite',

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import net from 'node:net';
 import { createAdminSession, USERS, type UserName } from '../../helpers/api';
-import { SOLUTIONS, SUM_TESTS, World } from '../../helpers/world';
+import { DAY, SOLUTIONS, SUM_TESTS, World } from '../../helpers/world';
 
 const login = async (page: Page, name: UserName) => {
   await page.goto('/login');
@@ -157,5 +157,66 @@ test.describe('participant experience in the browser', () => {
     await expect(page.locator('.squiggly-error, .cdr.squiggly-error').first()).toBeVisible({
       timeout: 20_000,
     });
+  });
+
+  test('a finished run is announced', async ({ page }) => {
+    await login(page, 'student');
+    await page.goto(`/compete/${problemId}`);
+    await setEditorCode(page, SOLUTIONS.sum);
+    await page.getByRole('button', { name: /^Run$/ }).click();
+    await expect(page.getByText('Execution Complete', { exact: true })).toBeVisible({
+      timeout: 90_000,
+    });
+    await expect(page.getByText('2/2 test cases passed', { exact: true })).toBeVisible();
+  });
+
+  test('a contest problem shows its event and leads back to it', async ({ page }) => {
+    await login(page, 'student');
+    await page.goto(`/compete/${problemId}`);
+    await page.getByRole('link', { name: /E2E ui/ }).click({ timeout: 15_000 });
+    await expect(page).toHaveURL(new RegExp(`/event/${eventId}$`));
+  });
+
+  test('only the languages of the event can be chosen', async ({ page }) => {
+    await world.language({ name: 'Not in this event (e2e)' });
+    await login(page, 'student');
+    await page.goto(`/compete/${problemId}`);
+    await page.getByRole('combobox').click();
+    await expect(page.getByRole('option')).toHaveText(['C++ (e2e)']);
+  });
+
+  test('the next problem opens after one that failed to load', async ({ page }) => {
+    await login(page, 'student');
+    await page.goto('/compete/doesnotexist');
+    await expect(page.getByText(/failed|error|not found/i).first()).toBeVisible();
+    // Navigation inside the app, without a page load
+    await page.evaluate((path) => {
+      window.history.pushState({}, '', path);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }, `/compete/${problemId}`);
+    await expect(page.getByText('SECRET-STATEMENT-MARKER')).toBeVisible();
+  });
+
+  test('on a phone, Run is on the screen and the statement has the full width', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await login(page, 'student');
+    await page.goto(`/compete/${problemId}`);
+    await expect(page.getByRole('button', { name: /^Run$/ })).toBeInViewport({ ratio: 1 });
+    const statement = await page.getByRole('tabpanel').first().boundingBox();
+    expect(statement?.width).toBeGreaterThan(280);
+  });
+
+  test('the contest list has every event, not only the first 25', async ({ page }) => {
+    await Promise.all(
+      Array.from({ length: 26 }, (_, i) =>
+        world.event({ title: `list ${i}`, start: Date.now() + DAY, end: Date.now() + 2 * DAY }),
+      ),
+    );
+    await world.event({ title: 'newest', start: Date.now() + DAY, end: Date.now() + 2 * DAY });
+    await login(page, 'student');
+    await page.getByRole('tab', { name: /^Upcoming/ }).click();
+    await expect(page.getByText(/E2E newest/)).toBeVisible();
   });
 });
