@@ -1,3 +1,4 @@
+import type Language from './Language';
 import { TestCase } from './TestCase';
 
 export interface StarterCode {
@@ -16,4 +17,10 @@ export interface Problem {
   checkerSource?: string;
   testCases?: TestCase[];
   starterCodes?: StarterCode[];
+  event?: {
+    documentId: string;
+    title: string;
+    end: string;
+    supportedLanguages?: Language[];
+  } | null;
 }

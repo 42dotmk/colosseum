@@ -32,3 +32,23 @@ export async function readJsonOr<T>(response: Response, fallback: T): Promise<T>
 export function unwrapList<T>(body: { data?: T[] } | T[]): T[] {
   return Array.isArray(body) ? body : (body.data ?? []);
 }
+
+/** Every entry of a paginated Strapi list. `url` already has a query string. */
+export async function fetchAllPages<T>(url: string, init?: RequestInit): Promise<T[]> {
+  const entries: T[] = [];
+  let pageCount = 1;
+  for (let page = 1; page <= pageCount; page += 1) {
+    const response = await fetch(`${url}&pagination[page]=${page}&pagination[pageSize]=100`, init);
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const body = await readJson<{
+      data?: T[];
+      meta?: { pagination?: { pageCount?: number } };
+    }>(response);
+    entries.push(...unwrapList(body));
+    pageCount = body.meta?.pagination?.pageCount ?? 1;
+  }
+  return entries;
+}

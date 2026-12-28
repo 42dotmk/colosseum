@@ -44,11 +44,13 @@ export default function SubmissionHeader({
         <p
           className={cn(
             'text-base font-semibold',
-            score === maxScore
-              ? 'text-emerald-500'
-              : score <= 0
-                ? 'text-red-500'
-                : 'text-amber-500',
+            maxScore === 0
+              ? 'text-muted-foreground'
+              : score === maxScore
+                ? 'text-emerald-500'
+                : score <= 0
+                  ? 'text-red-500'
+                  : 'text-amber-500',
           )}
         >
           Score: {score} / {maxScore} pts
