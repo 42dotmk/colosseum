@@ -9,25 +9,25 @@
     "build": "strapi build",
     "strapi": "strapi",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/*.test.cjs"
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
     "@colosseum/queue": "file:../lib/queue",
-    "@sensinum/strapi-plugin-mcp": "^1.1.0",
-    "@strapi/plugin-cloud": "5.33.4",
-    "@strapi/plugin-documentation": "^5.33.4",
-    "@strapi/plugin-graphql": "5.33.4",
-    "@strapi/plugin-users-permissions": "5.33.4",
-    "@strapi/strapi": "5.33.4",
-    "pg": "8.13.1",
+    "@sensinum/strapi-plugin-mcp": "^1.1.4",
+    "@strapi/plugin-cloud": "5.68.0",
+    "@strapi/plugin-documentation": "^5.68.0",
+    "@strapi/plugin-graphql": "5.68.0",
+    "@strapi/plugin-users-permissions": "5.68.0",
+    "@strapi/strapi": "5.68.0",
+    "pg": "8.23.1",
     "react": "^18.0.0",
     "react-dom": "^18.0.0",
     "react-router-dom": "^6.0.0",
-    "styled-components": "^6.0.0"
+    "styled-components": "^6.7.0"
   },
   "devDependencies": {
-    "@types/node": "^22.10.5",
-    "typescript": "6.0.3"
+    "@types/node": "^26.6.12",
+    "typescript": "~6.0.3"
   },
   "author": {
     "name": "A Strapi developer"

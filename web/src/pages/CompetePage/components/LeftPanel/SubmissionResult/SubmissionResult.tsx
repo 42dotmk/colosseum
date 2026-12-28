@@ -64,7 +64,7 @@ export default function SubmissionResult({
   const passedCount = executions.filter((exec: Execution) => isExecutionPassed(exec)).length;
 
   return (
-    <div key={submission.documentId} className="space-y-2">
+    <div className="space-y-2">
       <div className="flex items-center justify-between p-2.5 bg-secondary/50 rounded-lg">
         <SubmissionHeader
           submissionsLength={submissionsLength}

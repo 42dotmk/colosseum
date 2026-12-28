@@ -29,7 +29,7 @@ const run = (cmd, args, cwd = root, opts = {}) =>
 
 // ---------------------------------------------------------------- prerequisites
 if (spawnSync('docker', ['info'], { stdio: 'ignore' }).status !== 0) die('Docker is not running.');
-if (Number(process.versions.node.split('.')[0]) < 20) die('Node 20+ is required.');
+if (Number(process.versions.node.split('.')[0]) < 26) die('Node 26 or newer is required.');
 
 // ---------------------------------------------------------------- env files
 const rootEnv = path.join(root, '.env');

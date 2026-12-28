@@ -29,6 +29,7 @@ export default function ProblemResultsTab({
           ) : (
             submissions.map((submission, subIndex) => (
               <SubmissionResult
+                key={submission.documentId}
                 submission={submission}
                 subIndex={subIndex}
                 submissionsLength={submissions.length}

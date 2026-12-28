@@ -1,7 +1,7 @@
 /**
  * Converts the C++ course homework folder into senatus/seed/cpp-course.json.
  *
- * Usage: node scripts/build-seed-data.mjs "<path to CPP Course>"
+ * Usage: node scripts/build-seed-data.js "<path to CPP Course>"
  *
  * Only English content is exported. Reference solutions are NOT exported.
  */
@@ -14,7 +14,7 @@ const stripMetadata = (md) => md.replace(/^\*\*Difficulty:\*\*.*\n(?:[ \t]*\n)?/
 
 const root = process.argv[2];
 if (!root) {
-  console.error('Usage: node scripts/build-seed-data.mjs "<path to CPP Course>"');
+  console.error('Usage: node scripts/build-seed-data.js "<path to CPP Course>"');
   process.exit(1);
 }
 

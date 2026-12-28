@@ -37,27 +37,31 @@ function toMonacoRange(range: {
   };
 }
 
-function lspKindToMonaco(kind?: number): monaco.languages.CompletionItemKind {
+function lspKindToMonaco(
+  monacoRef: typeof monaco,
+  kind?: number,
+): monaco.languages.CompletionItemKind {
+  const kinds = monacoRef.languages.CompletionItemKind;
   const map: Record<number, monaco.languages.CompletionItemKind> = {
-    [CompletionItemKind.Text]: 0, // Text
-    [CompletionItemKind.Method]: 0, // Method
-    [CompletionItemKind.Function]: 1, // Function
-    [CompletionItemKind.Constructor]: 2, // Constructor
-    [CompletionItemKind.Field]: 3, // Field
-    [CompletionItemKind.Variable]: 4, // Variable
-    [CompletionItemKind.Class]: 5, // Class
-    [CompletionItemKind.Interface]: 7, // Interface
-    [CompletionItemKind.Module]: 8, // Module
-    [CompletionItemKind.Property]: 9, // Property
-    [CompletionItemKind.Keyword]: 17, // Keyword
-    [CompletionItemKind.Snippet]: 27, // Snippet
-    [CompletionItemKind.Enum]: 15, // Enum
-    [CompletionItemKind.EnumMember]: 16, // EnumMember
-    [CompletionItemKind.Constant]: 14, // Constant
-    [CompletionItemKind.Struct]: 6, // Struct
-    [CompletionItemKind.TypeParameter]: 24, // TypeParameter
+    [CompletionItemKind.Text]: kinds.Text,
+    [CompletionItemKind.Method]: kinds.Method,
+    [CompletionItemKind.Function]: kinds.Function,
+    [CompletionItemKind.Constructor]: kinds.Constructor,
+    [CompletionItemKind.Field]: kinds.Field,
+    [CompletionItemKind.Variable]: kinds.Variable,
+    [CompletionItemKind.Class]: kinds.Class,
+    [CompletionItemKind.Interface]: kinds.Interface,
+    [CompletionItemKind.Module]: kinds.Module,
+    [CompletionItemKind.Property]: kinds.Property,
+    [CompletionItemKind.Keyword]: kinds.Keyword,
+    [CompletionItemKind.Snippet]: kinds.Snippet,
+    [CompletionItemKind.Enum]: kinds.Enum,
+    [CompletionItemKind.EnumMember]: kinds.EnumMember,
+    [CompletionItemKind.Constant]: kinds.Constant,
+    [CompletionItemKind.Struct]: kinds.Struct,
+    [CompletionItemKind.TypeParameter]: kinds.TypeParameter,
   };
-  return kind !== undefined && map[kind] !== undefined ? map[kind] : 0;
+  return (kind !== undefined ? map[kind] : undefined) ?? kinds.Method;
 }
 
 // --------------------------------------------------------------------------
@@ -115,7 +119,7 @@ export function registerCompletion(
 
           return {
             label: item.label,
-            kind: lspKindToMonaco(item.kind),
+            kind: lspKindToMonaco(monacoRef, item.kind),
             detail: item.detail,
             documentation: docStr ? { value: docStr } : undefined,
             insertText,
@@ -163,7 +167,7 @@ export function registerHover(
 
         let contents: monaco.IMarkdownString[] = [];
         if (Array.isArray(result.contents)) {
-          contents = (result.contents as Array<string | { language: string; value: string }>).map(
+          contents = (result.contents as (string | { language: string; value: string })[]).map(
             (c) => {
               if (typeof c === 'string') return { value: c };
               return { value: `\`\`\`${c.language}\n${c.value}\n\`\`\`` };

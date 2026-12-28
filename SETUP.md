@@ -2,7 +2,7 @@
 
 ## Quickstart (everything for local testing)
 
-Requires Docker, Node 20+ and, for C++ autocomplete, clangd (`winget install LLVM.LLVM`).
+Requires Docker, Node 26 and, for C++ autocomplete, clangd (`winget install LLVM.LLVM`).
 
 ```bash
 npm run dev
@@ -11,6 +11,9 @@ npm run dev
 This creates `.env` and `senatus/.env` with local defaults, starts RabbitMQ and Postgres, builds the C++ runtime image,
 then runs Senatus (Strapi), the Executioner, the LSP proxy and the web app. The first start also seeds the data
 (a few minutes, first time only).
+
+Databases created with an older PostgreSQL version do not start with the current one. Local data is only seed data, so reset it
+once with `npm run dev:infra:reset`.
 
 | What              | Where                                                                                                                                              |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -109,7 +112,7 @@ GraphQL is disabled by default (it bypasses the REST sanitizers for hidden test 
 
 Install:
 
-- Node.js 20+
+- Node.js 26
 - npm
 - Docker
 - Docker Compose

@@ -1,5 +1,5 @@
 /**
- * Probes how the executioner behaves at tight limits (prints a table). Usage: node scripts/probe-limits.mjs
+ * Probes how the executioner behaves at tight limits (prints a table). Usage: node scripts/probe-limits.js
  * Not a test: it is used to find where the limit mechanism is accurate and where it is not.
  */
 import { execFileSync } from 'node:child_process';

@@ -23,11 +23,11 @@ npm install
 npm run dev
 ```
 
-The app will be available at `http://localhost:3000`
+The app will be available at `http://localhost:1338`
 
 ## 📋 Prerequisites
 
-- Node.js 18+
+- Node.js 26
 - Strapi backend running on `http://localhost:1337`
 
 ## 🛠️ Development
@@ -40,7 +40,7 @@ npm run preview  # Preview production build
 
 ## 🎨 Tech Stack
 
-- **React 18** - UI framework
+- **React 19** - UI framework
 - **Vite** - Lightning-fast build tool
 - **TypeScript** - Type safety
 - **Tailwind CSS** - Utility-first styling

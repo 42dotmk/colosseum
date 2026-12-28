@@ -1,12 +1,12 @@
 services:
   db:
-    image: postgres:16
+    image: postgres:19
     environment:
       POSTGRES_USER: ${DATABASE_USERNAME}
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
       POSTGRES_DB: ${DATABASE_NAME}
     volumes:
-      - postgres_data:/var/lib/postgresql/data/
+      - postgres_data:/var/lib/postgresql
   senatus:
     image: ghcr.io/42dotmk/colosseum-senatus:${IMAGE_TAG:-latest}
     environment:
@@ -22,6 +22,8 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       TRANSFER_TOKEN_SALT: ${TRANSFER_TOKEN_SALT}
       AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      AUTH_RATE_LIMIT: ${AUTH_RATE_LIMIT:-60}
+      BEHIND_PROXY: ${BEHIND_PROXY:-false}
     ports:
       - 1337:1337
     depends_on:

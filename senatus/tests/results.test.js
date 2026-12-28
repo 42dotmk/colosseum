@@ -1,10 +1,13 @@
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { test } = require('node:test');
-const ts = require('typescript');
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import ts from 'typescript';
 
-const source = fs.readFileSync(path.join(__dirname, '../src/utils/results.ts'), 'utf8');
+const require = createRequire(import.meta.url);
+
+const source = fs.readFileSync(path.join(import.meta.dirname, '../src/utils/results.ts'), 'utf8');
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 });

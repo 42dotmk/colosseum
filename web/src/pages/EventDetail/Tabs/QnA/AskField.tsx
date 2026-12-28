@@ -60,7 +60,7 @@ export default function AskField({ eventId, isRegisteredForEvent }: AskFieldProp
     <div className="border rounded-lg p-4 space-y-3">
       <h3 className="text-sm font-medium">Ask organizers a question</h3>
       <textarea
-        className="w-full min-h-24 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="w-full min-h-24 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
         value={questionDraft}
         onChange={(e) => setQuestionDraft(e.target.value)}
         placeholder="Write your question here..."

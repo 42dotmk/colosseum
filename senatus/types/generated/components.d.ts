@@ -29,7 +29,7 @@ export interface TestsTestCases extends Struct.ComponentSchema {
 }
 
 declare module '@strapi/strapi' {
-  export module Public {
+  export namespace Public {
     export interface ComponentSchemas {
       'problem.starter-code': ProblemStarterCode;
       'tests.test-cases': TestsTestCases;

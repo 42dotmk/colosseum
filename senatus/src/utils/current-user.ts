@@ -43,4 +43,4 @@ export const getCurrentUser = async (
 
 /** True when the request was authenticated with an admin-issued API token instead of a user JWT. */
 export const isApiTokenRequest = (ctx: RequestContext) =>
-  ctx.state?.auth?.strategy?.name === 'api-token';
+  ctx.state?.auth?.strategy?.name === 'content-api-token';

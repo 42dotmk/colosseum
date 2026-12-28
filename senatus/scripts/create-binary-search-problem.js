@@ -1,8 +1,8 @@
 /**
  * Creates a "Binary Search (Interactive)" problem in the first ongoing event.
  * Usage:
- *   API_TOKEN=<token> node create-binary-search-problem.mjs
- *   or just: node create-binary-search-problem.mjs  (will prompt for email/password)
+ *   API_TOKEN=<token> node create-binary-search-problem.js
+ *   or just: node create-binary-search-problem.js  (will prompt for email/password)
  */
 
 import readline from 'readline/promises';
