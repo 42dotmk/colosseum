@@ -42,6 +42,15 @@ function createController() {
                 ? language.id === filters.id
                 : language.codeName === filters.codeName,
             ),
+          findMany: async ({ filters }) =>
+            languages.filter((language) =>
+              filters.id !== undefined
+                ? language.id === filters.id
+                : filters.$or.some(
+                    ({ codeName, documentId }) =>
+                      language.codeName === codeName || language.documentId === documentId,
+                  ),
+            ),
         };
       }
       if (uid === 'api::problem.problem') {

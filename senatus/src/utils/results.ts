@@ -25,7 +25,12 @@ const saveResult = async (strapi: StrapiInstance, result: ExecutionResult) => {
   }
 
   const executions = strapi.documents('api::execution.execution');
-  const existing = await executions.findOne({ documentId: executionId, populate: ['testCase'] });
+  // The published test case: changes that are only saved as a draft must not affect the verdict
+  const existing = await executions.findOne({
+    documentId: executionId,
+    status: 'published',
+    populate: ['testCase'],
+  });
   if (!existing) {
     throw new Error(`Execution ${executionId} was not found`);
   }

@@ -18,7 +18,11 @@ import {
 } from '../../../utils/event-access';
 import { findParticipantPage } from '../../../utils/participant-query';
 import { eventView, problemSummaryView } from '../../../utils/participant-view';
-import { calculateSubmissionScore, calculateProblemSubmissionStats } from '../../../utils/scoring';
+import {
+  calculateSubmissionScore,
+  calculateProblemSubmissionStats,
+  getProblemPoints,
+} from '../../../utils/scoring';
 
 type LeaderboardVisibilityMode = 'public_only_live' | 'full_live';
 
@@ -110,8 +114,6 @@ type EventQuestionLike = {
     email?: string;
   };
 };
-
-const DEFAULT_POINTS = 100;
 
 export const getSafeWeight = (value?: number) =>
   typeof value === 'number' && value > 0 ? value : 1;
@@ -363,6 +365,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 
     const event = (await strapi.documents('api::event.event').findOne({
       documentId: eventId,
+      status: 'published',
     })) as EventLike | null;
 
     if (!event) {
@@ -421,6 +424,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 
     const event = (await strapi.documents('api::event.event').findOne({
       documentId: eventId,
+      status: 'published',
     })) as EventLike | null;
 
     if (!event) {
@@ -478,6 +482,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 
     const event = (await strapi.documents('api::event.event').findOne({
       documentId: eventId,
+      status: 'published',
     })) as EventLike | null;
 
     if (!event) {
@@ -537,6 +542,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 
     const event = (await strapi.documents('api::event.event').findOne({
       documentId: eventId,
+      status: 'published',
     })) as EventLike | null;
 
     if (!event) {
@@ -591,6 +597,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
     const now = Date.now();
 
     const endedEvents = await strapi.documents('api::event.event').findMany({
+      status: 'published',
       filters: {
         end: {
           $lt: new Date(now).toISOString(),
@@ -815,6 +822,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 
     const event = await strapi.documents('api::event.event').findOne({
       documentId: eventId,
+      status: 'published',
       populate: {
         problems: {
           populate: {
@@ -863,8 +871,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 
     const problems = uniqueProblems.map((problem) => ({
       ...problem,
-      points:
-        typeof problem.points === 'number' && problem.points >= 0 ? problem.points : DEFAULT_POINTS,
+      points: getProblemPoints(problem),
       leaderboardVisibilityMode:
         (problem.leaderboardVisibilityMode as LeaderboardVisibilityMode) || 'public_only_live',
       testCases: problem.testCases || [],
@@ -893,7 +900,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
         score: number;
         time: number;
         createdAtTs: number;
-        maxScore: number;
+        solved: boolean;
         problemId: string;
       }
     >();
@@ -912,7 +919,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
         continue;
       }
 
-      const { score, totalExecutionTime, problemMaxScore } = calculateSubmissionScore(
+      const { score, totalExecutionTime, solved } = calculateSubmissionScore(
         problem,
         submission.executions || [],
         eventEnded,
@@ -925,14 +932,17 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       const existing = bestByUserProblem.get(key);
 
       // The best submission counts, the earliest one of equals: submitting again never costs points
-      const shouldReplace = !existing || score > existing.score;
+      const shouldReplace =
+        !existing ||
+        score > existing.score ||
+        (score === existing.score && solved && !existing.solved);
 
       if (shouldReplace) {
         bestByUserProblem.set(key, {
           score,
           time: totalExecutionTime,
           createdAtTs,
-          maxScore: problemMaxScore,
+          solved,
           problemId: problem.documentId,
         });
       }
@@ -966,7 +976,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
         solvedCount: number;
         totalTime: number;
         lastSubmissionTs: number;
-        byProblem: Record<string, { score: number; maxScore: number }>;
+        byProblem: Record<string, { score: number }>;
       }
     >();
 
@@ -994,12 +1004,9 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       row.totalScore += best.score;
       row.totalTime += best.time;
       row.lastSubmissionTs = Math.max(row.lastSubmissionTs, best.createdAtTs);
-      row.byProblem[best.problemId] = {
-        score: best.score,
-        maxScore: best.maxScore,
-      };
+      row.byProblem[best.problemId] = { score: best.score };
 
-      if (best.score >= best.maxScore) {
+      if (best.solved) {
         row.solvedCount += 1;
       }
     }
@@ -1040,8 +1047,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
         problemScores: problems.map((problem) => ({
           problemId: problem.documentId,
           score: row.byProblem[problem.documentId]?.score ?? 0,
-          maxScore:
-            row.byProblem[problem.documentId]?.maxScore ?? (problem.points || DEFAULT_POINTS),
+          maxScore: problem.points,
         })),
       }))
       .sort((a, b) => {
@@ -1055,10 +1061,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
         ...row,
       }));
 
-    const totalMaxPoints = problems.reduce(
-      (sum, problem) => sum + (problem.points || DEFAULT_POINTS),
-      0,
-    );
+    const totalMaxPoints = problems.reduce((sum, problem) => sum + problem.points, 0);
     const totalScoredCap = problems.reduce((sum, problem) => {
       const scopedCases = (problem.testCases || []).filter((testCase) =>
         shouldUseTestCaseInLiveScore(problem, testCase, eventEnded),
@@ -1068,7 +1071,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
         return sum;
       }
 
-      return sum + (problem.points || DEFAULT_POINTS);
+      return sum + problem.points;
     }, 0);
 
     ctx.body = {
@@ -1088,7 +1091,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       problems: problems.map((problem) => ({
         documentId: problem.documentId,
         title: problem.title,
-        points: problem.points || DEFAULT_POINTS,
+        points: problem.points,
         leaderboardVisibilityMode: problem.leaderboardVisibilityMode || 'public_only_live',
       })),
       leaderboard: ranked,
