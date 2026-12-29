@@ -132,7 +132,7 @@ test.describe('two executioners with different capabilities', () => {
     });
     expect(r.executions[0].passed).toBe(false);
     expect(r.executions[0].stderr).toContain(
-      'No execution server can satisfy the limits of this problem (30s, 256MB)',
+      'No execution server can satisfy the limits of this problem (cpp, 30s, 256MB)',
     );
     expect(Date.now() - started).toBeLessThan(120_000);
   });
