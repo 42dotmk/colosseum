@@ -23,6 +23,19 @@ test('only a clean run with the right output passes', () => {
   assert.equal(isResultPassed({ ok: false, stdout: '' }, ''), false);
 });
 
+test('a second result does not change the first', async () => {
+  let updates = 0;
+  const strapi = {
+    documents: () => ({
+      findOne: async () => ({ processed: updates > 0, testCase: { output: '3' } }),
+      update: async () => updates++,
+    }),
+  };
+  const result = { ok: true, stdout: '3', metadata: { executionId: 'a' } };
+  await saveResults(strapi, [result, { ...result, ok: false }]);
+  assert.equal(updates, 1);
+});
+
 test('a result that cannot be saved does not hold back the others', async (t) => {
   t.mock.method(console, 'error', () => {});
   const saved = {};

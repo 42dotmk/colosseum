@@ -64,12 +64,17 @@ func TestLoad(t *testing.T) {
 	t.Setenv("MAX_EXECUTION_TIME", "3")
 	t.Setenv("MEMORY_LIMIT_PER_EXECUTION", "128m")
 	t.Setenv("CPU_LIMIT_PER_EXECUTION", "0")
+	t.Setenv("OUTPUT_LIMIT_MB", "0")
 	config, err = Load()
-	if err != nil || config.Caps.MaxTimeSeconds != 3 || config.Caps.MaxMemoryMB != 128 || config.CPUs != 0 {
+	if err != nil || config.Caps.MaxTimeSeconds != 3 || config.Caps.MaxMemoryMB != 128 || config.CPUs != 0 || config.OutputLimitMB != 0 {
 		t.Errorf("from the environment: %+v, %v", config, err)
 	}
-	t.Setenv("MAX_EXECUTION_TIME", "fast")
-	if _, err = Load(); err == nil {
-		t.Error("an invalid setting must be an error")
+	for key, value := range map[string]string{"MAX_EXECUTION_TIME": "fast", "PREFETCH_COUNT": "0", "OUTPUT_LIMIT_MB": "0.5"} {
+		t.Run(key, func(t *testing.T) {
+			t.Setenv(key, value)
+			if _, err := Load(); err == nil {
+				t.Error("an invalid setting must be an error")
+			}
+		})
 	}
 }

@@ -53,10 +53,9 @@ func TestResults(t *testing.T) {
 		log:      "details",
 		output:   map[string]string{"a.stdout": "42\n", "a.status": "ok\n", "a.time": "0.123\n", "a.mem": "1.50\n"},
 	})
-	text, err := json.Marshal(models.JobResult{Result: got, Metadata: json.RawMessage(`{"submissionId":"x"}`)})
-	want := `{"result":[{"stdout":"42\n","stderr":"","ok":true,"time":0.123,"memory":1.5,"metadata":{"id":1}},` +
-		`{"stdout":"","stderr":"Execution runtime failed (exit code 1)\ndetails","ok":false,"time":null,"memory":null}],` +
-		`"metadata":{"submissionId":"x"}}`
+	text, err := json.Marshal(got)
+	want := `[{"stdout":"42\n","stderr":"","ok":true,"time":0.123,"memory":1.5,"metadata":{"id":1}},` +
+		`{"stdout":"","stderr":"Execution runtime failed (exit code 1)\ndetails","ok":false,"time":null,"memory":null}]`
 	if err != nil || string(text) != want {
 		t.Errorf("got  %s\nwant %s (%v)", text, want, err)
 	}

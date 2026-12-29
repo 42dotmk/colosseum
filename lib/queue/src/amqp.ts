@@ -94,6 +94,8 @@ export const connect = async (
       rabbit.createPublisher({
         confirm: true,
         maxAttempts: publishAttempts,
+        // Without the queue RabbitMQ drops the message: the consumer may never have been started
+        queues: [{ queue, durable: true }],
       });
 
     if (!publishers[queue]) {

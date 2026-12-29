@@ -50,7 +50,7 @@ func Enabled(list string) ([]string, error) {
 		if name = strings.TrimSpace(name); name == "" {
 			continue
 		}
-		if name == "all" {
+		if strings.EqualFold(name, "all") {
 			enabled = nil
 			break
 		}

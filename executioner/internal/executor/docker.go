@@ -13,6 +13,7 @@ import (
 
 	"colosseum/internal/languages"
 
+	"github.com/containerd/errdefs"
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/client"
@@ -25,6 +26,8 @@ const (
 	runtimeVersion      = "2"
 	runtimeVersionLabel = "colosseum.runtime.version"
 	executionLabel      = "colosseum.execution"
+	// Longer than any job takes
+	leftoverAge = 6 * time.Hour
 )
 
 func (e *Executor) image(language string) string {
@@ -48,20 +51,27 @@ func (e *Executor) PrepareImages(ctx context.Context) error {
 	}
 	slices.Sort(images)
 	for _, image := range slices.Compact(images) {
-		version, err := e.imageVersion(ctx, image)
-		if err != nil {
-			log.Printf("Pulling %s", image)
-			if err := e.pull(ctx, image); err != nil {
-				return fmt.Errorf("cannot pull %s: %w", image, err)
-			}
-			if version, err = e.imageVersion(ctx, image); err != nil {
-				return err
-			}
+		if err := e.prepareImage(ctx, image); err != nil {
+			return err
 		}
-		if version != runtimeVersion {
-			return fmt.Errorf("%s has runtime version %q, but this executioner needs %s. Update the image "+
-				"(npm run runtimes:pull) or build it from this checkout (npm run runtimes:build)", image, version, runtimeVersion)
+	}
+	return nil
+}
+
+func (e *Executor) prepareImage(ctx context.Context, image string) error {
+	version, err := e.imageVersion(ctx, image)
+	if err != nil {
+		log.Printf("Pulling %s", image)
+		if err := e.pull(ctx, image); err != nil {
+			return fmt.Errorf("cannot pull %s (LANGUAGES sets which languages this server needs): %w", image, err)
 		}
+		if version, err = e.imageVersion(ctx, image); err != nil {
+			return err
+		}
+	}
+	if version != runtimeVersion {
+		return fmt.Errorf("%s has runtime version %q, but this executioner needs %s. Update the image "+
+			"(npm run runtimes:pull) or build it from this checkout (npm run runtimes:build)", image, version, runtimeVersion)
 	}
 	return nil
 }
@@ -90,9 +100,22 @@ func (e *Executor) pull(ctx context.Context, image string) error {
 	return response.Wait(ctx)
 }
 
-// RemoveLeftovers removes the containers of a server that was killed while it was running jobs. Only old ones: newer
-// ones may belong to another server on this machine.
-func (e *Executor) RemoveLeftovers(ctx context.Context) error {
+// KeepRemovingLeftovers removes the containers of servers that were killed while they were running jobs, now and every
+// hour. Only old ones: newer ones may be in use, also by another server on this machine.
+func (e *Executor) KeepRemovingLeftovers(ctx context.Context) {
+	for {
+		if err := e.removeLeftovers(ctx); err != nil && ctx.Err() == nil {
+			log.Printf("Cannot remove old containers: %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Hour):
+		}
+	}
+}
+
+func (e *Executor) removeLeftovers(ctx context.Context) error {
 	list, err := e.docker.ContainerList(ctx, client.ContainerListOptions{
 		All:     true,
 		Filters: make(client.Filters).Add("label", executionLabel),
@@ -101,7 +124,7 @@ func (e *Executor) RemoveLeftovers(ctx context.Context) error {
 		return err
 	}
 	for _, leftover := range list.Items {
-		if time.Since(time.Unix(leftover.Created, 0)) > time.Hour {
+		if time.Since(time.Unix(leftover.Created, 0)) > leftoverAge {
 			e.remove(leftover.ID)
 		}
 	}
@@ -135,11 +158,19 @@ func (e *Executor) runContainer(ctx context.Context, image string, env []string,
 	if !e.config.EnableNetwork {
 		host.NetworkMode = "none"
 	}
-	created, err := e.docker.ContainerCreate(ctx, client.ContainerCreateOptions{
+	options := client.ContainerCreateOptions{
 		Config:     &container.Config{Image: image, Env: env, Labels: map[string]string{executionLabel: e.config.Caps.Name}},
 		HostConfig: host,
 		Platform:   e.platform(),
-	})
+	}
+	created, err := e.docker.ContainerCreate(ctx, options)
+	if errdefs.IsNotFound(err) {
+		// The image was removed after the start, for example by docker image prune
+		if err := e.prepareImage(ctx, image); err != nil {
+			return nil, err
+		}
+		created, err = e.docker.ContainerCreate(ctx, options)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("cannot create the container: %w", err)
 	}

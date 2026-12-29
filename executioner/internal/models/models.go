@@ -44,6 +44,6 @@ type Result struct {
 }
 
 type JobResult struct {
-	Result   []Result        `json:"result"`
-	Metadata json.RawMessage `json:"metadata,omitempty"`
+	Result   []json.RawMessage `json:"result"` // each a Result
+	Metadata json.RawMessage   `json:"metadata,omitempty"`
 }

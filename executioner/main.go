@@ -25,6 +25,7 @@ func main() {
 	log.SetFlags(log.LstdFlags)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	context.AfterFunc(ctx, stop) // a second Ctrl+C ends the program at once
 	if err := start(ctx, os.Args[1:]); err != nil {
 		log.Fatal(err)
 	}
@@ -75,12 +76,10 @@ func work(ctx context.Context, settings config.Config, docker *executor.Executor
 	if err := docker.PrepareImages(ctx); err != nil {
 		return err
 	}
-	if err := docker.RemoveLeftovers(ctx); err != nil {
-		return err
-	}
-	rabbit := queue.New(settings.RabbitURL, worker.JobQueue, worker.ResultQueue)
-	jobs := worker.Worker{Config: settings, Executor: docker, Publisher: rabbit}
-	rabbit.Consume(ctx, worker.JobQueue, settings.Prefetch, jobs.Handle)
+	go docker.KeepRemovingLeftovers(ctx)
+	rabbit := queue.New(settings.RabbitURL, settings.Prefetch, []string{worker.JobQueue, worker.ResultQueue}, settings.Languages)
+	jobs := worker.Worker{Config: settings, Executor: docker, Publisher: rabbit, Served: rabbit.Present}
+	rabbit.Consume(ctx, worker.JobQueue, jobs.Handle)
 	log.Print("Stopped")
 	return nil
 }

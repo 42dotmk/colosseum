@@ -36,7 +36,7 @@ docker run --rm -v ./executioner:/src -w /src golang:1.27 go test ./...
 - `RABBIT_URL` (default: `amqp://guest:guest@127.0.0.1:5672`)
 - `LANGUAGES` (default: `all`; for example `cpp,python`)
 - `ENABLE_NETWORK_IN_EXECUTION` (default: `false`)
-- `DOCKER_HOST` (default: the local Docker)
+- `DOCKER_HOST` (default: what the Docker CLI uses, otherwise the local Docker)
 - limits and capabilities of the server: see "Execution limits" in `SETUP.md`
 
 An invalid value stops the executioner at the start.

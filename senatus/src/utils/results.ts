@@ -34,6 +34,8 @@ const saveResult = async (strapi: StrapiInstance, result: ExecutionResult) => {
   if (!existing) {
     throw new Error(`Execution ${executionId} was not found`);
   }
+  // A job can run twice, for example when RabbitMQ restarts. The participant may have seen the first verdict
+  if (existing.processed) return;
   if (!existing.testCase) {
     throw new Error(`Execution ${executionId} has no test case`);
   }

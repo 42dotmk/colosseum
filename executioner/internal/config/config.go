@@ -50,9 +50,9 @@ func Load() (Config, error) {
 	}
 	c := Config{
 		RabbitURL:    r.text("RABBIT_URL", "amqp://guest:guest@127.0.0.1:5672"),
-		Prefetch:     int(r.number("PREFETCH_COUNT", float64(max(1, runtime.NumCPU()/2)))),
+		Prefetch:     int(r.whole("PREFETCH_COUNT", int64(max(1, runtime.NumCPU()/2)), 1)),
 		MaxJobWait:   time.Duration(r.number("MAX_JOB_WAIT_SECONDS", 120) * float64(time.Second)),
-		DeclineDelay: time.Duration(r.number("DECLINE_DELAY_MS", 250) * float64(time.Millisecond)),
+		DeclineDelay: time.Duration(r.numberOrZero("DECLINE_DELAY_MS", 250) * float64(time.Millisecond)),
 		Languages:    enabled,
 		Caps: Caps{
 			Name:           r.text("EXECUTOR_NAME", host),
@@ -68,12 +68,12 @@ func Load() (Config, error) {
 		Platform:          os.Getenv("EXECUTION_PLATFORM"),
 		EnableNetwork:     os.Getenv("ENABLE_NETWORK_IN_EXECUTION") == "true",
 		CPUs:              r.numberOrZero("CPU_LIMIT_PER_EXECUTION", 1),
-		PidsLimit:         int64(r.number("PIDS_LIMIT_PER_EXECUTION", 256)),
-		CompileHeadroomMB: int64(r.number("COMPILE_HEADROOM_MB", 1024)),
+		PidsLimit:         r.whole("PIDS_LIMIT_PER_EXECUTION", 256, 0),
+		CompileHeadroomMB: r.whole("COMPILE_HEADROOM_MB", 1024, 0),
 		CompileTimeout:    r.number("COMPILE_TIMEOUT_SECONDS", 60),
 		WallFactor:        r.number("WALL_FACTOR", 4),
 		WallSlackSeconds:  r.numberOrZero("WALL_SLACK_SECONDS", 5),
-		OutputLimitMB:     int64(r.number("OUTPUT_LIMIT_MB", 4)),
+		OutputLimitMB:     r.whole("OUTPUT_LIMIT_MB", 4, 0),
 	}
 	return c, r.err
 }
@@ -111,6 +111,19 @@ func (r *reader) number(key string, fallback float64) float64 {
 	value := r.numberOrZero(key, fallback)
 	if value == 0 {
 		r.fail(key)
+	}
+	return value
+}
+
+func (r *reader) whole(key string, fallback, least int64) int64 {
+	text := os.Getenv(key)
+	if text == "" {
+		return fallback
+	}
+	value, err := strconv.ParseInt(text, 10, 64)
+	if err != nil || value < least || value > 1e9 {
+		r.fail(key)
+		return fallback
 	}
 	return value
 }

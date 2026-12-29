@@ -23,48 +23,89 @@ const (
 type Handler func(ctx context.Context, body []byte) error
 
 type RabbitMQ struct {
-	url    string
-	queues []string
+	url      string
+	queues   []string
+	presence []string
 
-	mu        sync.Mutex
-	publisher *amqp.Channel // nil while there is no connection
-	connected chan struct{} // closed as soon as there is a publisher
+	slots   chan struct{}  // one for every message being handled, also those of an earlier connection
+	running sync.WaitGroup // the same messages
+
+	mu         sync.Mutex
+	connection *amqp.Connection
+	publisher  *amqp.Channel // nil while there is no connection
+	connected  chan struct{} // closed as soon as there is a publisher
 }
 
-// New prepares a connection. The queues are created if they do not exist: without them the broker drops messages.
-func New(url string, queues ...string) *RabbitMQ {
-	return &RabbitMQ{url: url, queues: queues, connected: make(chan struct{})}
+// New prepares a connection on which up to `prefetch` messages are handled at a time. The queues are created if they
+// do not exist: without them the broker drops messages. The names in presence tell other servers what this one does:
+// see Present.
+func New(url string, prefetch int, queues, presence []string) *RabbitMQ {
+	return &RabbitMQ{url: url, queues: queues, presence: presence, slots: make(chan struct{}, prefetch), connected: make(chan struct{})}
 }
 
-func (r *RabbitMQ) setPublisher(channel *amqp.Channel) {
+func (r *RabbitMQ) setConnection(connection *amqp.Connection, publisher *amqp.Channel) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if channel != nil {
-		r.publisher = channel
+	if publisher != nil {
 		close(r.connected)
 	} else if r.publisher != nil {
-		r.publisher = nil
 		r.connected = make(chan struct{})
 	}
+	r.connection, r.publisher = connection, publisher
 }
 
-// Consume handles the messages of a queue, up to `prefetch` at a time, until ctx is cancelled. Then it waits for the
-// messages that are still being handled.
-func (r *RabbitMQ) Consume(ctx context.Context, queue string, prefetch int, handler Handler) {
-	for ctx.Err() == nil {
-		err := r.consumeOnce(ctx, queue, prefetch, handler)
-		if ctx.Err() != nil {
+func presenceQueue(name string) string { return "executioner." + name }
+
+// Present reports whether a connected server has this name in its presence list.
+func (r *RabbitMQ) Present(name string) bool {
+	r.mu.Lock()
+	connection := r.connection
+	r.mu.Unlock()
+	if connection == nil {
+		return false
+	}
+	// A channel of its own: the broker closes it when the queue does not exist
+	channel, err := connection.Channel()
+	if err != nil {
+		return false
+	}
+	defer channel.Close()
+	queue, err := channel.QueueDeclarePassive(presenceQueue(name), true, true, false, false, nil)
+	return err == nil && queue.Consumers > 0
+}
+
+// announce consumes a queue for every name in the presence list. They stay empty and go away with the last server.
+func (r *RabbitMQ) announce(channel *amqp.Channel) error {
+	for _, name := range r.presence {
+		if _, err := channel.QueueDeclare(presenceQueue(name), true, true, false, false, nil); err != nil {
+			return err
+		}
+		messages, err := channel.Consume(presenceQueue(name), "", true, false, false, false, nil)
+		if err != nil {
+			return err
+		}
+		go func() {
+			for range messages {
+			}
+		}()
+	}
+	return nil
+}
+
+// Consume handles the messages of a queue until ctx is cancelled. Then it waits for the messages that are still being
+// handled, and keeps a connection for what they publish.
+func (r *RabbitMQ) Consume(ctx context.Context, queue string, handler Handler) {
+	for {
+		err := r.consumeOnce(ctx, queue, handler)
+		if ctx.Err() != nil && (err == nil || len(r.slots) == 0) {
 			return
 		}
 		log.Printf("RabbitMQ connection lost, trying again: %v", err)
-		select {
-		case <-ctx.Done():
-		case <-time.After(reconnectDelay):
-		}
+		time.Sleep(reconnectDelay)
 	}
 }
 
-func (r *RabbitMQ) consumeOnce(ctx context.Context, queue string, prefetch int, handler Handler) error {
+func (r *RabbitMQ) consumeOnce(ctx context.Context, queue string, handler Handler) error {
 	connection, err := amqp.Dial(r.url)
 	if err != nil {
 		return err
@@ -83,18 +124,6 @@ func (r *RabbitMQ) consumeOnce(ctx context.Context, queue string, prefetch int, 
 			return err
 		}
 	}
-	consumer, err := connection.Channel()
-	if err != nil {
-		return err
-	}
-	if err := consumer.Qos(prefetch, 0, false); err != nil {
-		return err
-	}
-	const tag = "executioner"
-	messages, err := consumer.Consume(queue, tag, false, false, false, false, nil)
-	if err != nil {
-		return err
-	}
 	closed := connection.NotifyClose(make(chan *amqp.Error, 1))
 	// Consuming alone is no use: when the publisher breaks, start over
 	publisherClosed := publisher.NotifyClose(make(chan *amqp.Error, 1))
@@ -102,18 +131,71 @@ func (r *RabbitMQ) consumeOnce(ctx context.Context, queue string, prefetch int, 
 		<-publisherClosed
 		_ = connection.Close()
 	}()
-	r.setPublisher(publisher)
+	r.setConnection(connection, publisher)
+	// Jobs in progress go on when the connection is lost, and publish over the next one
+	defer r.setConnection(nil, nil)
 	log.Print("Connected to RabbitMQ")
 
-	var running sync.WaitGroup
+	if ctx.Err() == nil {
+		if err := r.receive(ctx, connection, queue, handler); ctx.Err() == nil {
+			select {
+			case reason := <-closed:
+				if reason != nil {
+					return reason
+				}
+			default:
+			}
+			return err
+		}
+	}
+
+	finished := make(chan struct{})
+	go func() {
+		r.running.Wait()
+		close(finished)
+	}()
+	select {
+	case <-finished:
+		return nil
+	case <-closed:
+		return errors.New("the connection was closed while finishing jobs")
+	}
+}
+
+// receive handles messages until ctx is cancelled or the connection is gone. It does not wait for those in progress.
+func (r *RabbitMQ) receive(ctx context.Context, connection *amqp.Connection, queue string, handler Handler) error {
+	consumer, err := connection.Channel()
+	if err != nil {
+		return err
+	}
+	if err := r.announce(consumer); err != nil {
+		return err
+	}
+	if err := consumer.Qos(cap(r.slots), 0, false); err != nil {
+		return err
+	}
+	const tag = "executioner"
+	messages, err := consumer.Consume(queue, tag, false, false, false, false, nil)
+	if err != nil {
+		return err
+	}
 	stop := context.AfterFunc(ctx, func() { _ = consumer.Cancel(tag, false) })
 	defer stop()
 	for message := range messages {
-		if ctx.Err() != nil {
+		// Jobs of an earlier connection still take their slots
+		select {
+		case r.slots <- struct{}{}:
+		case <-ctx.Done():
 			_ = message.Nack(false, true)
 			continue
 		}
-		running.Go(func() {
+		if ctx.Err() != nil || connection.IsClosed() {
+			<-r.slots
+			_ = message.Nack(false, true)
+			continue
+		}
+		r.running.Go(func() {
+			defer func() { <-r.slots }()
 			// A job that has started is finished, also while the server is stopping
 			if err := handler(context.WithoutCancel(ctx), message.Body); err != nil {
 				log.Printf("Returning a message to the queue: %v", err)
@@ -124,20 +206,6 @@ func (r *RabbitMQ) consumeOnce(ctx context.Context, queue string, prefetch int, 
 				log.Printf("Cannot acknowledge a message, it will be delivered again: %v", err)
 			}
 		})
-	}
-	if ctx.Err() != nil {
-		running.Wait()
-		r.setPublisher(nil)
-		return ctx.Err()
-	}
-	// The connection is gone. Jobs in progress go on and publish over the next one.
-	r.setPublisher(nil)
-	select {
-	case err := <-closed:
-		if err != nil {
-			return err
-		}
-	default:
 	}
 	return errors.New("the channel was closed")
 }

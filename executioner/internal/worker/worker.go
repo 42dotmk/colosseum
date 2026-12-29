@@ -2,6 +2,7 @@
 package worker
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,6 +18,9 @@ import (
 const (
 	JobQueue    = "execution"
 	ResultQueue = "results"
+
+	// RabbitMQ refuses messages above 16 MiB
+	maxMessageBytes = 15 << 20
 )
 
 type Publisher interface {
@@ -31,15 +35,18 @@ type Worker struct {
 	Config    config.Config
 	Executor  Executor
 	Publisher Publisher
+	// Served reports whether a connected server has a language enabled
+	Served func(language string) bool
 }
 
 // Handle runs a job and publishes its result. An error means that the job is still to be done.
 func (w *Worker) Handle(ctx context.Context, body []byte) error {
-	var job models.Job
-	if err := json.Unmarshal(body, &job); err != nil {
+	var parsed *models.Job // stays nil for the message `null`
+	if err := json.Unmarshal(body, &parsed); err != nil || parsed == nil {
 		log.Printf("Dropping a message that is not a job: %v", err)
 		return nil
 	}
+	job := *parsed
 	name := w.Config.Caps.Name
 
 	if reason, ok := w.accepts(job); !ok {
@@ -79,7 +86,10 @@ func (w *Worker) decline(ctx context.Context, body []byte, job models.Job, reaso
 		first = time.UnixMilli(job.FirstDeclinedAt)
 	}
 	waited := now.Sub(first)
-	if waited > w.Config.MaxJobWait {
+	// A server that is only busy will take the job, however long that lasts
+	language, _ := languages.Find(job.Options.Language)
+	servedElsewhere := !slices.Contains(w.Config.Languages, language) && w.Served(language)
+	if waited > w.Config.MaxJobWait && !servedElsewhere {
 		log.Printf("[%s] giving up on a job after waiting %.0fs: %s", w.Config.Caps.Name, waited.Seconds(), reason)
 		wanted := w.requested(job)
 		return w.fail(ctx, job, fmt.Sprintf("No execution server can satisfy the limits of this problem (%s, %gs, %gMB).",
@@ -109,10 +119,46 @@ func (w *Worker) fail(ctx context.Context, job models.Job, message string) error
 	return w.publish(ctx, job, results)
 }
 
+// publish sends the results in as many messages as their size needs.
 func (w *Worker) publish(ctx context.Context, job models.Job, results []models.Result) error {
-	body, err := json.Marshal(models.JobResult{Result: results, Metadata: job.Metadata})
-	if err != nil {
-		return err
+	send := func(batch []json.RawMessage) error {
+		body, err := encode(models.JobResult{Result: batch, Metadata: job.Metadata})
+		if err != nil {
+			return err
+		}
+		return w.Publisher.Publish(ctx, ResultQueue, body)
 	}
-	return w.Publisher.Publish(ctx, ResultQueue, body)
+	batch := []json.RawMessage{}
+	size := len(job.Metadata)
+	for _, result := range results {
+		encoded, err := encode(result)
+		if err != nil {
+			return err
+		}
+		if len(encoded)+len(job.Metadata) > maxMessageBytes {
+			encoded, err = encode(models.Result{Stderr: "Output limit exceeded (too large to send)",
+				Time: result.Time, Memory: result.Memory, Metadata: result.Metadata})
+			if err != nil {
+				return err
+			}
+		}
+		if len(batch) > 0 && size+len(encoded) > maxMessageBytes {
+			if err := send(batch); err != nil {
+				return err
+			}
+			batch, size = nil, len(job.Metadata)
+		}
+		batch = append(batch, encoded)
+		size += len(encoded) + 1
+	}
+	return send(batch)
+}
+
+// encode is json.Marshal without writing <, > and & as six characters each.
+func encode(value any) ([]byte, error) {
+	var text bytes.Buffer
+	encoder := json.NewEncoder(&text)
+	encoder.SetEscapeHTML(false)
+	err := encoder.Encode(value)
+	return bytes.TrimSuffix(text.Bytes(), []byte("\n")), err
 }

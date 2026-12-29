@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os"
+	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -22,11 +24,27 @@ type Executor struct {
 }
 
 func New(c config.Config) (*Executor, error) {
-	docker, err := client.New(client.FromEnv)
+	options := []client.Opt{client.FromEnv}
+	if host := contextHost(); host != "" {
+		options = append(options, client.WithHost(host))
+	}
+	docker, err := client.New(options...)
 	if err != nil {
 		return nil, err
 	}
 	return &Executor{config: c, docker: docker}, nil
+}
+
+// contextHost returns the Docker that the CLI uses on this machine (docker context), if there is a CLI. DOCKER_HOST wins.
+func contextHost() string {
+	if os.Getenv("DOCKER_HOST") != "" {
+		return ""
+	}
+	output, err := exec.Command("docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(output))
 }
 
 func (e *Executor) Close() error { return e.docker.Close() }

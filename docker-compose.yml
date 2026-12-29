@@ -52,7 +52,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     restart: unless-stopped
-    stop_grace_period: 2m
+    stop_grace_period: 10m # running jobs are finished
 
 volumes:
   rabbitmq_data:
