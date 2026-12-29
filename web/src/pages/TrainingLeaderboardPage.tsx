@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Trophy } from 'lucide-react';
 import { PageBand, PageContainer } from '@/components/PageBand';
+import { PageErrorState, TableSkeleton } from '@/components/PageState';
 import { Button } from '@/components/ui/button';
 import {
   Table,
@@ -36,8 +37,16 @@ export default function TrainingLeaderboardPage() {
   const [data, setData] = useState<TrainingLeaderboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const retryLeaderboard = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    setReloadKey((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchLeaderboard = async () => {
       try {
         const token = localStorage.getItem('jwt');
@@ -52,34 +61,51 @@ export default function TrainingLeaderboardPage() {
         }
 
         const payload = await readJson<TrainingLeaderboardResponse>(response);
-        setData(payload);
+        if (!cancelled) {
+          setData(payload);
+        }
       } catch (err) {
         console.error('Failed to load training leaderboard:', err);
-        setError('Failed to load leaderboard');
+        if (!cancelled) {
+          setError('Failed to load leaderboard');
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
 
     void fetchLeaderboard();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
 
   if (loading) {
     return (
-      <PageContainer>
-        <div className="flex items-center justify-center py-20">
-          <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-        </div>
-      </PageContainer>
+      <>
+        <PageBand>
+          <div>
+            <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground">
+              Training leaderboard
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Ranked by solved training problems from past events.
+            </p>
+          </div>
+        </PageBand>
+        <PageContainer>
+          <TableSkeleton rows={6} columns={3} />
+        </PageContainer>
+      </>
     );
   }
 
   if (error) {
     return (
       <PageContainer>
-        <div className="py-20 text-center">
-          <p className="text-sm text-destructive">{error}</p>
-        </div>
+        <PageErrorState message={error} onRetry={retryLeaderboard} />
       </PageContainer>
     );
   }
@@ -91,7 +117,7 @@ export default function TrainingLeaderboardPage() {
       <PageBand>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+            <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground">
               Training leaderboard
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -107,7 +133,7 @@ export default function TrainingLeaderboardPage() {
       <PageContainer>
         {!data || data.leaderboard.length === 0 ? (
           <div className="rounded-md border border-dashed border-border bg-card px-6 py-12 text-center">
-            <Trophy className="mx-auto mb-3 h-9 w-9 text-muted-foreground/40" />
+            <Trophy className="mx-auto mb-3 h-9 w-9 text-muted-foreground/40" aria-hidden="true" />
             <p className="text-sm font-medium text-foreground">No training solutions yet</p>
             <p className="mt-1 text-sm text-muted-foreground">
               Solve archived contest problems in training mode to appear on the standings.

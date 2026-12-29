@@ -6,7 +6,7 @@ export default function BackButton({ to }: { to: string }) {
   return (
     <Button variant="ghost" size="icon" asChild className="-ml-2">
       <Link to={to} aria-label="Back">
-        <ArrowLeft className="h-4 w-4" />
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
       </Link>
     </Button>
   );

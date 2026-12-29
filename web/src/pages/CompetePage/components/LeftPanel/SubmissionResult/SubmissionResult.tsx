@@ -28,7 +28,7 @@ export default function SubmissionResult({
   isInteractiveProblem,
 }: SubmissionResultProps) {
   const [showCode, setShowCode] = useState(true);
-  const [showExecutionDetails, setShowExecutionDetails] = useState(false);
+  const [showExecutionDetails, setShowExecutionDetails] = useState(subIndex === 0);
   const { theme } = useTheme();
 
   const visibleCode =
@@ -76,11 +76,19 @@ export default function SubmissionResult({
         />
 
         <div className="flex items-center gap-2">
-          <button onClick={() => setShowExecutionDetails((prev) => !prev)}>
+          <button
+            type="button"
+            onClick={() => setShowExecutionDetails((prev) => !prev)}
+            aria-expanded={showExecutionDetails}
+            aria-label={
+              showExecutionDetails ? 'Hide submission details' : 'Show submission details'
+            }
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-elevated hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          >
             {showExecutionDetails ? (
-              <ChevronUp className="h-4 w-4" />
+              <ChevronUp className="h-4 w-4" aria-hidden="true" />
             ) : (
-              <ChevronDown className="h-4 w-4" />
+              <ChevronDown className="h-4 w-4" aria-hidden="true" />
             )}
           </button>
 
@@ -99,13 +107,19 @@ export default function SubmissionResult({
             <div className="flex items-center justify-between px-3 py-2">
               <span className="text-sm font-medium">Code</span>
 
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1">
                 <CopyButton value={visibleCode} label="code" />
-                <button onClick={() => setShowCode((prev) => !prev)}>
+                <button
+                  type="button"
+                  onClick={() => setShowCode((prev) => !prev)}
+                  aria-expanded={showCode}
+                  aria-label={showCode ? 'Hide submitted code' : 'Show submitted code'}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-elevated hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                >
                   {showCode ? (
-                    <ChevronUp className="h-4 w-4" />
+                    <ChevronUp className="h-4 w-4" aria-hidden="true" />
                   ) : (
-                    <ChevronDown className="h-4 w-4" />
+                    <ChevronDown className="h-4 w-4" aria-hidden="true" />
                   )}
                 </button>
               </div>
@@ -120,7 +134,7 @@ export default function SubmissionResult({
                   padding: '1rem',
                   borderRadius: '0.5rem',
                   fontSize: '0.875rem',
-                  background: theme === 'dark' ? '#0f172a' : '#f8fafc',
+                  background: 'hsl(var(--inset))',
                 }}
                 codeTagProps={{
                   style: {

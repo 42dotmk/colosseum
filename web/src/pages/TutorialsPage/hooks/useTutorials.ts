@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { TutorialListItem } from '../types/TutorialListItem';
 import { REST_URL } from '@/config';
 import { readJson, unwrapList } from '@/lib/http';
@@ -7,8 +7,16 @@ export default function useTutorials() {
   const [tutorials, setTutorials] = useState<TutorialListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const retry = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    setReloadKey((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchTutorials = async () => {
       try {
         const token = localStorage.getItem('jwt');
@@ -36,17 +44,26 @@ export default function useTutorials() {
         const payload = await readJson<{ data?: TutorialListItem[] } | TutorialListItem[]>(
           response,
         );
-        setTutorials(unwrapList(payload));
+        if (!cancelled) {
+          setTutorials(unwrapList(payload));
+        }
       } catch (err) {
         console.error('Failed to load tutorials:', err);
-        setError('Failed to load tutorials');
+        if (!cancelled) {
+          setError('Failed to load tutorials');
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
 
-    fetchTutorials();
-  }, []);
+    void fetchTutorials();
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
 
-  return [tutorials, loading, error] as const;
+  return { tutorials, loading, error, retry };
 }

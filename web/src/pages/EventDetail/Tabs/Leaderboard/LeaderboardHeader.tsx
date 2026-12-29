@@ -2,8 +2,8 @@ import { TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 export default function LeaderboardHeader() {
   return (
-    <TableHeader>
-      <TableRow className="hover:bg-transparent">
+    <TableHeader className="bg-band">
+      <TableRow className="border-border hover:bg-transparent">
         <TableHead className="w-16 text-center">#</TableHead>
         <TableHead>Participant</TableHead>
         <TableHead className="w-24 text-center">Solved</TableHead>

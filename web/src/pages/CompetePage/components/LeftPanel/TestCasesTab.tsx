@@ -14,7 +14,7 @@ export default function TestCasesTab({ publicTestCases }: TestCasesTabProps) {
           <p className="text-sm text-muted-foreground">No public test cases available</p>
         ) : (
           publicTestCases.map((tc: TestCase, index: number) => (
-            <PublicTestCase tc={tc} index={index} />
+            <PublicTestCase key={tc.documentId} tc={tc} index={index} />
           ))
         )}
       </div>

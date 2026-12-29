@@ -1,15 +1,24 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/FormField';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProfileForm } from '../hooks/useProfileForm';
 import AvatarPreview from './AvatarPreview';
 
 export default function AccountCard() {
   const { user } = useAuth();
-  const { username, setUsername, avatarUrl, setAvatarUrl, isSaving, avatarFallback, handleSave } =
-    useProfileForm();
+  const {
+    username,
+    setUsername,
+    avatarUrl,
+    setAvatarUrl,
+    usernameError,
+    avatarUrlError,
+    validateField,
+    isSaving,
+    avatarFallback,
+    handleSave,
+  } = useProfileForm();
 
   return (
     <Card>
@@ -17,40 +26,54 @@ export default function AccountCard() {
         <CardTitle>Account</CardTitle>
         <CardDescription>Edit your username and avatar.</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-5">
-        <AvatarPreview
-          avatarUrl={avatarUrl}
-          username={username || user?.username || ''}
-          email={user?.email}
-          avatarFallback={avatarFallback}
-        />
+      <CardContent>
+        <form
+          onSubmit={(e) => {
+            void handleSave(e);
+          }}
+          className="space-y-5"
+          noValidate
+        >
+          <AvatarPreview
+            avatarUrl={avatarUrl}
+            username={username || (user?.username ?? '')}
+            email={user?.email}
+            avatarFallback={avatarFallback}
+          />
 
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="username">Username</Label>
-            <Input
+          <div className="grid gap-4 md:grid-cols-2">
+            <FormField
+              label="Username"
               id="username"
+              type="text"
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              onChange={setUsername}
+              onBlur={() => validateField('username')}
               placeholder="Your username"
+              required
+              disabled={isSaving}
+              error={usernameError}
             />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="avatarUrl">Avatar URL</Label>
-            <Input
+            <FormField
+              label="Avatar URL"
               id="avatarUrl"
+              type="url"
               value={avatarUrl}
-              onChange={(e) => setAvatarUrl(e.target.value)}
+              onChange={setAvatarUrl}
+              onBlur={() => validateField('avatarUrl')}
               placeholder="https://example.com/avatar.png"
+              disabled={isSaving}
+              helperText="Optional HTTPS image URL for your profile avatar."
+              error={avatarUrlError}
             />
           </div>
-        </div>
 
-        <div className="flex justify-end">
-          <Button onClick={handleSave} disabled={isSaving}>
-            {isSaving ? 'Saving...' : 'Save changes'}
-          </Button>
-        </div>
+          <div className="flex justify-end">
+            <Button type="submit" disabled={isSaving}>
+              {isSaving ? 'Saving...' : 'Save changes'}
+            </Button>
+          </div>
+        </form>
       </CardContent>
     </Card>
   );

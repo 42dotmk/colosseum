@@ -14,6 +14,10 @@ interface PasswordFieldProps {
   autoComplete: 'current-password' | 'new-password';
   placeholder: string;
   disabled: boolean;
+  onBlur?: () => void;
+  ariaDescribedBy?: string;
+  ariaInvalid?: boolean;
+  error?: string | null;
 }
 
 function PasswordField({
@@ -21,11 +25,16 @@ function PasswordField({
   label,
   value,
   onChange,
+  onBlur,
   autoComplete,
   placeholder,
   disabled,
+  ariaDescribedBy,
+  ariaInvalid,
+  error,
 }: PasswordFieldProps) {
   const [visible, setVisible] = useState(false);
+  const errorId = error ? `${id}-error` : undefined;
 
   return (
     <div className="space-y-2">
@@ -36,10 +45,13 @@ function PasswordField({
           type={visible ? 'text' : 'password'}
           value={value}
           onChange={(e) => onChange(e.target.value)}
+          onBlur={onBlur}
           autoComplete={autoComplete}
           placeholder={placeholder}
           disabled={disabled}
-          className="pr-10"
+          aria-invalid={Boolean(error ?? ariaInvalid)}
+          aria-describedby={errorId ?? ariaDescribedBy}
+          className={error ? 'border-destructive pr-10 focus-visible:ring-destructive' : 'pr-10'}
         />
         <button
           type="button"
@@ -56,6 +68,11 @@ function PasswordField({
           )}
         </button>
       </div>
+      {error && (
+        <p id={errorId} role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -68,6 +85,8 @@ export default function PasswordCard() {
     setNewPassword,
     confirmPassword,
     setConfirmPassword,
+    confirmError,
+    validateConfirmOnBlur,
     error,
     isUpdating,
     handleSubmit,
@@ -94,6 +113,7 @@ export default function PasswordCard() {
             autoComplete="current-password"
             placeholder="Enter your current password"
             disabled={isUpdating}
+            ariaDescribedBy={error ? 'password-form-error' : undefined}
           />
 
           <div className="grid gap-4 md:grid-cols-2">
@@ -105,20 +125,24 @@ export default function PasswordCard() {
               autoComplete="new-password"
               placeholder="At least 6 characters"
               disabled={isUpdating}
+              ariaDescribedBy={error ? 'password-form-error' : undefined}
             />
             <PasswordField
               id="confirmPassword"
               label="Confirm new password"
               value={confirmPassword}
               onChange={setConfirmPassword}
+              onBlur={validateConfirmOnBlur}
               autoComplete="new-password"
               placeholder="Re-enter your new password"
               disabled={isUpdating}
+              error={confirmError}
+              ariaDescribedBy={error ? 'password-form-error' : undefined}
             />
           </div>
 
           {error && (
-            <p role="alert" className="text-sm text-destructive">
+            <p id="password-form-error" role="alert" className="text-sm text-destructive">
               {error}
             </p>
           )}

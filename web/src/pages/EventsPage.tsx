@@ -1,7 +1,8 @@
-import { useState, useEffect, type ReactNode } from 'react';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Calendar, ChevronRight, Clock } from 'lucide-react';
 import { PageBand, PageContainer } from '@/components/PageBand';
+import { LedgerSkeleton, PageErrorState } from '@/components/PageState';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -82,14 +83,14 @@ function EventLedgerRow({ event, now }: { event: Event; now: Date }) {
   return (
     <Link
       to={`/event/${event.documentId}`}
-      className="group block px-5 py-4 transition-colors duration-140 hover:bg-elevated"
+      className="group block px-5 py-4 transition-colors duration-140 hover:bg-elevated focus-visible:bg-elevated focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h3 className="text-base font-semibold text-foreground transition-colors duration-140 group-hover:text-primary">
+            <h2 className="text-base font-semibold text-foreground transition-colors duration-140 group-hover:text-primary">
               {event.title}
-            </h3>
+            </h2>
             {isActive && (
               <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
                 <span
@@ -103,11 +104,11 @@ function EventLedgerRow({ event, now }: { event: Event; now: Date }) {
 
           <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
-              <Calendar className="h-3.5 w-3.5" />
+              <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{formatEventDate(startDate)}</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <Clock className="h-3.5 w-3.5" />
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="font-mono tabular-nums">{formatDuration(startDate, endDate)}</span>
             </span>
             <ProblemCountMeta count={problemCount} isUpcoming={isUpcoming} />
@@ -155,7 +156,10 @@ function EventLedgerRow({ event, now }: { event: Event; now: Date }) {
               </div>
             </div>
           )}
-          <ChevronRight className="h-4 w-4 text-muted-foreground transition-colors duration-140 group-hover:text-primary" />
+          <ChevronRight
+            className="h-4 w-4 text-muted-foreground transition-colors duration-140 group-hover:text-primary"
+            aria-hidden="true"
+          />
         </div>
       </div>
     </Link>
@@ -177,44 +181,76 @@ export default function EventsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('active');
+  const [reloadKey, setReloadKey] = useState(0);
+  const [now, setNow] = useState<Date>(() => new Date());
+
+  const retryEvents = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    setReloadKey((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchEvents = async () => {
       try {
         const token = localStorage.getItem('jwt');
         const headers = { Authorization: token ? `Bearer ${token}` : '' };
-        setEvents(await fetchAllPages<Event>(`${REST_URL}/events?populate=*`, { headers }));
+        const data = await fetchAllPages<Event>(`${REST_URL}/events?populate=*`, { headers });
+        if (!cancelled) {
+          setEvents(data);
+        }
       } catch (err) {
         console.error('Failed to load events:', err);
-        setError('Failed to load events');
+        if (!cancelled) {
+          setError('Failed to load events');
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
     void fetchEvents();
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(new Date());
+    }, 30_000);
+    return () => window.clearInterval(timer);
   }, []);
 
   if (loading) {
     return (
-      <PageContainer>
-        <div className="flex items-center justify-center py-20">
-          <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-        </div>
-      </PageContainer>
+      <>
+        <PageBand>
+          <div>
+            <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground">
+              Contests
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Timed rounds, live standings, and archived competition sets.
+            </p>
+          </div>
+        </PageBand>
+        <PageContainer>
+          <LedgerSkeleton rows={4} />
+        </PageContainer>
+      </>
     );
   }
 
   if (error) {
     return (
       <PageContainer>
-        <div className="py-20 text-center">
-          <p className="text-sm text-destructive">{error}</p>
-        </div>
+        <PageErrorState message={error} onRetry={retryEvents} />
       </PageContainer>
     );
   }
-
-  const now = new Date();
   const activeEvents = events
     .filter((e) => {
       const start = new Date(e.start);
@@ -241,7 +277,9 @@ export default function EventsPage() {
     <>
       <PageBand>
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Contests</h1>
+          <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground">
+            Contests
+          </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Timed rounds, live standings, and archived competition sets.
           </p>
@@ -273,11 +311,11 @@ export default function EventsPage() {
 
                 <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1.5">
-                    <Calendar className="h-3.5 w-3.5" />
+                    <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{formatEventDate(focusStartDate)}</span>
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <Clock className="h-3.5 w-3.5" />
+                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                     <span className="font-mono tabular-nums">
                       {formatDuration(focusStartDate, focusEndDate)}
                     </span>

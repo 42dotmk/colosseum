@@ -28,13 +28,13 @@ export default function ExecutionResult({
   return (
     <div
       className={cn(
-        'rounded-lg border p-3 space-y-2',
-        isPassed && 'border-emerald-500/30',
-        isFailed && 'border-destructive/30',
+        'space-y-2 rounded-md border p-3',
+        isPassed && 'border-success/40',
+        isFailed && 'border-destructive/40',
       )}
     >
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium">
+        <span className="font-mono text-xs font-medium tabular-nums">
           {execution.testCase?.hidden ? 'Hidden ' : ''}
           Test {index + 1}
         </span>

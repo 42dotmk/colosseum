@@ -9,15 +9,13 @@ export default function TrainingNavigation({
   nextProblem: EventProblem | null;
 }) {
   return (
-    <div className="mt-4 border-t px-4 py-4">
-      <div className="grid grid-cols-[minmax(0,18rem)_auto_minmax(0,18rem)] items-center gap-3">
+    <div className="border-t border-border px-4 py-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex justify-start">
           {previousProblem && (
             <TrainingNavigationButton text="Previous" problem={previousProblem} symbol="←" />
           )}
         </div>
-
-        <div className="text-xs text-muted-foreground text-center whitespace-nowrap"></div>
 
         <div className="flex justify-end">
           {nextProblem && <TrainingNavigationButton text="Next" problem={nextProblem} symbol="→" />}

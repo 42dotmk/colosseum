@@ -19,7 +19,7 @@ export default function SubmissionStatusBadge({
     <>
       {hasUnprocessed ? (
         <Badge variant="secondary" className="gap-1 text-xs">
-          <Loader2 className="h-3 w-3 animate-spin" />
+          <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
           Running
         </Badge>
       ) : hasQueueFailure ? (
@@ -30,12 +30,12 @@ export default function SubmissionStatusBadge({
         <Badge
           variant="outline"
           className={cn(
-            'text-xs',
+            'font-mono text-xs tabular-nums',
             passedCount === executionsLength
-              ? 'border-emerald-500/50 text-emerald-500'
+              ? 'border-success/50 text-success'
               : passedCount <= 0
                 ? 'border-destructive/50 text-destructive'
-                : 'border-amber-500/50 text-amber-500',
+                : 'border-warning/50 text-warning',
           )}
         >
           {passedCount}/{executionsLength}

@@ -18,17 +18,18 @@ export default function TrainingNavigationButton({
       {problem ? (
         <Button
           variant="outline"
-          className="w-72 justify-start overflow-hidden"
-          onClick={() => navigate(`/compete/${problem.documentId}?mode=training`)}
+          size="sm"
+          className="w-full justify-start overflow-hidden sm:w-auto sm:max-w-[16rem]"
+          onClick={() => void navigate(`/compete/${problem.documentId}?mode=training`)}
         >
-          <span className="mr-2 shrink-0">{symbol}</span>
+          <span className="mr-2 shrink-0" aria-hidden="true">
+            {symbol}
+          </span>
           <span className="truncate">
             {text}: {problem.title}
           </span>
         </Button>
-      ) : (
-        <div className="w-72" />
-      )}
+      ) : null}
     </>
   );
 }

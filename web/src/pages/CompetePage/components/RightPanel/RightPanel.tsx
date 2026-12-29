@@ -1,4 +1,6 @@
 import { Card } from '@/components/ui/card';
+import { ToastAction } from '@/components/ui/toast';
+import { useToast } from '@/components/ui/use-toast';
 import { cn } from '@/lib/utils';
 import { Editor } from '@monaco-editor/react';
 import { RotateCcw } from 'lucide-react';
@@ -132,6 +134,7 @@ export default function RightPanel({
 
   const isCpp = selectedLanguageObject?.codeName === 'cpp';
   const { theme } = useTheme();
+  const { toast } = useToast();
   const [lspEnabled, setLspEnabled] = useState(false);
   const { lspState, attachLsp, detachLsp } = useCppLsp(isCpp && lspEnabled);
   const lspStatus = getLspBadgeStatus(lspEnabled, lspState);
@@ -172,7 +175,17 @@ export default function RightPanel({
     const model = editor?.getModel();
 
     if (!editor || !model) {
+      const previousCode = code;
       setCode(defaultCode);
+      toast({
+        title: 'Code reset',
+        description: 'Restored starter template.',
+        action: (
+          <ToastAction altText="Undo code reset" onClick={() => setCode(previousCode)}>
+            Undo
+          </ToastAction>
+        ),
+      });
       return;
     }
 
@@ -185,6 +198,21 @@ export default function RightPanel({
       },
     ]);
     editor.pushUndoStop();
+
+    toast({
+      title: 'Code reset',
+      description: 'Restored starter template.',
+      action: (
+        <ToastAction
+          altText="Undo code reset"
+          onClick={() => {
+            editor.trigger('reset-undo', 'undo', null);
+          }}
+        >
+          Undo
+        </ToastAction>
+      ),
+    });
   };
 
   return (
@@ -197,9 +225,10 @@ export default function RightPanel({
             <button
               type="button"
               onClick={handleLspClick}
+              aria-pressed={lspEnabled}
               aria-describedby="clangd-lsp-tooltip"
               className={cn(
-                'flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium transition-colors duration-140',
+                'flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium transition-colors duration-140 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
                 lspMeta.badgeClass,
               )}
             >
@@ -257,15 +286,20 @@ export default function RightPanel({
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={handleReset}
-          title="Reset to the default code"
-          className="ml-auto flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <RotateCcw className="h-3 w-3" />
-          Reset
-        </button>
+        <div className="ml-auto flex items-center gap-3">
+          <span className="hidden font-mono text-[11px] text-muted-foreground sm:inline">
+            Ctrl+Enter to run
+          </span>
+          <button
+            type="button"
+            onClick={handleReset}
+            title="Reset to the default code"
+            className="flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <RotateCcw className="h-3 w-3" aria-hidden="true" />
+            Reset
+          </button>
+        </div>
       </div>
 
       <div className="relative z-0 flex-1 min-h-0 overflow-hidden rounded-b-md">

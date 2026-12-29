@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
 import { toast } from '@/components/ui/use-toast';
 import { REST_URL } from '@/config';
 import { useState } from 'react';
@@ -14,7 +15,7 @@ export default function AskField({ eventId, isRegisteredForEvent }: AskFieldProp
   const [questionDraft, setQuestionDraft] = useState('');
 
   const handleAskQuestion = async () => {
-    if (!eventId || !questionDraft.trim()) {
+    if (!eventId || !questionDraft.trim() || !isRegisteredForEvent) {
       return;
     }
 
@@ -57,22 +58,36 @@ export default function AskField({ eventId, isRegisteredForEvent }: AskFieldProp
   };
 
   return (
-    <div className="border rounded-lg p-4 space-y-3">
-      <h3 className="text-sm font-medium">Ask organizers a question</h3>
+    <div className="space-y-3 rounded-md border border-border bg-card p-4">
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor="event-question">Ask organizers a question</Label>
+        <span className="font-mono text-xs tabular-nums text-muted-foreground">
+          {questionDraft.length} / 2000
+        </span>
+      </div>
       <textarea
-        className="w-full min-h-24 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+        id="event-question"
+        className="min-h-24 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
         value={questionDraft}
         onChange={(e) => setQuestionDraft(e.target.value)}
-        placeholder="Write your question here..."
+        placeholder={
+          isRegisteredForEvent
+            ? 'Write your question here...'
+            : 'Register for this event to ask organizers a question.'
+        }
         maxLength={2000}
+        disabled={!isRegisteredForEvent || isSubmittingQuestion}
       />
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground">
-          Only answered questions are shown publicly in this tab.
+          {isRegisteredForEvent
+            ? 'Only answered questions are shown publicly in this tab.'
+            : 'Register for this event to ask organizers a question.'}
         </p>
         <Button
-          onClick={handleAskQuestion}
+          onClick={() => void handleAskQuestion()}
           disabled={isSubmittingQuestion || !questionDraft.trim() || !isRegisteredForEvent}
+          size="sm"
         >
           {isSubmittingQuestion ? 'Submitting...' : 'Submit question'}
         </Button>

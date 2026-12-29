@@ -18,8 +18,8 @@ export default function ExecutionOutput({ isPassed, isFailed, execution }: Execu
         </div>
         <pre
           className={cn(
-            'text-xs p-2 rounded font-mono overflow-x-auto',
-            isPassed ? 'bg-emerald-500/10 text-emerald-400' : 'bg-destructive/10 text-destructive',
+            'overflow-x-auto rounded p-2 font-mono text-xs',
+            isPassed ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive',
           )}
         >
           {execution.stdout || '(empty)'}

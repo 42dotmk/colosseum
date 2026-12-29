@@ -1,27 +1,25 @@
 import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { PageBand, PageContainer } from '@/components/PageBand';
-
-import { resolveThumbnail } from './utils/resolveThumbnail';
+import { PageErrorState, PageSpinner } from '@/components/PageState';
+import { resolveThumbnail } from '@/lib/media';
 import useTutorialDetail from './hooks/useTutorialDetail';
 
 import BackToTutorialsButton from './components/BackToTutorialsButton';
 import TutorialThumbnail from './components/TutorialThumbnail';
 import TutorialContent from './components/TutorialContent';
-import Loading from './components/Loading';
-import ErrorState from './components/ErrorState';
 import TutorialDetails from './components/TutorialDetails';
 
 export default function TutorialDetailPage() {
   const { tutorialId } = useParams();
-  const { tutorial, loading, error } = useTutorialDetail(tutorialId);
+  const { tutorial, loading, error, retry } = useTutorialDetail(tutorialId);
 
   const thumbnail = useMemo(() => resolveThumbnail(tutorial), [tutorial]);
 
   if (loading) {
     return (
       <PageContainer maxWidthClass="max-w-4xl">
-        <Loading />
+        <PageSpinner label="Loading tutorial" />
       </PageContainer>
     );
   }
@@ -29,7 +27,12 @@ export default function TutorialDetailPage() {
   if (error || !tutorial) {
     return (
       <PageContainer maxWidthClass="max-w-4xl">
-        <ErrorState error={error} />
+        <PageErrorState
+          message={error ?? 'Tutorial not found'}
+          onRetry={retry}
+          backTo="/tutorials"
+          backLabel="Back to tutorials"
+        />
       </PageContainer>
     );
   }
@@ -52,7 +55,7 @@ export default function TutorialDetailPage() {
           alt={tutorial.title}
           className="h-64 w-full rounded-md border border-border object-cover"
         />
-        <TutorialContent content={tutorial.content} className="prose-sm" />
+        <TutorialContent content={tutorial.content} className="prose max-w-[72ch]" />
       </PageContainer>
     </>
   );

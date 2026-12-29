@@ -9,21 +9,23 @@ type TabsListComponentProps = {
 export default function TabsListComponent({ isViewMode, submissions }: TabsListComponentProps) {
   return (
     <>
-      <div className="border-b px-4 py-2">
-        <TabsList className="h-8">
-          <TabsTrigger value="description" className="text-xs px-3 h-7">
+      <div className="border-b border-border bg-band px-4 py-1.5">
+        <TabsList className="h-8 border-b-0">
+          <TabsTrigger value="description" title="Problem (Alt+1)" className="h-7 px-3 text-xs">
             Problem
           </TabsTrigger>
 
-          <TabsTrigger value="testcases" className="text-xs px-3 h-7">
+          <TabsTrigger value="testcases" title="Tests (Alt+2)" className="h-7 px-3 text-xs">
             Tests
           </TabsTrigger>
 
           {!isViewMode && (
-            <TabsTrigger value="results" className="text-xs px-3 h-7">
+            <TabsTrigger value="results" title="Results (Alt+3)" className="h-7 px-3 text-xs">
               Results
               {submissions.length > 0 && (
-                <span className="ml-1.5 text-xs text-muted-foreground">({submissions.length})</span>
+                <span className="ml-1.5 font-mono text-xs tabular-nums text-muted-foreground">
+                  ({submissions.length})
+                </span>
               )}
             </TabsTrigger>
           )}

@@ -9,7 +9,7 @@ export default function EventMeta({ startDate, endDate, visibleProblemsLength }:
   const isSameYear = startDate.getFullYear() === endDate.getFullYear();
 
   return (
-    <div className="flex items-center gap-4 text-sm text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground tabular-nums">
       <span>
         {startDate.toLocaleDateString(undefined, {
           weekday: 'short',
@@ -30,7 +30,7 @@ export default function EventMeta({ startDate, endDate, visibleProblemsLength }:
         {' · '}
         {endDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
       </span>
-      <span>·</span>
+      <span aria-hidden="true">·</span>
       <span>
         {visibleProblemsLength} {visibleProblemsLength === 1 ? 'problem' : 'problems'}
       </span>

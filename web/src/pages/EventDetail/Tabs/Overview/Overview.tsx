@@ -11,7 +11,7 @@ type OverviewProps = {
 export default function Overview({ description, supportedLanguages }: OverviewProps) {
   return (
     <TabsContent value="overview" className="mt-0">
-      <div className="border rounded-lg p-6">
+      <div className="rounded-md border border-border bg-card p-6">
         <OverviewDescription description={description} />
         <SupportedLanguages supportedLanguages={supportedLanguages} />
       </div>

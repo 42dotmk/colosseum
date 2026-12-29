@@ -40,6 +40,7 @@ export const usePasswordForm = () => {
   const [currentPassword, setCurrentPasswordState] = useState('');
   const [newPassword, setNewPasswordState] = useState('');
   const [confirmPassword, setConfirmPasswordState] = useState('');
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
 
@@ -51,11 +52,31 @@ export const usePasswordForm = () => {
   const setNewPassword = (value: string) => {
     setNewPasswordState(value);
     setError(null);
+    if (confirmError) {
+      setConfirmError(
+        confirmPassword && value !== confirmPassword
+          ? 'New password and confirmation do not match.'
+          : null,
+      );
+    }
   };
 
   const setConfirmPassword = (value: string) => {
     setConfirmPasswordState(value);
     setError(null);
+    if (confirmError) {
+      setConfirmError(
+        value && newPassword !== value ? 'New password and confirmation do not match.' : null,
+      );
+    }
+  };
+
+  const validateConfirmOnBlur = () => {
+    if (confirmPassword && newPassword !== confirmPassword) {
+      setConfirmError('New password and confirmation do not match.');
+    } else {
+      setConfirmError(null);
+    }
   };
 
   const handleSubmit = async (e: SubmitEvent<HTMLFormElement>) => {
@@ -110,6 +131,8 @@ export const usePasswordForm = () => {
     setNewPassword,
     confirmPassword,
     setConfirmPassword,
+    confirmError,
+    validateConfirmOnBlur,
     error,
     isUpdating,
     handleSubmit,

@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
 import { PageBand, PageContainer } from '@/components/PageBand';
+import { PageErrorState, TableSkeleton } from '@/components/PageState';
 import { REST_URL } from '@/config';
 import { useToast } from '@/components/ui/use-toast';
 import { Event, RegistrationStatus } from './types';
@@ -20,8 +21,16 @@ export default function EventDetailPage() {
   const [registrationStatus, setRegistrationStatus] = useState<RegistrationStatus | null>(null);
   const [registrationLoading, setRegistrationLoading] = useState(false);
   const [registrationError, setRegistrationError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const retryEvent = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    setReloadKey((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchEvent = async () => {
       try {
         const token = localStorage.getItem('jwt');
@@ -36,16 +45,25 @@ export default function EventDetailPage() {
         }
 
         const data = await readJson<{ data?: Event } | Event>(response);
-        setEvent(unwrapData(data));
+        if (!cancelled) {
+          setEvent(unwrapData(data));
+        }
       } catch (err) {
         console.error('Failed to load event:', err);
-        setError('Failed to load event');
+        if (!cancelled) {
+          setError('Failed to load event');
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
-    fetchEvent();
-  }, [eventId]);
+    void fetchEvent();
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId, reloadKey]);
 
   useEffect(() => {
     if (!eventId) {
@@ -130,9 +148,7 @@ export default function EventDetailPage() {
   if (loading) {
     return (
       <PageContainer>
-        <div className="flex items-center justify-center py-20">
-          <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-        </div>
+        <TableSkeleton rows={4} columns={4} />
       </PageContainer>
     );
   }
@@ -140,9 +156,12 @@ export default function EventDetailPage() {
   if (error || !event) {
     return (
       <PageContainer>
-        <div className="py-20 text-center">
-          <p className="text-sm text-destructive">Failed to load event.</p>
-        </div>
+        <PageErrorState
+          message={error ?? 'Failed to load event.'}
+          onRetry={retryEvent}
+          backTo="/"
+          backLabel="Back to contests"
+        />
       </PageContainer>
     );
   }

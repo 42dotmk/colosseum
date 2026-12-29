@@ -44,7 +44,7 @@ interface RawExecution {
 type ApiResult<T> = T & { error?: { message?: string }; message?: string };
 
 const COMPETE_SHELL_CLASS =
-  'max-w-[1440px] mx-auto w-full px-6 py-4 md:h-[calc(100vh-3.5rem)] flex flex-col';
+  'max-w-[1440px] mx-auto w-full px-4 sm:px-6 py-4 md:h-[calc(100dvh-3.5rem)] flex flex-col';
 
 export default function CompetePage() {
   const { problemId } = useParams();
@@ -698,7 +698,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
   if (error || !problem) {
     return (
       <div className={COMPETE_SHELL_CLASS}>
-        <ErrorComponent />
+        <ErrorComponent onRetry={() => navigate(0)} />
       </div>
     );
   }
@@ -730,6 +730,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
           isViewMode={isViewMode}
           problemDescription={problem.description}
           isInteractiveProblem={isInteractiveProblem}
+          selectedLanguageObject={selectedLanguageObject}
           activeTab={activeTab}
           setActiveTab={setActiveTab}
           submissions={submissions}

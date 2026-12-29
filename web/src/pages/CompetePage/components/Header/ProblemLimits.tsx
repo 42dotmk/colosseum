@@ -7,7 +7,7 @@ export default function ProblemLimits({
   selectedLanguageObject: Language | undefined;
 }) {
   return (
-    <div className="hidden md:flex items-center gap-3 text-xs text-muted-foreground mr-1">
+    <div className="mr-1 hidden items-center gap-3 font-mono text-xs tabular-nums text-muted-foreground md:flex">
       <span>Time limit: {formatTimeLimit(selectedLanguageObject?.defaultMaxCpuTime)}</span>
       <span>Memory limit: {formatMemoryLimit(selectedLanguageObject?.defaultMaxMemory)}</span>
     </div>
