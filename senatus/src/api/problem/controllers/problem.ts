@@ -6,17 +6,22 @@ import { factories } from '@strapi/strapi';
 import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
 import { getPlayableEventIds, readableProblemScope } from '../../../utils/event-access';
 import { findParticipantPage } from '../../../utils/participant-query';
-import { eventSummaryView, problemView } from '../../../utils/participant-view';
+import { eventSummaryView, languageView, problemView } from '../../../utils/participant-view';
 
 const POPULATE = {
-  event: true,
+  event: { populate: { supportedLanguages: true } },
   testCases: true,
   starterCodes: { populate: { language: true } },
 };
 
 const toResponse = (problem: any) => ({
   ...problemView(problem),
-  event: eventSummaryView(problem.event),
+  event: problem.event
+    ? {
+        ...eventSummaryView(problem.event),
+        supportedLanguages: (problem.event.supportedLanguages ?? []).map(languageView),
+      }
+    : null,
 });
 
 export default factories.createCoreController('api::problem.problem', ({ strapi }) => ({

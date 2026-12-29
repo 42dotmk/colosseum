@@ -3,10 +3,21 @@ import { Connection, Consumer, ConsumerStatus, Publisher } from 'rabbitmq-client
 type SubscriptionFn = (msg: string) => Promise<void>;
 type UnsubscribeFn = () => Promise<void>;
 
-export const connect = async (url: string) => {
+type ConnectOptions = {
+  /** How long one attempt to publish waits for a connection, in milliseconds. */
+  acquireTimeout?: number;
+  /** How often a message is sent before publishing fails. */
+  publishAttempts?: number;
+};
+
+export const connect = async (
+  url: string,
+  { acquireTimeout = 20_000, publishAttempts = 5 }: ConnectOptions = {},
+) => {
   const rabbit = new Connection({
     url,
     frameMax: 131072,
+    acquireTimeout,
   });
   const consumers: Consumer[] = [];
   const publishers: { [key: string]: Publisher } = {};
@@ -82,7 +93,7 @@ export const connect = async (url: string) => {
       publishers[queue] ??
       rabbit.createPublisher({
         confirm: true,
-        maxAttempts: 5,
+        maxAttempts: publishAttempts,
       });
 
     if (!publishers[queue]) {

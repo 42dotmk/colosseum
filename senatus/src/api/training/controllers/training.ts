@@ -17,6 +17,7 @@ export default {
     const now = Date.now();
 
     const endedEvents = await strapi.documents('api::event.event').findMany({
+      status: 'published',
       filters: {
         end: {
           $lt: now,
@@ -40,6 +41,7 @@ export default {
     //*/
 
     const rawSubmissions = await strapi.documents('api::submission.submission').findMany({
+      status: 'published',
       filters: {
         user: {
           documentId: user.documentId,
@@ -64,7 +66,8 @@ export default {
       sort: ['createdAt:asc'],
     });
     const submissions = rawSubmissions.filter(
-      (submission: any) => submission?.metadata?.mode !== 'competition',
+      // the problem is gone when an organizer deleted it
+      (submission: any) => submission.problem && submission.metadata?.mode !== 'competition',
     );
 
     const submissionsWithScore = submissions.map((submission: any) => {

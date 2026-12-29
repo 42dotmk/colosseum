@@ -1,4 +1,6 @@
+import { Link } from 'react-router-dom';
 import Language from '../../types/Language';
+import type { Problem } from '../../types/Problem';
 import BackButton from './BackButton';
 import Title from './Title';
 import ProblemLimits from './ProblemLimits';
@@ -23,7 +25,7 @@ type LanguageProps = {
 type HeaderProps = {
   problemProps: ProblemProps;
   languageProps: LanguageProps;
-  endDate: Date | undefined;
+  event: Problem['event'];
   handleSubmit: () => Promise<void>;
   isSubmitting: boolean;
 };
@@ -31,23 +33,37 @@ type HeaderProps = {
 export default function Header({
   problemProps,
   languageProps,
-  endDate,
+  event,
   handleSubmit,
   isSubmitting,
 }: HeaderProps) {
   const { isTrainingMode, isViewMode, problemTitle, isInteractiveProblem } = problemProps;
   const { selectedLanguageObject, currentLanguage, setCurrentLanguage, languages } = languageProps;
 
+  const eventPath = event ? `/event/${event.documentId}` : '/';
+
   return (
     <>
-      <div className="flex items-center justify-between mb-3 pb-3 border-b">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-3 border-b">
         <div className="flex items-center gap-3">
-          <BackButton isTrainingMode={isTrainingMode} />
-          <Title problemTitle={problemTitle} isInteractiveProblem={isInteractiveProblem} />
+          <BackButton to={isTrainingMode ? '/training' : eventPath} />
+          <div>
+            {event && !isTrainingMode && (
+              <Link
+                to={eventPath}
+                className="text-xs text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {event.title}
+              </Link>
+            )}
+            <div className="flex items-center gap-3">
+              <Title problemTitle={problemTitle} isInteractiveProblem={isInteractiveProblem} />
+            </div>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          {!isTrainingMode && !isViewMode && endDate && (
-            <TimeRemaining endDate={endDate} variant="compete" />
+        <div className="flex flex-wrap items-center gap-2">
+          {!isTrainingMode && !isViewMode && event && (
+            <TimeRemaining endDate={new Date(event.end)} variant="compete" />
           )}
           <ProblemLimits selectedLanguageObject={selectedLanguageObject} />
           <LanguageSelect

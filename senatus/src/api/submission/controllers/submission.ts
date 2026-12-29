@@ -18,7 +18,11 @@ let queueClientPromise: Promise<Awaited<ReturnType<typeof connect>>> | null = nu
 
 const getQueueClient = async (strapi: StrapiInstance) => {
   if (!queueClientPromise) {
-    queueClientPromise = connect(strapi.config.get('server.app.rabbitUrl'));
+    // The participant is waiting: report a queue that is down after about 10 seconds. The client keeps reconnecting.
+    queueClientPromise = connect(strapi.config.get('server.app.rabbitUrl'), {
+      acquireTimeout: 5000,
+      publishAttempts: 2,
+    });
   }
 
   try {
@@ -29,25 +33,9 @@ const getQueueClient = async (strapi: StrapiInstance) => {
   }
 };
 
-const publishExecutionJob = async (strapi: StrapiInstance, msg: string, maxAttempts = 3) => {
-  let lastError: any = null;
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    try {
-      const queueClient = await getQueueClient(strapi);
-      await queueClient.publish('execution', msg);
-      return;
-    } catch (error) {
-      lastError = error;
-      queueClientPromise = null;
-
-      if (attempt < maxAttempts) {
-        await new Promise((resolve) => setTimeout(resolve, 350 * attempt));
-      }
-    }
-  }
-
-  throw lastError;
+const publishExecutionJob = async (strapi: StrapiInstance, msg: string) => {
+  const queueClient = await getQueueClient(strapi);
+  await queueClient.publish('execution', msg);
 };
 
 const getEventRegistrations = async (strapi: StrapiInstance, eventDocumentId: string) =>
@@ -242,6 +230,53 @@ const resolveLanguageInBody = async (ctx: RequestContext, strapi: StrapiInstance
   payload.language = { documentId: lang?.documentId ?? payload.language };
 };
 
+/**
+ * Marks the submission as sent to the judge. One database statement, so of several requests only one gets true.
+ * Released again when the job did not reach the queue: then the participant may retry.
+ */
+const claimSubmission = async (strapi: StrapiInstance, submission: { id: number }) => {
+  const { count } = await strapi.db.query('api::submission.submission').updateMany({
+    where: { id: submission.id, triggeredAt: null },
+    data: { triggeredAt: new Date() },
+  });
+  return count > 0;
+};
+
+const releaseSubmission = async (strapi: StrapiInstance, submission: { id: number }) => {
+  await strapi.db.query('api::submission.submission').updateMany({
+    where: { id: submission.id },
+    data: { triggeredAt: null },
+  });
+};
+
+const findExecutionIds = async (strapi: StrapiInstance, submissionId: string) => {
+  const executions = await strapi.documents('api::execution.execution').findMany({
+    filters: { submission: { documentId: submissionId } },
+    fields: ['documentId'],
+  });
+  return executions.map((execution) => execution.documentId);
+};
+
+/**
+ * The language a new submission asks for, among those its event allows (all of them if the event lists none).
+ * Accepts codeName ("cpp"), documentId, or numeric id. Several languages may share a codeName.
+ */
+const findSubmissionLanguage = async (strapi: StrapiInstance, requested: unknown, event: any) => {
+  const value = String(requested);
+  const matches = await strapi.documents('api::language.language').findMany({
+    status: 'published',
+    filters: /^\d+$/.test(value)
+      ? { id: Number(value) }
+      : { $or: [{ codeName: value }, { documentId: value }] },
+  });
+  const supported = ((event.supportedLanguages ?? []) as { documentId: string }[]).map(
+    (language) => language.documentId,
+  );
+  return matches.find(
+    (language) => supported.length === 0 || supported.includes(language.documentId),
+  );
+};
+
 export default factories.createCoreController('api::submission.submission', ({ strapi }) => ({
   async find(ctx) {
     // Admin-issued API tokens are trusted server-to-server credentials: Strapi already enforced their permissions
@@ -330,7 +365,8 @@ export default factories.createCoreController('api::submission.submission', ({ s
 
     const problem = await strapi.documents('api::problem.problem').findOne({
       documentId: problemId,
-      populate: ['event'],
+      status: 'published',
+      populate: { event: { populate: { supportedLanguages: true } } },
     });
 
     if (!problem?.event?.documentId) {
@@ -354,18 +390,19 @@ export default factories.createCoreController('api::submission.submission', ({ s
       }
     }
 
-    // Resolve payload.language to an explicit relation for the Strapi v5 Document Service.
-    // Accepts: codeName string ("gcc"), documentId string, or numeric id.
-    await resolveLanguageInBody(ctx, strapi);
-    const languageRelation = payload.language;
-    if (!languageRelation) {
+    if (!payload.language) {
       return ctx.badRequest('Language is required');
+    }
+    const language = await findSubmissionLanguage(strapi, payload.language, problem.event);
+    if (!language) {
+      return ctx.badRequest('This language is not available for this problem');
     }
 
     const createdSubmission = await strapi.documents('api::submission.submission').create({
       data: {
         code: payload.code,
-        language: languageRelation,
+        // Explicit relation: Strapi mistakes bare document IDs that start with a digit for row IDs
+        language: { documentId: language.documentId },
         problem: problemId,
         user: user.documentId || user.id,
         event: isPracticeSubmission ? null : problem.event.documentId,
@@ -386,87 +423,94 @@ export default factories.createCoreController('api::submission.submission', ({ s
   },
 
   async submit(ctx) {
-    try {
-      ctx.body = ctx.request.query;
+    const user = await getCurrentUser(strapi, ctx);
+    if (!user) {
+      return ctx.unauthorized('Authentication required');
+    }
 
-      const user = await getCurrentUser(strapi, ctx);
-      if (!user) {
-        return ctx.unauthorized('Authentication required');
-      }
+    const id = ctx.request.query.id as string;
+    if (!id) {
+      return ctx.badRequest('No submission id provided');
+    }
 
-      const id = ctx.request.query.id as string;
-      if (!id) {
-        ctx.body = { error: 'No submission id provided' };
-        return;
-      }
-
-      // Accept either a documentId (string) or numeric id.
-      let submission: any = null;
-      if (!isNaN(Number(id))) {
-        const row = await strapi.db.query('api::submission.submission').findOne({
-          where: { id: Number(id) },
-          select: ['documentId'],
-        });
-        if (row) {
-          submission = await strapi.documents('api::submission.submission').findOne({
-            documentId: row.documentId,
-            populate: ['user', 'problem', 'problem.event', 'language'],
-          });
-        }
-      } else {
+    // Accept either a documentId (string) or numeric id.
+    let submission: any = null;
+    if (!isNaN(Number(id))) {
+      const row = await strapi.db.query('api::submission.submission').findOne({
+        where: { id: Number(id) },
+        select: ['documentId'],
+      });
+      if (row) {
         submission = await strapi.documents('api::submission.submission').findOne({
-          documentId: id,
+          documentId: row.documentId,
           populate: ['user', 'problem', 'problem.event', 'language'],
         });
       }
-
-      if (!submission) {
-        ctx.body = { error: 'Submission not found' };
-        return;
-      }
-
-      if (!isOwnedByUser(submission.user, user)) {
-        return ctx.notFound('Submission not found');
-      }
-
-      const problem = await strapi.documents('api::problem.problem').findOne({
-        documentId: submission?.problem?.documentId,
-        populate: ['event'],
+    } else {
+      submission = await strapi.documents('api::submission.submission').findOne({
+        documentId: id,
+        populate: ['user', 'problem', 'problem.event', 'language'],
       });
+    }
 
-      if (!problem) {
-        return ctx.badRequest('Problem not found for this submission');
-      }
+    if (!submission) {
+      return ctx.notFound('Submission not found');
+    }
 
-      if (!submission.language) {
-        ctx.status = 400;
-        ctx.body = { error: 'Submission has no language' };
+    if (!isOwnedByUser(submission.user, user)) {
+      return ctx.notFound('Submission not found');
+    }
+
+    const problem = await strapi.documents('api::problem.problem').findOne({
+      documentId: submission?.problem?.documentId,
+      status: 'published',
+      populate: ['event'],
+    });
+
+    if (!problem) {
+      return ctx.badRequest('Problem not found for this submission');
+    }
+
+    if (!submission.language) {
+      return ctx.badRequest('Submission has no language');
+    }
+
+    if (submission.code === null) {
+      return ctx.badRequest('Submission has no source code');
+    }
+
+    const testCases = await strapi.documents('api::test-case.test-case').findMany({
+      status: 'published',
+      filters: {
+        problem: { documentId: problem.documentId },
+      },
+    });
+
+    const submissionMode = (submission?.metadata as any)?.mode;
+    const isPracticeSubmission = submissionMode === 'practice';
+    if (!isPracticeSubmission) {
+      const blockReason = await getCompetitionBlockReason(strapi, user, problem?.event);
+      if (blockReason) {
+        respondForbiddenWithReason(ctx, blockReason);
         return;
       }
+    }
 
-      if (submission.code === null) {
-        ctx.status = 400;
-        ctx.body = { error: 'Submission has no source code' };
-        return;
+    if (!(await claimSubmission(strapi, submission))) {
+      ctx.body = {
+        state: 'Queued',
+        executions: await findExecutionIds(strapi, submission.documentId),
+      };
+      return;
+    }
+
+    const executionsToQueue: { testCase: any; execution: any }[] = [];
+    try {
+      // Left over from an attempt that did not reach the queue
+      for (const documentId of await findExecutionIds(strapi, submission.documentId)) {
+        await strapi.documents('api::execution.execution').delete({ documentId });
       }
 
-      const testCases = await strapi.documents('api::test-case.test-case').findMany({
-        filters: {
-          problem: { documentId: problem.documentId },
-        },
-      });
-
-      const submissionMode = (submission?.metadata as any)?.mode;
-      const isPracticeSubmission = submissionMode === 'practice';
-      if (!isPracticeSubmission) {
-        const blockReason = await getCompetitionBlockReason(strapi, user, problem?.event);
-        if (blockReason) {
-          respondForbiddenWithReason(ctx, blockReason);
-          return;
-        }
-      }
-
-      const executionsToQueue = [];
       for (const testCase of testCases) {
         const execution = await strapi.documents('api::execution.execution').create({
           data: {
@@ -529,7 +573,7 @@ export default factories.createCoreController('api::submission.submission', ({ s
       const msg = JSON.stringify(qPayload);
 
       try {
-        await publishExecutionJob(strapi, msg, 3);
+        await publishExecutionJob(strapi, msg);
       } catch (publishError: any) {
         for (const pair of executionsToQueue) {
           await strapi.documents('api::execution.execution').update({
@@ -539,8 +583,11 @@ export default factories.createCoreController('api::submission.submission', ({ s
               passed: false,
               stderr: `Queue publish failed: ${publishError?.message || 'unknown error'}`,
             },
+            // participants read the published version
+            status: 'published',
           });
         }
+        await releaseSubmission(strapi, submission);
 
         return ctx.internalServerError('Execution queue is temporarily unavailable. Please retry.');
       }
@@ -549,66 +596,60 @@ export default factories.createCoreController('api::submission.submission', ({ s
         state: 'Queued',
         executions: executionsToQueue.map((pair) => pair.execution.documentId),
       };
-    } catch (err) {
-      console.log(err);
-      ctx.body = err;
+    } catch (error) {
+      await releaseSubmission(strapi, submission);
+      throw error;
     }
   },
 
   async getExecutions(ctx) {
-    try {
-      const user = await getCurrentUser(strapi, ctx);
-      if (!user) {
-        return ctx.unauthorized('Authentication required');
-      }
-
-      const ids = ctx.request.query.ids as string;
-      if (!ids) {
-        ctx.body = { error: 'No execution ids provided' };
-        return;
-      }
-
-      const executionIds = ids.split(',').map((id) => id.trim());
-
-      const executions = await strapi.documents('api::execution.execution').findMany({
-        filters: {
-          documentId: { $in: executionIds },
-        },
-        populate: ['testCase', 'submission', 'submission.user'],
-      });
-
-      const ownedExecutions = (executions || []).filter((execution: any) =>
-        isOwnedByUser(execution?.submission?.user, user),
-      );
-
-      const sanitizedExecutions = executionViews(ownedExecutions) as any[];
-
-      const allProcessed = sanitizedExecutions.every((exec) => exec.processed);
-      const results = sanitizedExecutions
-        .filter((exec: any) => !!exec?.testCase?.documentId)
-        .map((exec) => ({
-          id: exec.documentId,
-          processed: exec.processed,
-          passed: exec.passed,
-          executionTime: exec.executionTime,
-          stdout: exec.stdout,
-          stderr: exec.stderr,
-          testCase: {
-            id: exec.testCase.documentId,
-            input: exec.testCase.input,
-            output: exec.testCase.output,
-            hidden: !!exec.testCase.hidden,
-            locked: !!exec.testCase.locked,
-          },
-        }));
-
-      ctx.body = {
-        complete: allProcessed,
-        executions: results,
-      };
-    } catch (err) {
-      console.error(err);
-      ctx.body = { error: 'Failed to fetch executions' };
+    const user = await getCurrentUser(strapi, ctx);
+    if (!user) {
+      return ctx.unauthorized('Authentication required');
     }
+
+    const ids = ctx.request.query.ids as string;
+    if (!ids) {
+      return ctx.badRequest('No execution ids provided');
+    }
+
+    const executionIds = ids.split(',').map((id) => id.trim());
+
+    const executions = await strapi.documents('api::execution.execution').findMany({
+      filters: {
+        documentId: { $in: executionIds },
+      },
+      populate: ['testCase', 'submission', 'submission.user'],
+    });
+
+    const ownedExecutions = (executions || []).filter((execution: any) =>
+      isOwnedByUser(execution?.submission?.user, user),
+    );
+
+    const sanitizedExecutions = executionViews(ownedExecutions) as any[];
+
+    const allProcessed = sanitizedExecutions.every((exec) => exec.processed);
+    const results = sanitizedExecutions
+      .filter((exec: any) => !!exec?.testCase?.documentId)
+      .map((exec) => ({
+        id: exec.documentId,
+        processed: exec.processed,
+        passed: exec.passed,
+        executionTime: exec.executionTime,
+        stdout: exec.stdout,
+        stderr: exec.stderr,
+        testCase: {
+          id: exec.testCase.documentId,
+          input: exec.testCase.input,
+          output: exec.testCase.output,
+          hidden: !!exec.testCase.hidden,
+          locked: !!exec.testCase.locked,
+        },
+      }));
+
+    ctx.body = {
+      complete: allProcessed,
+      executions: results,
+    };
   },
 }));

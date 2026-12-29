@@ -4,7 +4,11 @@ import {
   getSafeWeight,
   round2,
 } from '../api/event/controllers/event';
-export const DEFAULT_POINTS = 100;
+const DEFAULT_POINTS = 100;
+
+/** 0 is a valid number of points; only a problem without a value gets the default. */
+export const getProblemPoints = (problem: { points?: number | null }) =>
+  typeof problem.points === 'number' && problem.points >= 0 ? problem.points : DEFAULT_POINTS;
 
 type ScoringProblem = Parameters<typeof shouldUseTestCaseInLiveScore>[0];
 type ScoringExecution = NonNullable<Parameters<typeof isExecutionPassed>[0]>;
@@ -31,6 +35,7 @@ export const calculateSubmissionScore = (
   );
 
   let passedWeight = 0;
+  let passedCount = 0;
   let totalExecutionTime = 0;
   let allProcessed = true;
 
@@ -45,6 +50,7 @@ export const calculateSubmissionScore = (
 
     if (isExecutionPassed(execution)) {
       passedWeight += testWeight;
+      passedCount += 1;
     }
 
     if (typeof execution.executionTime === 'number' && execution.executionTime >= 0) {
@@ -52,11 +58,12 @@ export const calculateSubmissionScore = (
     }
   }
 
-  const problemMaxScore = problem.points || DEFAULT_POINTS;
+  const problemMaxScore = getProblemPoints(problem);
   const rawScore = totalWeight > 0 ? (passedWeight / totalWeight) * problemMaxScore : 0;
   return {
     score: round2(rawScore),
     problemMaxScore,
+    solved: scopedCases.length > 0 && passedCount === scopedCases.length,
     totalExecutionTime,
     allProcessed,
   };

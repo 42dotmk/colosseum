@@ -88,6 +88,7 @@ export default {
 
     const event = (await strapi.documents('api::event.event').findOne({
       documentId: eventId,
+      status: 'published',
     })) as EventLike | null;
 
     if (!event) {
@@ -143,6 +144,7 @@ export default {
 
     const event = (await strapi.documents('api::event.event').findOne({
       documentId: eventId,
+      status: 'published',
     })) as EventLike | null;
 
     if (!event) {

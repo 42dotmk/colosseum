@@ -3,7 +3,7 @@ import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { REST_URL } from '@/config';
-import { readJson, readJsonOr, unwrapData, unwrapList } from '@/lib/http';
+import { fetchAllPages, readJson, readJsonOr, unwrapData, unwrapList } from '@/lib/http';
 
 import type { Problem } from './types/Problem';
 import type { Submission } from './types/Submission';
@@ -45,6 +45,11 @@ type ApiResult<T> = T & { error?: { message?: string }; message?: string };
 
 export default function CompetePage() {
   const { problemId } = useParams();
+  // Each problem starts fresh: nothing of the previous one (an error, its code, its results) may stay behind
+  return <ProblemPage key={problemId} problemId={problemId} />;
+}
+
+function ProblemPage({ problemId }: { problemId: string | undefined }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -238,7 +243,7 @@ export default function CompetePage() {
       };
 
       const submissionsRes = await fetch(
-        `${REST_URL}/submissions?filters[problem][documentId][$eq]=${problemId}&populate[language]=*&populate[executions][populate][testCase][fields][0]=documentId&populate[executions][populate][testCase][fields][1]=input&populate[executions][populate][testCase][fields][2]=output&populate[executions][populate][testCase][fields][3]=hidden&populate[executions][populate][testCase][fields][4]=locked&sort=createdAt:desc`,
+        `${REST_URL}/submissions?filters[problem][documentId][$eq]=${problemId}&populate[language]=*&populate[executions][populate][testCase][fields][0]=documentId&populate[executions][populate][testCase][fields][1]=input&populate[executions][populate][testCase][fields][2]=output&populate[executions][populate][testCase][fields][3]=hidden&populate[executions][populate][testCase][fields][4]=locked&sort=createdAt:desc&pagination[pageSize]=100`,
         { headers },
       );
 
@@ -344,7 +349,12 @@ export default function CompetePage() {
         const problemData = await readJson<{ data?: Problem } | Problem>(problemRes);
         const languagesData = await readJson<{ data?: Language[] } | Language[]>(languagesRes);
         const loadedProblem = unwrapData(problemData);
-        const loadedLanguages = unwrapList(languagesData);
+        const eventLanguages = loadedProblem.event?.supportedLanguages ?? [];
+        const loadedLanguages = unwrapList(languagesData).filter(
+          (language) =>
+            eventLanguages.length === 0 ||
+            eventLanguages.some(({ documentId }) => documentId === language.documentId),
+        );
 
         problemRef.current = loadedProblem;
         setProblem(loadedProblem);
@@ -389,24 +399,14 @@ export default function CompetePage() {
   }, [selectedLanguageObject, scaffold]);
 
   useEffect(() => {
+    // Only training has previous and next problems
+    if (!isTrainingMode) return;
+
     const fetchEvents = async () => {
       try {
         const token = localStorage.getItem('jwt');
-        const response = await fetch(
-          `${REST_URL}/events?fields[0]=documentId&fields[1]=title&fields[2]=end&populate[problems][fields][0]=documentId&populate[problems][fields][1]=title&populate[problems][fields][2]=points&sort=end:desc`,
-          {
-            headers: {
-              Authorization: token ? `Bearer ${token}` : '',
-            },
-          },
-        );
-
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-
-        const data = await readJson<{ data?: EventItem[] } | EventItem[]>(response);
-        setEvents(unwrapList(data));
+        const headers = { Authorization: token ? `Bearer ${token}` : '' };
+        setEvents(await fetchAllPages<EventItem>(`${REST_URL}/events?sort=end:desc`, { headers }));
       } catch (err) {
         console.error('Failed to load problems:', err);
       }
@@ -502,42 +502,33 @@ export default function CompetePage() {
     const pollSubmissions = async () => {
       const latestSubmissions = await fetchSubmissions();
 
-      const executionEntries = Object.entries(executionIdsBySubmission);
-      if (executionEntries.length > 0) {
-        for (const [submissionId, ids] of executionEntries) {
-          const results = await fetchExecutionResults(ids);
-          if (results.length > 0) {
-            setExecutionOverrides((prev) => ({
-              ...prev,
-              [submissionId]: results,
-            }));
-          }
+      // State set here is only visible in the next render, so what was just loaded is kept at hand as well
+      const freshOverrides: Record<string, Execution[]> = {};
+      for (const [submissionId, ids] of Object.entries(executionIdsBySubmission)) {
+        const results = await fetchExecutionResults(ids);
+        if (results.length > 0) {
+          freshOverrides[submissionId] = results;
         }
       }
+      setExecutionOverrides((prev) => ({ ...prev, ...freshOverrides }));
 
-      const updatedHasUnprocessed = latestSubmissions.some((sub) => {
-        const executions = executionOverrides[sub.documentId]?.length
-          ? (executionOverrides[sub.documentId] ?? [])
-          : (sub.executions ?? []);
+      const getLatestExecutions = (submission: Submission) =>
+        freshOverrides[submission.documentId] ?? getSubmissionExecutions(submission);
+      const isFinished = latestSubmissions.every((submission) =>
+        getLatestExecutions(submission).every((exec) => exec.processed),
+      );
 
-        return executions.some((exec) => !exec.processed);
-      });
+      const latestExecutions = latestSubmissions[0]
+        ? getLatestExecutions(latestSubmissions[0])
+        : [];
+      if (isFinished && latestExecutions.length > 0) {
+        const passed = latestExecutions.filter((exec: Execution) => isExecutionPassed(exec)).length;
 
-      if (!updatedHasUnprocessed && latestSubmissions.length > 0) {
-        const latestSub = latestSubmissions[0];
-        const latestExecutions = latestSub ? getSubmissionExecutions(latestSub) : [];
-
-        if (latestExecutions.length > 0) {
-          const passed = latestExecutions.filter((exec: Execution) =>
-            isExecutionPassed(exec),
-          ).length;
-
-          toast({
-            title: 'Execution Complete',
-            description: `${passed}/${latestExecutions.length} test cases passed`,
-            variant: passed === latestExecutions.length ? 'default' : 'destructive',
-          });
-        }
+        toast({
+          title: 'Execution Complete',
+          description: `${passed}/${latestExecutions.length} test cases passed`,
+          variant: passed === latestExecutions.length ? 'default' : 'destructive',
+        });
       }
     };
 
@@ -693,16 +684,6 @@ export default function CompetePage() {
     }
   };
 
-  console.log(events);
-  const currentEvent = events.find((event) => {
-    console.log('checking event', event.title);
-    return event.problems?.some((p) => {
-      console.log('Checking problem', p.documentId, 'against', problemId);
-      return p.documentId === problemId;
-    });
-  });
-  console.log('currentEvent', currentEvent);
-
   if (loading) {
     return <Loading />;
   }
@@ -712,7 +693,7 @@ export default function CompetePage() {
   }
 
   return (
-    <div className="h-[calc(100vh-7rem)] flex flex-col">
+    <div className="md:h-[calc(100vh-7rem)] flex flex-col">
       <Header
         languageProps={{
           selectedLanguageObject,
@@ -726,14 +707,14 @@ export default function CompetePage() {
           problemTitle: problem.title,
           isInteractiveProblem,
         }}
+        event={problem.event ?? undefined}
         handleSubmit={handleSubmit}
         isSubmitting={isSubmitting}
-        endDate={currentEvent ? new Date(currentEvent.end) : undefined}
       />
 
       <ProblemMode isTrainingMode={isTrainingMode} isViewMode={isViewMode} />
 
-      <div className="flex-1 grid grid-cols-2 gap-3 min-h-0">
+      <div className="flex-1 grid grid-cols-1 auto-rows-[70vh] gap-3 min-h-0 md:grid-cols-2 md:auto-rows-auto">
         <LeftPanel
           isViewMode={isViewMode}
           problemDescription={problem.description}

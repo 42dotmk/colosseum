@@ -139,6 +139,7 @@ export default function TrainingPage() {
         params.append('populate[executions][populate][testCase][fields][1]', 'hidden');
         params.append('populate[executions][populate][testCase][fields][2]', 'locked');
         params.append('sort', 'createdAt:desc');
+        params.append('pagination[pageSize]', '100');
 
         const response = await fetch(`${REST_URL}/submissions?${params.toString()}`, {
           headers: {
