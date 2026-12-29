@@ -119,13 +119,17 @@ for (const d of ['senatus', 'executioner', 'lsp-proxy', 'web']) {
 
 // ---------------------------------------------------------------- executioner image
 // The scripts are baked into the images, so rebuild whenever the runtime files change.
-const LANGUAGES = process.env.LANGUAGES || 'cpp';
+// The seeded course is in C++, so that is always one of them.
+const languages = enabledLanguages({ LANGUAGES: process.env.LANGUAGES || 'cpp' }).add('cpp');
+const LANGUAGES = [...languages].join();
 const runtimesDir = path.join(root, 'executioner/runtimes');
-for (const runtime of new Set([...enabledLanguages({ LANGUAGES })].map(imageOf))) {
+for (const runtime of new Set([...languages].map(imageOf))) {
   const image = `ghcr.io/42dotmk/colosseum-executioner-${runtime}:latest`;
   const runtimeHash = crypto.createHash('sha256');
   for (const dir of ['shared', `languages/${runtime}`]) {
-    for (const f of fs.readdirSync(path.join(runtimesDir, dir)).sort()) {
+    const entries = fs.readdirSync(path.join(runtimesDir, dir), { withFileTypes: true });
+    const files = entries.filter((entry) => entry.isFile()).map((entry) => entry.name);
+    for (const f of files.sort()) {
       runtimeHash
         .update(f)
         .update(fs.readFileSync(path.join(runtimesDir, dir, f), 'utf8').replace(/\r\n/g, '\n'));
