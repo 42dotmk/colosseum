@@ -39,6 +39,7 @@ test.describe('two executioners with different capabilities', () => {
       cwd: EXECUTIONER_DIR,
       env: {
         ...process.env,
+        LANGUAGES: 'cpp',
         EXECUTOR_NAME: 'weak',
         MAX_EXECUTION_TIME: '2',
         MEMORY_LIMIT_PER_EXECUTION: '64m',
