@@ -6,6 +6,7 @@ import { v4 } from 'uuid';
 
 import { readFile, writeFile } from 'fs/promises';
 import { getServerCaps, resolveLimits } from './limits';
+import { enabledLanguages, findLanguage, imageOf } from './runtimes';
 
 type LanguageOptions = {
   [key: string]: string | number | null | undefined;
@@ -47,31 +48,13 @@ const ENABLE_NETWORK_IN_EXECUTION = process.env.ENABLE_NETWORK_IN_EXECUTION === 
 const IMAGE_BASE = process.env.IMAGE_BASE || 'ghcr.io/42dotmk/colosseum-executioner-';
 const WORKDIR = process.env.WORKDIR || '_work';
 
-const normalizeRuntimeLanguage = (language: string) => {
-  if (!language) {
-    return language;
-  }
-
-  const normalized = language.toLowerCase();
-
-  if (normalized === 'cpp' || normalized === 'c++' || normalized === 'cxx') {
-    return 'gcc';
-  }
-
-  return normalized;
-};
-
-// A runtime may only be listed here once it runs programs through a supervisor like gcc/runner.c (unprivileged user,
-// CPU, memory and output limits) and writes output/<name>.status. The other images do neither yet.
-const SUPPORTED_RUNTIMES = new Set(['gcc']);
-
 // Raise this and the label in the Dockerfile of the runtimes together whenever they stop working with older versions
-const RUNTIME_VERSION = '1';
+const RUNTIME_VERSION = '2';
 
 /** An outdated image would fail every submission, so the server must not take jobs with one. */
 export const assertRuntimeImages = async () => {
   const docker = promisify(cp.execFile);
-  for (const runtime of SUPPORTED_RUNTIMES) {
+  for (const runtime of new Set([...enabledLanguages()].map(imageOf))) {
     const image = `${IMAGE_BASE}${runtime}`;
     const readVersion = async () => {
       const format = '{{index .Config.Labels "colosseum.runtime.version"}}';
@@ -111,14 +94,12 @@ const readIfExists = async (path: string) => {
 };
 
 export const execute = async (files: File[], input: File[], options: LanguageOptions) => {
-  const lang = normalizeRuntimeLanguage(options.language);
-  if (!SUPPORTED_RUNTIMES.has(lang)) {
+  const language = findLanguage(options.language);
+  if (!language) {
     throw new Error(`Language ${options.language} is not supported`);
   }
   [...files, ...input].forEach((file) => assertPlainFilename(file.filename));
-  if (options.interactive === '1') {
-    assertPlainFilename(options.entrypointFile);
-  }
+  assertPlainFilename(options.entrypointFile);
 
   const id = v4();
 
@@ -194,7 +175,7 @@ export const execute = async (files: File[], input: File[], options: LanguageOpt
         `Limits for this execution: ${limits.timeSeconds}s, ${limits.memoryMb}MB (deadline ${limits.enforcedTimeSeconds}s on this server)`,
       );
       // The container ceiling leaves headroom for compiling (g++ needs ~600MB); the run itself is held to
-      // MEMORY_LIMIT_MB by the runtime (RLIMIT_AS, set by /exc/runner). memory-swap equal to memory disables
+      // MEMORY_LIMIT_MB by the runtime (/exc/runner). memory-swap equal to memory disables
       // swap so the ceiling cannot be dodged.
       const containerMemoryMb = limits.memoryMb + COMPILE_HEADROOM_MB;
       extraArgs.push(`--memory=${containerMemoryMb}m`, `--memory-swap=${containerMemoryMb}m`);
@@ -213,6 +194,10 @@ export const execute = async (files: File[], input: File[], options: LanguageOpt
         `COMPILE_TIMEOUT=${COMPILE_TIMEOUT_SECONDS}`,
         '-e',
         `OUTPUT_LIMIT_MB=${OUTPUT_LIMIT_MB}`,
+        '-e',
+        `LANGUAGE=${language}`,
+        '-e',
+        `SOLUTION_FILE=${options.entrypointFile}`,
       );
       if (PLATFORM) {
         // Emulated CPUs have no seccomp. Anywhere else a missing process filter fails the run.
@@ -228,7 +213,6 @@ export const execute = async (files: File[], input: File[], options: LanguageOpt
 
       if (options.interactive === '1') {
         extraArgs.push(`-e`, `INTERACTIVE=1`);
-        extraArgs.push(`-e`, `SOLUTION_FILE=${options.entrypointFile}`);
       }
 
       const args = [
@@ -251,7 +235,7 @@ export const execute = async (files: File[], input: File[], options: LanguageOpt
         '-v',
         `${compileStderrPath}:/exc/${compileStderrFilename}`,
         ...extraArgs,
-        `${IMAGE_BASE}${lang}`,
+        `${IMAGE_BASE}${imageOf(language)}`,
       ];
 
       const child = cp.spawn('docker', args);

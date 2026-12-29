@@ -1,9 +1,8 @@
-dirs=($(find . -mindepth 1 -maxdepth 1 -type d))
-for dir in "${dirs[@]}"; do
-  pushd "$dir" > /dev/null;
-  image_name="${dir#./}"
-  echo "Building $dir";
-  echo docker build -t ghcr.io/42dotmk/colosseum-executioner-${image_name}:latest .;
-  docker build -t ghcr.io/42dotmk/colosseum-executioner-${image_name}:latest .;
-  popd > /dev/null;
+#!/bin/bash
+# Builds the runtime images. Usage: build.sh [runtime...], all of them by default
+cd "$(dirname "$0")" || exit 1
+[ $# -gt 0 ] || set -- $(ls -d */ | tr -d /)
+for runtime in "$@"; do
+  echo "Building $runtime"
+  docker build -t "ghcr.io/42dotmk/colosseum-executioner-$runtime:latest" -f "$runtime/Dockerfile" .. || exit 1
 done

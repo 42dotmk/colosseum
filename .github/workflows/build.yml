@@ -58,14 +58,7 @@ jobs:
       web: ${{ github.event_name != 'pull_request' || steps.changes.outputs.web }}
       senatus: ${{ github.event_name != 'pull_request' || steps.changes.outputs.senatus }}
       executioner: ${{ github.event_name != 'pull_request' || steps.changes.outputs.executioner }}
-      gcc_executioner: ${{ github.event_name != 'pull_request' || steps.changes.outputs.gcc_executioner }}
-      node_executioner: ${{ steps.changes.outputs.node_executioner }}
-      python_executioner: ${{ steps.changes.outputs.python_executioner }}
-      java_executioner: ${{ steps.changes.outputs.java_executioner }}
-      csharp_executioner: ${{ steps.changes.outputs.csharp_executioner }}
-      rust_executioner: ${{ steps.changes.outputs.rust_executioner }}
-      golang_executioner: ${{ steps.changes.outputs.golang_executioner }}
-      zig_executioner: ${{ steps.changes.outputs.zig_executioner }}
+      runtimes: ${{ github.event_name == 'pull_request' && steps.runtimes.outputs.changes || '["gcc","python","nodejs","java","csharp","golang","rust","zig"]' }}
 
     steps:
       - name: Checkout repository
@@ -86,22 +79,36 @@ jobs:
             executioner:
               - 'executioner/**'
               - 'lib/**'
-            gcc_executioner:
-              - 'executioner/**/gcc/**'
-            node_executioner:
-              - 'executioner/**/nodejs/**'
-            python_executioner:
-              - 'executioner/**/python/**'
-            java_executioner:
-              - 'executioner/**/java/**'
-            csharp_executioner:
-              - 'executioner/**/csharp/**'
-            rust_executioner:
-              - 'executioner/**/rust/**'
-            golang_executioner:
-              - 'executioner/**/golang/**'
-            zig_executioner:
-              - 'executioner/**/zig/**'
+
+      - name: Find modified runtimes
+        id: runtimes
+        uses: dorny/paths-filter@v4
+        with:
+          filters: |
+            gcc:
+              - 'executioner/runtimes/shared/**'
+              - 'executioner/runtimes/languages/gcc/**'
+            python:
+              - 'executioner/runtimes/shared/**'
+              - 'executioner/runtimes/languages/python/**'
+            nodejs:
+              - 'executioner/runtimes/shared/**'
+              - 'executioner/runtimes/languages/nodejs/**'
+            java:
+              - 'executioner/runtimes/shared/**'
+              - 'executioner/runtimes/languages/java/**'
+            csharp:
+              - 'executioner/runtimes/shared/**'
+              - 'executioner/runtimes/languages/csharp/**'
+            golang:
+              - 'executioner/runtimes/shared/**'
+              - 'executioner/runtimes/languages/golang/**'
+            rust:
+              - 'executioner/runtimes/shared/**'
+              - 'executioner/runtimes/languages/rust/**'
+            zig:
+              - 'executioner/runtimes/shared/**'
+              - 'executioner/runtimes/languages/zig/**'
 
   senatus:
     name: Senatus
@@ -150,88 +157,17 @@ jobs:
       image-name: ghcr.io/42dotmk/colosseum-executioner
       docker-tags: ghcr.io/42dotmk/colosseum-executioner:latest
 
-  gcc_executioner:
-    name: GCC executioner
+  runtime:
+    name: Runtime (${{ matrix.runtime }})
     needs: [validate, find_modified_files]
+    if: needs.find_modified_files.outputs.runtimes != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: ${{ fromJSON(needs.find_modified_files.outputs.runtimes) }}
     uses: ./.github/workflows/build-push-docker-image.yml
-    if: needs.find_modified_files.outputs.gcc_executioner == 'true'
     with:
-      docker-context: ./executioner/runtimes/languages/gcc/
-      docker-file-path: ./executioner/runtimes/languages/gcc/Dockerfile
-      image-name: ghcr.io/42dotmk/colosseum-executioner-gcc
-      docker-tags: ghcr.io/42dotmk/colosseum-executioner-gcc:latest
-
-  node_executioner:
-    name: NodeJS executioner
-    needs: [validate, find_modified_files]
-    uses: ./.github/workflows/build-push-docker-image.yml
-    if: needs.find_modified_files.outputs.node_executioner == 'true'
-    with:
-      docker-context: ./executioner/runtimes/languages/nodejs/
-      docker-file-path: ./executioner/runtimes/languages/nodejs/Dockerfile
-      image-name: ghcr.io/42dotmk/colosseum-executioner-nodejs
-      docker-tags: ghcr.io/42dotmk/colosseum-executioner-nodejs:latest
-
-  python_executioner:
-    name: Python executioner
-    needs: [validate, find_modified_files]
-    uses: ./.github/workflows/build-push-docker-image.yml
-    if: needs.find_modified_files.outputs.python_executioner == 'true'
-    with:
-      docker-context: ./executioner/runtimes/languages/python/
-      docker-file-path: ./executioner/runtimes/languages/python/Dockerfile
-      image-name: ghcr.io/42dotmk/colosseum-executioner-python
-      docker-tags: ghcr.io/42dotmk/colosseum-executioner-python:latest
-
-  java_executioner:
-    name: Java executioner
-    needs: [validate, find_modified_files]
-    uses: ./.github/workflows/build-push-docker-image.yml
-    if: needs.find_modified_files.outputs.java_executioner == 'true'
-    with:
-      docker-context: ./executioner/runtimes/languages/java/
-      docker-file-path: ./executioner/runtimes/languages/java/Dockerfile
-      image-name: ghcr.io/42dotmk/colosseum-executioner-java
-      docker-tags: ghcr.io/42dotmk/colosseum-executioner-java:latest
-
-  csharp_executioner:
-    name: C# executioner
-    needs: [validate, find_modified_files]
-    uses: ./.github/workflows/build-push-docker-image.yml
-    if: needs.find_modified_files.outputs.csharp_executioner == 'true'
-    with:
-      docker-context: ./executioner/runtimes/languages/csharp/
-      docker-file-path: ./executioner/runtimes/languages/csharp/Dockerfile
-      image-name: ghcr.io/42dotmk/colosseum-executioner-csharp
-      docker-tags: ghcr.io/42dotmk/colosseum-executioner-csharp:latest
-
-  rust_executioner:
-    name: Rust executioner
-    needs: [validate, find_modified_files]
-    uses: ./.github/workflows/build-push-docker-image.yml
-    if: needs.find_modified_files.outputs.rust_executioner == 'true'
-    with:
-      docker-context: ./executioner/runtimes/languages/rust/
-      docker-file-path: ./executioner/runtimes/languages/rust/Dockerfile
-      image-name: ghcr.io/42dotmk/colosseum-executioner-rust
-      docker-tags: ghcr.io/42dotmk/colosseum-executioner-rust:latest
-  zig_executioner:
-    name: Zig executioner
-    needs: find_modified_files
-    uses: ./.github/workflows/build-push-docker-image.yml
-    if: needs.find_modified_files.outputs.zig_executioner == 'true'
-    with:
-      docker-context: ./executioner/runtimes/languages/zig/
-      docker-file-path: ./executioner/runtimes/languages/zig/Dockerfile
-      docker-tags: ghcr.io/42dotmk/colosseum-executioner-zig:latest
-
-  golang_executioner:
-    name: Golang executioner
-    needs: [validate, find_modified_files]
-    uses: ./.github/workflows/build-push-docker-image.yml
-    if: needs.find_modified_files.outputs.golang_executioner == 'true'
-    with:
-      docker-context: ./executioner/runtimes/languages/golang/
-      docker-file-path: ./executioner/runtimes/languages/golang/Dockerfile
-      image-name: ghcr.io/42dotmk/colosseum-executioner-golang
-      docker-tags: ghcr.io/42dotmk/colosseum-executioner-golang:latest
+      docker-context: ./executioner/runtimes/
+      docker-file-path: ./executioner/runtimes/languages/${{ matrix.runtime }}/Dockerfile
+      image-name: ghcr.io/42dotmk/colosseum-executioner-${{ matrix.runtime }}
+      docker-tags: ghcr.io/42dotmk/colosseum-executioner-${{ matrix.runtime }}:latest

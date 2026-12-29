@@ -8,11 +8,14 @@
  * Judging hosts should therefore use homogeneous cores at a fixed frequency and not run other heavy work.
  *
  * Usage:
- *   runner --cpu SECONDS --wall SECONDS [--mem MB] [--fsize MB] [--time-file PATH] [--uid UID] -- cmd args...
+ *   runner --cpu SECONDS --wall SECONDS [--mem MB] [--rss MB] [--fsize MB] [--time-file PATH] [--uid UID] -- cmd args...
  *
  *   --cpu        CPU time limit (user + system, all threads and reaped children)
  *   --wall       safety net only: stops programs that wait without using the CPU (sleep, blocked read)
  *   --mem        address space limit (RLIMIT_AS), checked by the kernel on every allocation
+ *   --rss        limit on the memory the program really uses, for languages whose runtime reserves far more address
+ *                space than it touches (Go, Java, C#, JavaScript). Memory touched between two checks can pass the limit
+ *                for a moment, but the peak is compared once more at the end
  *   --fsize      largest file the program may write (stdout redirected to a file counts), in MB
  *   --time-file  receives the CPU seconds the program used, for example "0.123"
  *   --mem-file   receives the peak resident memory of the program in MB, for example "52.31"
@@ -21,7 +24,7 @@
  *                limits, and they could outlive the run), and no System V or message queue objects (they stay after
  *                the run, so a program could pass the input of one test on to the next)
  *
- * Exit status: 124 CPU limit exceeded, 125 wall-clock safety net hit, otherwise the program's own status
+ * Exit status: 124 CPU limit exceeded, 125 wall-clock safety net hit, 137 --rss limit exceeded, otherwise the program's own status
  * (128 + signal when it was killed by a signal).
  */
 #define _GNU_SOURCE
@@ -67,6 +70,18 @@ static double cpu_used(pid_t pid) {
   long cut, cst;
   if (sscanf(p + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu %ld %ld", &ut, &st, &cut, &cst) != 4) return -1;
   return (double)(ut + st + cut + cst) / (double)sysconf(_SC_CLK_TCK);
+}
+
+/* Resident memory in MB right now. */
+static double rss_used(pid_t pid) {
+  char path[64];
+  long pages = 0;
+  snprintf(path, sizeof path, "/proc/%d/statm", (int)pid);
+  FILE *f = fopen(path, "r");
+  if (!f) return 0;
+  if (fscanf(f, "%*d %ld", &pages) != 1) pages = 0;
+  fclose(f);
+  return pages * (sysconf(_SC_PAGESIZE) / 1048576.0);
 }
 
 static void limit(int resource, rlim_t soft, rlim_t hard) {
@@ -118,7 +133,7 @@ static int forbid_escapes(int allow_no_seccomp) {
 
 int main(int argc, char **argv) {
   double cpu_limit = 10, wall_limit = 60;
-  long mem_mb = 0, fsize_mb = 0;
+  long mem_mb = 0, rss_mb = 0, fsize_mb = 0;
   const char *time_file = NULL, *mem_file = NULL;
   long uid = -1;
   int confine = 0, allow_no_seccomp = 0;
@@ -131,6 +146,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[i], "--cpu")) cpu_limit = atof(argv[++i]);
     else if (!strcmp(argv[i], "--wall")) wall_limit = atof(argv[++i]);
     else if (!strcmp(argv[i], "--mem")) mem_mb = atol(argv[++i]);
+    else if (!strcmp(argv[i], "--rss")) rss_mb = atol(argv[++i]);
     else if (!strcmp(argv[i], "--fsize")) fsize_mb = atol(argv[++i]);
     else if (!strcmp(argv[i], "--time-file")) time_file = argv[++i];
     else if (!strcmp(argv[i], "--mem-file")) mem_file = argv[++i];
@@ -171,7 +187,7 @@ int main(int argc, char **argv) {
 
   const double started = mono_now();
   const struct timespec tick = {0, 2 * 1000 * 1000}; /* 2 ms */
-  int status = 0, reason = 0; /* 1 = cpu, 2 = wall */
+  int status = 0, reason = 0; /* 1 = cpu, 2 = wall, 3 = memory */
   struct rusage ru;
   memset(&ru, 0, sizeof ru);
 
@@ -182,6 +198,7 @@ int main(int argc, char **argv) {
     double cpu = cpu_used(pid);
     if (cpu > cpu_limit) reason = 1;
     else if (mono_now() - started > wall_limit) reason = 2;
+    else if (rss_mb > 0 && rss_used(pid) > rss_mb) reason = 3;
     if (reason) {
       kill(-pid, SIGKILL);
       kill(pid, SIGKILL); /* in case it has not reached setsid() yet */
@@ -195,6 +212,7 @@ int main(int argc, char **argv) {
   double used = (ru.ru_utime.tv_sec + ru.ru_utime.tv_usec / 1e6 + ru.ru_stime.tv_sec + ru.ru_stime.tv_usec / 1e6);
   /* a program that finished between two checks but used more than its limit is still over the limit */
   if (!reason && used > cpu_limit) reason = 1;
+  if (!reason && rss_mb > 0 && ru.ru_maxrss / 1024.0 > rss_mb) reason = 3;
 
   if (mem_file) {
     /* peak resident memory of the program in MB (the largest of it and the children it waited for) */
@@ -207,6 +225,7 @@ int main(int argc, char **argv) {
   }
   if (reason == 1) return 124;
   if (reason == 2) return 125;
+  if (reason == 3) return 137;
   if (WIFEXITED(status)) return WEXITSTATUS(status);
   if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
   return 1;

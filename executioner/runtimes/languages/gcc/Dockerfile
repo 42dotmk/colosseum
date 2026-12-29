@@ -1,13 +1,15 @@
+FROM gcc:16 AS sandbox
+COPY shared/runner.c /
+RUN gcc -O2 -static -o /runner /runner.c -lm
+
 FROM gcc:16
 
 WORKDIR /exc/
-
-ADD . .
-
-# runner.c is the supervisor that judges a program on CPU time (see the header of that file)
-RUN sed -i 's/\r$//' /exc/entrypoint.sh /exc/runner.c && chmod +x /exc/entrypoint.sh && gcc -O2 -o /exc/runner /exc/runner.c -lm
+COPY --from=sandbox /runner ./
+COPY --chmod=755 shared/entrypoint.sh shared/close-storage.sh ./
+COPY languages/gcc/language.sh ./
 
 # What the executioner expects of this image, checked when it starts: see RUNTIME_VERSION in languages/docker.ts
-LABEL colosseum.runtime.version="1"
+LABEL colosseum.runtime.version="2"
 
 ENTRYPOINT ["/exc/entrypoint.sh"]
