@@ -117,26 +117,28 @@ for (const d of ['senatus', 'lsp-proxy', 'web']) {
 }
 
 // ---------------------------------------------------------------- executioner and its images
-run(process.execPath, ['scripts/build-executioner.js'], root);
+if (run(process.execPath, ['scripts/build-executioner.js']).status !== 0)
+  die('building the executioner failed');
 // The scripts are baked into the images, so rebuild whenever the runtime files change.
-const LANGUAGES = process.env.LANGUAGES || 'cpp';
 const { runtimes, aliases } = JSON.parse(
   fs.readFileSync(path.join(root, 'executioner/internal/languages/languages.json'), 'utf8'),
 );
-const languages = LANGUAGES.split(',').map((name) => name.trim().toLowerCase());
-const usedRuntimes = languages.includes('all')
-  ? Object.values(runtimes)
-  : languages.map((name) => runtimes[aliases[name] ?? name]);
-if (usedRuntimes.includes(undefined)) {
-  say(`LANGUAGES contains an unknown language: ${LANGUAGES}`);
-  process.exit(1);
-}
+const names = (process.env.LANGUAGES || 'cpp').split(',').map((name) => name.trim().toLowerCase());
+// The seeded course is in C++, so that is always one of them
+const languages = names.includes('all')
+  ? Object.keys(runtimes)
+  : [...new Set(['cpp', ...names.filter(Boolean).map((name) => aliases[name] ?? name)])];
+const unknown = languages.filter((name) => !Object.hasOwn(runtimes, name));
+if (unknown.length > 0) die(`LANGUAGES contains an unknown language: ${unknown.join()}`);
+const LANGUAGES = languages.join();
 const runtimesDir = path.join(root, 'executioner/runtimes');
-for (const runtime of new Set(usedRuntimes)) {
+for (const runtime of new Set(languages.map((name) => runtimes[name]))) {
   const image = `ghcr.io/42dotmk/colosseum-executioner-${runtime}:latest`;
   const runtimeHash = crypto.createHash('sha256');
   for (const dir of ['shared', `languages/${runtime}`]) {
-    for (const f of fs.readdirSync(path.join(runtimesDir, dir)).sort()) {
+    const entries = fs.readdirSync(path.join(runtimesDir, dir), { withFileTypes: true });
+    const files = entries.filter((entry) => entry.isFile()).map((entry) => entry.name);
+    for (const f of files.sort()) {
       runtimeHash
         .update(f)
         .update(fs.readFileSync(path.join(runtimesDir, dir, f), 'utf8').replace(/\r\n/g, '\n'));

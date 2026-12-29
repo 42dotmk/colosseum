@@ -174,12 +174,48 @@ for (const [language, programs] of Object.entries(PROGRAMS) as [Language, Progra
   });
 }
 
+test('java runs the class that has main, whatever it is called', async () => {
+  skipWithoutImage('java');
+  const main = 'public static void main(String[] a) { System.out.println("ok"); }';
+  const programs = [
+    `class Solution { ${main} }`,
+    `// public class Old {\n/* public class Older { */ class Main { String s = "} public class X {"; ${main} }`,
+    `class Program { public static class Node {} ${main} }`,
+    `class Helper { int x; } public final class Answer { ${main} }`,
+    `public record Point(int x) { ${main} }`,
+    `package contest.day1; public class Main { ${main} }`,
+    'void main() { System.out.println("ok"); }',
+  ];
+  const runs = await Promise.all(
+    programs.map((code) => execute(code, { ...LIMITS, language: 'java' })),
+  );
+  expect(runs.map((run) => [run.stdout, run.stderr])).toEqual(programs.map(() => ['ok\n', '']));
+});
+
+test('memory that is not counted as memory of the program is refused', async () => {
+  skipWithoutImage('c');
+  const program = `#define _GNU_SOURCE
+#include <fcntl.h>
+#include <stdio.h>
+#include <sys/mman.h>
+int main(void) {
+  int zero = open("/dev/zero", O_RDWR);
+  printf("%d %d %d %d\\n", memfd_create("x", 0) < 0,
+         mmap(0, 4096, PROT_READ, MAP_SHARED | MAP_ANONYMOUS, -1, 0) == MAP_FAILED, zero < 0,
+         mmap(0, 4096, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) != MAP_FAILED);
+}`;
+  for (const language of ['c', 'cpp'] as const) {
+    const run = await execute(program, { ...LIMITS, language });
+    expect([run.stdout, run.stderr]).toEqual(['1 1 1 1\n', '']);
+  }
+});
+
 test.describe('languages in the platform', () => {
   test('every language the executioner knows is tested here', () => {
     expect(Object.keys(PROGRAMS).sort()).toEqual(Object.keys(LANGUAGES.runtimes).sort());
   });
 
-  test('the code the editor adds around a solution runs in every language that has it', async () => {
+  test.describe('the code the editor adds around a solution', () => {
     const problem = { testCases: [{ input: '{"a": 19, "b": 23}', output: '42' }] };
     const solutions = {
       cpp: 'int solve(int a, int b) { return a + b; }',
@@ -190,19 +226,36 @@ test.describe('languages in the platform', () => {
       python: 'def solve(a, b):\n    return a + b',
     };
     for (const [language, code] of Object.entries(solutions) as [Language, string][]) {
-      skipWithoutImage(language);
-      const program = getScaffold(language, problem).compose(code);
-      const run = await execute(program, { ...LIMITS, language }, {}, problem.testCases[0].input);
-      expect([language, run.stdout.trim(), run.stderr, run.ok]).toEqual([language, '42', '', true]);
+      test(`runs in ${language}`, async () => {
+        skipWithoutImage(language);
+        const program = getScaffold(language, problem).compose(code);
+        const run = await execute(program, { ...LIMITS, language }, {}, problem.testCases[0].input);
+        expect([run.stdout.trim(), run.stderr, run.ok]).toEqual(['42', '', true]);
+      });
     }
     for (const language of ['c', 'go', 'rust', 'typescript', 'zig'] as const) {
-      skipWithoutImage(language);
-      const run = await execute(getScaffold(language, problem).visible, { ...LIMITS, language });
-      expect([language, run.stderr, run.ok]).toEqual([language, '', true]);
+      test(`is a program that runs in ${language}`, async () => {
+        skipWithoutImage(language);
+        const run = await execute(getScaffold(language, problem).visible, { ...LIMITS, language });
+        expect([run.stderr, run.ok]).toEqual(['', true]);
+      });
     }
+    test('is left out for complete programs', () => {
+      const programs = {
+        csharp: [
+          PROGRAMS.csharp.sum,
+          'Console.WriteLine(Solve(Console.ReadLine()!)); int Solve(string s) => s.Length;',
+          'class P { static void Main() { } }',
+        ],
+        java: [PROGRAMS.java.sum, 'void main() { IO.println(solve()); } int solve() { return 1; }'],
+      };
+      for (const [language, codes] of Object.entries(programs)) {
+        for (const code of codes) expect(getScaffold(language, problem).compose(code)).toBe(code);
+      }
+    });
   });
 
-  test('interactive problems can be solved in every kind of language', async () => {
+  test.describe('interactive problems', () => {
     const interactorSource = fs.readFileSync(
       path.resolve(
         import.meta.dirname,
@@ -218,14 +271,17 @@ test.describe('languages in the platform', () => {
         'int lo = 1, hi = int.Parse(Console.ReadLine()!); while (true) { int m = (lo + hi) / 2; Console.WriteLine(m); var r = Console.ReadLine(); if (r == "FOUND") return; if (r == "HIGHER") lo = m + 1; else hi = m - 1; }',
     };
     for (const [language, code] of Object.entries(solutions) as [Language, string][]) {
-      skipWithoutImage(language);
-      const request = { ...LIMITS, language, interactive: '1', interactorSource } as const;
-      const run = await execute(code, request, {}, '1000000\n999999');
-      expect([language, run.stdout.trim(), run.ok], run.stderr).toEqual([
-        language,
-        'Accepted',
-        true,
-      ]);
+      test(`can be solved in ${language}, and say when the memory ran out`, async () => {
+        skipWithoutImage(language);
+        const request = { ...LIMITS, language, interactive: '1', interactorSource } as const;
+        const [solved, memory] = await Promise.all([
+          execute(code, request, {}, '1000000\n999999'),
+          execute(PROGRAMS[language].memory, { ...request, maxCpuTime: 5 }, {}, '10\n5'),
+        ]);
+        expect([solved.stdout.trim(), solved.ok], solved.stderr).toEqual(['Accepted', true]);
+        expect(memory.ok).toBe(false);
+        expect(memory.stderr).toContain('Memory limit exceeded (256MB)');
+      });
     }
   });
 
