@@ -1,6 +1,16 @@
 import type { StarterCode } from './types/Problem';
 
 export const DEFAULT_CODE = '// Write your solution here\n';
+const PYTHON_DEFAULT_CODE = '# Write your solution here\n';
+
+// Languages without a `solve` wrapper start with the smallest complete program
+const EMPTY_PROGRAMS: Record<string, string> = {
+  c: '#include <stdio.h>\n\nint main(void) {\n    // Write your solution here\n    return 0;\n}\n',
+  go: 'package main\n\nfunc main() {\n\t// Write your solution here\n}\n',
+  golang: 'package main\n\nfunc main() {\n\t// Write your solution here\n}\n',
+  rust: 'fn main() {\n    // Write your solution here\n}\n',
+  zig: 'const std = @import("std");\n\npub fn main() !void {\n    // Write your solution here\n}\n',
+};
 
 export type Scaffold = {
   visible: string;
@@ -358,9 +368,7 @@ string jsonDump(const Json& value) {
 
 const CPP_SUPPORT = `${CPP_BASE}${CPP_SUPPORT_BODY}`;
 
-const readFirstInputObject = (
-  testCases?: Array<{ input?: string }>,
-): Record<string, unknown> | null => {
+const readFirstInputObject = (testCases?: { input?: string }[]): Record<string, unknown> | null => {
   const source = (testCases ?? []).find(
     (testCase) => typeof testCase?.input === 'string' && testCase.input.trim().length > 0,
   );
@@ -388,7 +396,7 @@ const readFirstInputObject = (
   }
 };
 
-const inferParameterNames = (testCases?: Array<{ input?: string }>): string[] => {
+const inferParameterNames = (testCases?: { input?: string }[]): string[] => {
   const values = readFirstInputObject(testCases);
   return values ? Object.keys(values) : [];
 };
@@ -410,9 +418,7 @@ const cppTypeOf = (value: unknown): string => {
   return 'Json';
 };
 
-const inferCppAnswer = (
-  testCases?: Array<{ output?: string }>,
-): { type: string; json: boolean } => {
+const inferCppAnswer = (testCases?: { output?: string }[]): { type: string; json: boolean } => {
   const source = (testCases ?? []).find(
     (testCase) => typeof testCase?.output === 'string' && testCase.output.trim().length > 0,
   );
@@ -439,7 +445,7 @@ const cppPlaceholder = (type: string): string => {
 
 const buildCpp = (
   parameters: string[],
-  testCases?: Array<{ input?: string; output?: string }>,
+  testCases?: { input?: string; output?: string }[],
 ): Scaffold => {
   if (parameters.length === 0) {
     return buildScaffold(
@@ -495,7 +501,7 @@ const isCompleteProgram = (codeName: string | undefined, code: string): boolean 
 const buildLanguageScaffold = (
   codeName: string | undefined,
   parameters: string[],
-  testCases?: Array<{ input?: string; output?: string }>,
+  testCases?: { input?: string; output?: string }[],
 ): Scaffold => {
   switch (codeName) {
     case 'python':
@@ -510,14 +516,14 @@ const buildLanguageScaffold = (
     case 'cpp':
       return buildCpp(parameters, testCases);
     default:
-      return buildScaffold('', DEFAULT_CODE, '');
+      return buildScaffold('', EMPTY_PROGRAMS[codeName ?? ''] ?? DEFAULT_CODE, '');
   }
 };
 
 type ScaffoldProblem = {
   isInteractive?: boolean;
   starterCodes?: StarterCode[];
-  testCases?: Array<{ input?: string; output?: string }>;
+  testCases?: { input?: string; output?: string }[];
 };
 
 /**
@@ -537,7 +543,7 @@ export const getScaffold = (
     return buildScaffold('', starterCode, '');
   }
   if (problem?.isInteractive) {
-    return buildScaffold('', DEFAULT_CODE, '');
+    return buildScaffold('', codeName === 'python' ? PYTHON_DEFAULT_CODE : DEFAULT_CODE, '');
   }
 
   const scaffold = buildLanguageScaffold(
