@@ -490,9 +490,14 @@ const isCompleteProgram = (codeName: string | undefined, code: string): boolean 
     case 'javascript':
       return !/\bsolve\b/.test(source) || /\bstdin\b|\breadline\b|\breadFileSync\b/.test(source);
     case 'csharp':
-      return /\bstatic\b[^;{}()]*\bMain\s*\(/.test(source);
+      return (
+        !/\bSolve\s*\(/.test(source) ||
+        /\bstatic\b[^;{}()]*\bMain\s*\(|\bConsole\s*\.\s*(?:Read|In\b|OpenStandardInput)/.test(
+          source,
+        )
+      );
     case 'java':
-      return /\bstatic\s+void\s+main\s*\(/.test(source);
+      return /\bvoid\s+main\s*\(/.test(source);
     default:
       return true;
   }
