@@ -6,6 +6,9 @@ for dir in /tmp /var/tmp /dev/shm /dev/mqueue /run/lock; do
   [ -d "$dir" ] || continue
   find "$dir" -mindepth 1 -delete && chmod 755 "$dir" || exit 1
 done
+# A shared mapping of /dev/zero is memory that is not counted as memory of the program. Without root on the host the
+# device belongs to the host and cannot be changed
+chmod a-w /dev/zero 2>/dev/null
 for dir in ${PRIVATE_DIRS}; do
   chmod 700 "$dir" || exit 1
 done

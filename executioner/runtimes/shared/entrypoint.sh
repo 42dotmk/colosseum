@@ -31,6 +31,11 @@ run_limited() {
 }
 chmod 700 input src output || exit 1
 
+# usage: out_of_memory <exit code> <stderr file>. 137: stopped at the limit. Runtimes with a heap size end by themselves
+out_of_memory() {
+  [ "$1" -eq 137 ] || { [ "$1" -ne 0 ] && grep -qE "${OUT_OF_MEMORY}" "$2" 2>/dev/null; }
+}
+
 # Compiling reads files too (#include, .incbin), so the participant's source is compiled by the same unprivileged
 # user, in a directory that holds nothing else. On failure COMPILE_ERROR says why
 compile_participant() {
@@ -161,7 +166,7 @@ if [ "${INTERACTIVE}" = "1" ]; then
     elif [ "${TEE_EXIT}" -eq 153 ]; then
       echo "Wrong Answer" > "output/${filename}.stdout"
       echo "Output limit exceeded (${OUTPUT_LIMIT_MB:-?}MB)" >> "output/${filename}.stderr"
-    elif [ "${SOL_EXIT}" -eq 137 ]; then
+    elif out_of_memory "${SOL_EXIT}" "output/${filename}.stderr"; then
       echo "Wrong Answer" > "output/${filename}.stdout"
       echo "Memory limit exceeded (${MEMORY_LIMIT_MB:-?}MB)" >> "output/${filename}.stderr"
     elif [ "${SOL_EXIT}" -ne 0 ] && [ "${SOL_EXIT}" -ne 141 ]; then
@@ -245,7 +250,7 @@ else
       echo "Execution exceeded ${TIME_LIMIT_DISPLAY:-$TIMEOUT}s (the program kept waiting without doing work)" > "output/${filename}.stderr"
     elif [ $EXIT_CODE -eq 153 ]; then
       echo "Output limit exceeded (${OUTPUT_LIMIT_MB:-?}MB)" > "output/${filename}.stderr"
-    elif [ $EXIT_CODE -eq 137 ] || grep -qE "${OUT_OF_MEMORY}" "output/${filename}.stderr" 2>/dev/null; then
+    elif out_of_memory $EXIT_CODE "output/${filename}.stderr"; then
       echo "Memory limit exceeded (${MEMORY_LIMIT_MB:-?}MB)" > "output/${filename}.stderr"
     else
       echo "Runtime error (exit code ${EXIT_CODE})" >> "output/${filename}.stderr"

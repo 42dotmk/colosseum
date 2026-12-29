@@ -39,13 +39,16 @@ export const findLanguage = (codeName: string | undefined | null): Language | un
 export const imageOf = (language: Language) => RUNTIMES[language];
 
 export const enabledLanguages = (env: NodeJS.ProcessEnv = process.env): Set<Language> => {
-  const names = (env.LANGUAGES ?? '').split(',').filter((name) => name.trim());
-  if (names.length === 0 || names.join() === 'all')
+  const names = (env.LANGUAGES ?? '')
+    .split(',')
+    .map((name) => name.trim().toLowerCase())
+    .filter(Boolean);
+  if (names.length === 0 || names.includes('all'))
     return new Set(Object.keys(RUNTIMES) as Language[]);
   return new Set(
     names.map((name) => {
       const language = findLanguage(name);
-      if (!language) throw new Error(`LANGUAGES contains an unknown language: ${name.trim()}`);
+      if (!language) throw new Error(`LANGUAGES contains an unknown language: ${name}`);
       return language;
     }),
   );
