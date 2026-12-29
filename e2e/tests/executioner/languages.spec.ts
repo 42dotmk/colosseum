@@ -2,10 +2,9 @@ import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type Language, imageOf } from '../../../executioner/languages/runtimes';
 import { getScaffold } from '../../../web/src/pages/CompetePage/starterTemplates';
 import { createAdminSession, loginUser } from '../../helpers/api';
-import { execute, executeMany } from '../../helpers/executioner';
+import { LANGUAGES, execute, executeMany } from '../../helpers/executioner';
 import { World, submitAndWait } from '../../helpers/world';
 
 /**
@@ -23,7 +22,7 @@ type Programs = {
   spawn: string;
 };
 
-const PROGRAMS: Record<Language, Programs> = {
+const PROGRAMS = {
   c: {
     sum: '#include <stdio.h>\nint main(void){long long a,b;scanf("%lld%lld",&a,&b);printf("%lld\\n",a+b);}',
     loop: 'int main(void){volatile int x=0;while(1)x++;}',
@@ -115,11 +114,12 @@ pub fn main() !void {
     spawn:
       'const linux = @import("std").os.linux;\npub fn main() void { const r: isize = @bitCast(linux.fork()); if (r < 0) @panic("fork"); _ = linux.write(1, "started\\n", 8); }',
   },
-};
+} satisfies Record<string, Programs>;
+type Language = keyof typeof PROGRAMS;
 
 const LIMITS = { maxCpuTime: 1, maxMemory: 256 };
 const imageName = (language: Language) =>
-  `ghcr.io/42dotmk/colosseum-executioner-${imageOf(language)}:latest`;
+  `ghcr.io/42dotmk/colosseum-executioner-${LANGUAGES.runtimes[language]}:latest`;
 
 const skipWithoutImage = (language: Language) => {
   let present = true;
@@ -128,7 +128,7 @@ const skipWithoutImage = (language: Language) => {
   } catch {
     present = false;
   }
-  test.skip(!present, `build it with: npm run runtimes:build ${imageOf(language)}`);
+  test.skip(!present, `build it with: npm run runtimes:build ${LANGUAGES.runtimes[language]}`);
 };
 
 for (const [language, programs] of Object.entries(PROGRAMS) as [Language, Programs][]) {
@@ -175,6 +175,10 @@ for (const [language, programs] of Object.entries(PROGRAMS) as [Language, Progra
 }
 
 test.describe('languages in the platform', () => {
+  test('every language the executioner knows is tested here', () => {
+    expect(Object.keys(PROGRAMS).sort()).toEqual(Object.keys(LANGUAGES.runtimes).sort());
+  });
+
   test('the code the editor adds around a solution runs in every language that has it', async () => {
     const problem = { testCases: [{ input: '{"a": 19, "b": 23}', output: '42' }] };
     const solutions = {
