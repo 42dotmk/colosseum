@@ -1,49 +1,49 @@
+// Package models describes the messages on the queue.
 package models
 
+import "encoding/json"
+
 type File struct {
-	ID       string `json:"id,omitempty"`
-	Filename string `json:"filename"`
-	Content  string `json:"content"`
-	Metadata struct {
-		ExecutionId int `json:"executionId"`
-		TestCaseId  int `json:"testCaseId"`
-	} `json:"metadata"`
+	Filename string          `json:"filename"`
+	Content  string          `json:"content"`
+	Metadata json.RawMessage `json:"metadata"` // returned with the result of this input
 }
 
-type FileContent struct {
-	Name    string
-	Content []byte
+type Options struct {
+	Language       string `json:"language"`
+	EntrypointFile string `json:"entrypointFile"`
+	// Requested limits, as a number or a string: see config.Requested
+	MaxCPUTime json.RawMessage `json:"maxCpuTime"` // seconds
+	MaxMemory  json.RawMessage `json:"maxMemory"`  // megabytes
+	// "1" for interactive problems
+	Interactive      string `json:"interactive"`
+	InteractorSource string `json:"interactorSource"`
+	CheckerSource    string `json:"checkerSource"`
 }
 
-type LogOutput struct {
-	Stdout string
-	Stderr string
-}
-
-type LanguageOptions struct {
-	Language       string            `json:"language"`
-	EntrypointFile string            `json:"entrypointFile"`
-	Options        map[string]string `json:"options"`
-}
-
-type Metadata struct {
-	SubmissionId int `json:"submissionId"`
-}
-
-type ExecutionRequest struct {
+type Job struct {
 	Sources  []File          `json:"sources"`
 	Input    []File          `json:"input"`
-	Options  LanguageOptions `json:"options"`
-	Metadata Metadata        `json:"metadata"`
+	Options  Options         `json:"options"`
+	Metadata json.RawMessage `json:"metadata"`
+	// When the first server passed the job on, in milliseconds since 1970
+	FirstDeclinedAt int64 `json:"firstDeclinedAt"`
 }
 
-type ExecutionResult struct {
-	ID       string `json:"id"`
-	Stdout   string `json:"stdout"`
-	Stderr   string `json:"stderr"`
-	Time     int    `json:"time"`
-	Metadata struct {
-		ExecutionId int `json:"executionId"`
-		TestCaseId  int `json:"testCaseId"`
-	} `json:"metadata"`
+// Result is the outcome for one input.
+type Result struct {
+	Stdout string `json:"stdout"`
+	Stderr string `json:"stderr"`
+	// The program ran to a clean end within its limits. Whether the output is right is up to the caller.
+	OK bool `json:"ok"`
+	// CPU seconds the program used
+	Time *float64 `json:"time"`
+	// Peak resident memory of the program in MB
+	Memory   *float64        `json:"memory"`
+	Metadata json.RawMessage `json:"metadata,omitempty"`
+}
+
+type JobResult struct {
+	Result   []Result        `json:"result"`
+	Metadata json.RawMessage `json:"metadata,omitempty"`
 }

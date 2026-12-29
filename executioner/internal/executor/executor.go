@@ -1,254 +1,152 @@
+// Package executor runs jobs in the runtime images.
 package executor
 
 import (
-	"bytes"
 	"context"
 	"fmt"
+	"log"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"colosseum/internal/config"
+	"colosseum/internal/languages"
 	"colosseum/internal/models"
-	"colosseum/internal/utils"
 
-	"github.com/rs/zerolog"
+	"github.com/moby/moby/client"
 )
 
-type MetadataEntry struct {
-	ExecutionId int
-	TestCaseId  int
-}
-
-type InputMetadata map[string]MetadataEntry
-
 type Executor struct {
-	Docker *DockerClient
-	Logger *zerolog.Logger
+	config config.Config
+	docker *client.Client
 }
 
-func NewExecutor(dockerClient *DockerClient, logger *zerolog.Logger) *Executor {
-	return &Executor{
-		Docker: dockerClient,
-		Logger: logger,
-	}
-}
-
-func (e *Executor) GetRuntimeImage(language string) (string, error) {
-
-	lang := strings.ToLower(language)
-	image, ok := config.ImagesMap[lang]
-	if !ok {
-		return "", fmt.Errorf("unsupported language: %s", language)
-	}
-	return image, nil
-}
-
-func (e *Executor) ensureImage(ctx context.Context, language string) (string, error) {
-	image, err := e.GetRuntimeImage(language)
-	if err != nil {
-		return "", fmt.Errorf("failed to get runtime image: %w", err)
-	}
-
-	if exists, err := e.Docker.ImageExists(ctx, image); err != nil {
-		return "", fmt.Errorf("failed to check if image exists: %w", err)
-	} else if !exists {
-		if err := e.Docker.ImagePull(ctx, image); err != nil {
-			return "", fmt.Errorf("failed to pull image: %w", err)
-		}
-	}
-	return image, nil
-}
-
-func (e *Executor) prepareSourceFiles(sources []models.File) (*bytes.Buffer, error) {
-	sourceFiles := make([]models.FileContent, 0, len(sources))
-	for _, src := range sources {
-		sourceFiles = append(sourceFiles, models.FileContent{
-			Name:    "src/" + src.Filename,
-			Content: []byte(src.Content),
-		})
-	}
-
-	srcTar, err := utils.CreateTarArchive(sourceFiles)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create source tar: %w", err)
-	}
-
-	return srcTar, nil
-
-}
-
-func (e *Executor) prepareInputFiles(inputs []models.File) (*bytes.Buffer, InputMetadata, error) {
-	inputMetadata := make(InputMetadata)
-
-	inputFiles := make([]models.FileContent, 0, len(inputs))
-	if len(inputs) > 0 {
-		for _, input := range inputs {
-			inputFiles = append(inputFiles, models.FileContent{
-				Name:    "input/" + input.Filename,
-				Content: []byte(input.Content),
-			})
-			inputMetadata[input.Filename] = MetadataEntry{
-				ExecutionId: input.Metadata.ExecutionId,
-				TestCaseId:  input.Metadata.TestCaseId,
-			}
-		}
-	} else {
-		inputFiles = append(inputFiles, models.FileContent{
-			Name:    "input/stdin",
-			Content: []byte(""),
-		})
-	}
-
-	inputFiles = append(inputFiles, models.FileContent{
-		Name:    "output/.gitkeep",
-		Content: []byte(""),
-	})
-
-	inputTar, err := utils.CreateTarArchive(inputFiles)
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to create input tar: %w", err)
-	}
-	return inputTar, inputMetadata, nil
-}
-
-func (e *Executor) getResultsFromContainer(ctx context.Context, containerID string, inputMetadata InputMetadata) ([]models.ExecutionResult, error) {
-	outputReader, err := e.Docker.CopyFromContainer(ctx, containerID, config.ContainerOutputDir)
-	if err != nil {
-		return nil, fmt.Errorf("failed to copy output from container: %w", err)
-	}
-	defer outputReader.Close()
-
-	outputFiles, err := utils.ExtractAllFilesFromTar(outputReader)
-	if err != nil {
-		return nil, fmt.Errorf("failed to extract output files: %w", err)
-	}
-
-	results := e.parseOutputFiles(outputFiles, inputMetadata)
-	return results, nil
-}
-
-func (e *Executor) setupContainer(ctx context.Context, req models.ExecutionRequest) (string, InputMetadata, error) {
-	image, err := e.ensureImage(ctx, req.Options.Language)
-	if err != nil {
-		return "", nil, fmt.Errorf("failed to get runtime image: %w", err)
-	}
-
-	containerID, err := e.Docker.CreateContainer(ctx, image, nil)
-	if err != nil {
-		return "", nil, fmt.Errorf("failed to create container: %w", err)
-	}
-
-	// Prepare files
-	srcTar, err := e.prepareSourceFiles(req.Sources)
-	if err != nil {
-		return "", nil, fmt.Errorf("failed to prepare source files: %w", err)
-	}
-	inputTar, inputMetadata, err := e.prepareInputFiles(req.Input)
-	if err != nil {
-		return "", nil, fmt.Errorf("failed to prepare input files: %w", err)
-	}
-
-	// Copy files to container
-	if err := e.Docker.CopyToContainer(ctx, containerID, config.ContainerWorkDir, srcTar); err != nil {
-		return "", nil, fmt.Errorf("failed to copy source files to container: %w", err)
-	}
-	if err := e.Docker.CopyToContainer(ctx, containerID, config.ContainerWorkDir, inputTar); err != nil {
-		return "", nil, fmt.Errorf("failed to copy inputs to container: %w", err)
-	}
-
-	return containerID, inputMetadata, nil
-}
-
-func (e *Executor) runContainer(ctx context.Context, containerID string) (int64, error) {
-	if err := e.Docker.StartContainer(ctx, containerID); err != nil {
-		return 0, fmt.Errorf("failed to start container: %w", err)
-	}
-
-	timeoutCtx, cancel := context.WithTimeout(ctx, config.ExecutionTimeout)
-	defer cancel()
-
-	exitCode, err := e.Docker.WaitContainer(timeoutCtx, containerID)
-	if err != nil {
-		return 0, fmt.Errorf("failed to wait for container: %w", err)
-	}
-	return exitCode, nil
-}
-
-func (e *Executor) Execute(ctx context.Context, req models.ExecutionRequest) ([]models.ExecutionResult, error) {
-	e.Logger.Info().Int("submissionId", req.Metadata.SubmissionId).Str("language", req.Options.Language).Msg("Starting execution")
-
-	// Setup container
-	containerID, inputMetadata, err := e.setupContainer(ctx, req)
+func New(c config.Config) (*Executor, error) {
+	docker, err := client.New(client.FromEnv)
 	if err != nil {
 		return nil, err
 	}
-	defer e.Docker.RemoveContainer(ctx, containerID)
-
-	// Start container with timeout
-	exitCode, err := e.runContainer(ctx, containerID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to run container: %w", err)
-	}
-
-	e.Logger.Info().Str("containerID", containerID).Int64("exitCode", exitCode).Msg("Container execution completed")
-
-	// Retrieve results
-	results, err := e.getResultsFromContainer(ctx, containerID, inputMetadata)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get results from container: %w", err)
-	}
-	e.Logger.Info().Int("submissionId", req.Metadata.SubmissionId).Int("resultCount", len(results)).Msg("Execution completed successfully")
-
-	return results, nil
+	return &Executor{config: c, docker: docker}, nil
 }
 
-// parseOutputFiles converts output files into ExecutionResult structs
-func (e *Executor) parseOutputFiles(files map[string][]byte, inputMetadata InputMetadata) []models.ExecutionResult {
-	grouped := make(map[string]*models.ExecutionResult)
+func (e *Executor) Close() error { return e.docker.Close() }
 
-	for filename, content := range files {
-		name := strings.TrimPrefix(filename, "output/")
+// Names come from the job and end up in paths: only a plain file name is accepted.
+var plainFilename = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
 
-		var baseName, fileType string
-		if strings.HasSuffix(name, ".stdout") {
-			baseName = strings.TrimSuffix(name, ".stdout")
-			fileType = "stdout"
-		} else if strings.HasSuffix(name, ".stderr") {
-			baseName = strings.TrimSuffix(name, ".stderr")
-			fileType = "stderr"
-		} else if strings.HasSuffix(name, ".time") {
-			baseName = strings.TrimSuffix(name, ".time")
-			fileType = "time"
-		} else {
-			continue
+func filesOf(job models.Job) ([]file, error) {
+	var files []file
+	add := func(directory, name, content string) error {
+		if !plainFilename.MatchString(name) {
+			return fmt.Errorf("invalid file name: %q", name)
 		}
-		result, ok := grouped[baseName]
-		if !ok {
-			result = &models.ExecutionResult{
-				ID: baseName,
-			}
-			if meta, exists := inputMetadata[baseName]; exists {
-				result.Metadata.ExecutionId = meta.ExecutionId
-				result.Metadata.TestCaseId = meta.TestCaseId
-			}
-			grouped[baseName] = result
-		}
-
-		switch fileType {
-		case "stdout":
-			result.Stdout = string(content)
-		case "stderr":
-			result.Stderr = string(content)
-		case "time":
-			timeStr := string(content)
-			result.Time = utils.ParseTime(timeStr)
-			e.Logger.Info().Str("testCase", baseName).Str("rawTime", timeStr).Int("milliseconds", result.Time).Msg("Parsed time")
+		files = append(files, file{directory + "/" + name, content})
+		return nil
+	}
+	for _, source := range job.Sources {
+		if err := add("src", source.Filename, source.Content); err != nil {
+			return nil, err
 		}
 	}
+	for _, input := range job.Input {
+		if err := add("input", input.Filename, input.Content); err != nil {
+			return nil, err
+		}
+	}
+	if !plainFilename.MatchString(job.Options.EntrypointFile) {
+		return nil, fmt.Errorf("invalid file name: %q", job.Options.EntrypointFile)
+	}
+	if job.Options.Interactive == "1" {
+		if job.Options.InteractorSource != "" {
+			files = append(files, file{"src/interactor.cpp", job.Options.InteractorSource})
+		}
+		if job.Options.CheckerSource != "" {
+			files = append(files, file{"src/checker.cpp", job.Options.CheckerSource})
+		}
+	}
+	return files, nil
+}
 
-	results := make([]models.ExecutionResult, 0, len(grouped))
-	for _, result := range grouped {
-		results = append(results, *result)
+// Execute runs a job and returns one result per input, in the same order.
+func (e *Executor) Execute(ctx context.Context, job models.Job) ([]models.Result, error) {
+	language, ok := languages.Find(job.Options.Language)
+	if !ok {
+		return nil, fmt.Errorf("Language %s is not supported", job.Options.Language)
+	}
+	files, err := filesOf(job)
+	if err != nil {
+		return nil, err
+	}
+	archive, err := createArchive([]string{"src", "input", "output"}, files)
+	if err != nil {
+		return nil, err
 	}
 
+	limits := e.config.Caps.Clamp(config.Requested(job.Options.MaxCPUTime, job.Options.MaxMemory, e.config.Defaults))
+	enforcedTime := limits.TimeSeconds * e.config.Caps.TimeScale
+	log.Printf("Limits for this execution: %ss, %sMB (deadline %ss on this server)",
+		number(limits.TimeSeconds), number(limits.MemoryMB), number(enforcedTime))
+
+	// See runtimes/shared/entrypoint.sh. EXECUTION_TIMEOUT is the CPU time limit on this server (scaled for its speed),
+	// TIME_LIMIT_DISPLAY is the limit the participant is told about.
+	env := []string{
+		"LANGUAGE=" + language,
+		"SOLUTION_FILE=" + job.Options.EntrypointFile,
+		"EXECUTION_TIMEOUT=" + number(enforcedTime),
+		"TIME_LIMIT_DISPLAY=" + number(limits.TimeSeconds),
+		"MEMORY_LIMIT_MB=" + number(limits.MemoryMB),
+		"WALL_TIMEOUT=" + number(enforcedTime*e.config.WallFactor+e.config.WallSlackSeconds),
+		"COMPILE_TIMEOUT=" + number(e.config.CompileTimeout),
+		"OUTPUT_LIMIT_MB=" + strconv.FormatInt(e.config.OutputLimitMB, 10),
+	}
+	if job.Options.Interactive == "1" {
+		env = append(env, "INTERACTIVE=1")
+	}
+	if e.config.Platform != "" {
+		// Emulated CPUs have no seccomp. Anywhere else a missing process filter fails the run.
+		env = append(env, "ALLOW_NO_SECCOMP=1")
+	}
+
+	// The container ceiling leaves headroom for compiling (g++ needs ~600MB); the run itself is held to
+	// MEMORY_LIMIT_MB by the runtime (/exc/runner).
+	run, err := e.runContainer(ctx, e.image(language), env, int64(limits.MemoryMB)+e.config.CompileHeadroomMB, archive)
+	if err != nil {
+		return nil, err
+	}
+	return results(job.Input, run), nil
+}
+
+// number formats a value with at most three decimals.
+func number(value float64) string {
+	text := strconv.FormatFloat(value, 'f', 3, 64)
+	return strings.TrimSuffix(strings.TrimRight(text, "0"), ".")
+}
+
+func results(inputs []models.File, run *run) []models.Result {
+	results := make([]models.Result, 0, len(inputs))
+	for _, input := range inputs {
+		output := func(kind string) string { return run.output[input.Filename+"."+kind] }
+		result := models.Result{
+			Stdout:   output("stdout"),
+			Stderr:   output("stderr"),
+			OK:       strings.TrimSpace(output("status")) == "ok",
+			Time:     measured(output("time")),
+			Memory:   measured(output("mem")),
+			Metadata: input.Metadata,
+		}
+		if result.Stdout == "" && result.Stderr == "" && run.exitCode != 0 {
+			result.Stderr = strings.TrimSpace(fmt.Sprintf("Execution runtime failed (exit code %d)\n%s", run.exitCode, run.log))
+		}
+		results = append(results, result)
+	}
 	return results
+}
+
+// measured reads a number the runtime wrote, if it did.
+func measured(text string) *float64 {
+	value, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
+	if err != nil {
+		return nil
+	}
+	return &value
 }

@@ -61,7 +61,7 @@ An executioner takes jobs for all of them unless `LANGUAGES` lists fewer, for ex
 builds only the C++ image by default; `LANGUAGES=all npm run dev` builds the others and creates the languages too.
 
 To add a language, create `executioner/runtimes/languages/<name>` with a `Dockerfile` and a `language.sh` (the variables it
-sets are described in `runtimes/shared/entrypoint.sh`), and add it to `executioner/languages/runtimes.ts`, the workflow and
+sets are described in `runtimes/shared/entrypoint.sh`), and add it to `executioner/internal/languages/languages.json`, the workflow and
 `e2e/tests/executioner/languages.spec.ts`.
 
 ### Execution limits

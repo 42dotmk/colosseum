@@ -1,20 +1,15 @@
-FROM golang:1.24-alpine AS build
-
-RUN apk add --no-cache ca-certificates git
+FROM golang:1.27-alpine AS build
 
 WORKDIR /src
-
-COPY executioner/go.mod executioner/go.sum ./
+COPY go.mod go.sum ./
 RUN go mod download
 
-COPY executioner/. .
-RUN CGO_ENABLED=0 GOOS=linux go build -o /out/executioner ./main.go
+COPY main.go ./
+COPY internal internal
+RUN CGO_ENABLED=0 go build -trimpath -o /executioner .
 
-FROM alpine:3.21
+FROM alpine:3.25
 
-RUN apk add --no-cache ca-certificates docker-cli
+COPY --from=build /executioner /usr/local/bin/executioner
 
-WORKDIR /app
-COPY --from=build /out/executioner /app/executioner
-
-ENTRYPOINT ["/app/executioner"]
+ENTRYPOINT ["executioner"]

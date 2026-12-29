@@ -2,184 +2,190 @@ package executor
 
 import (
 	"bytes"
-	"colosseum/internal/config"
-	"colosseum/internal/models"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"log"
+	"slices"
+	"strings"
+	"time"
 
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/api/types/filters"
-	"github.com/docker/docker/api/types/image"
-	"github.com/docker/docker/client"
-	"github.com/docker/docker/pkg/stdcopy"
-	"github.com/rs/zerolog"
+	"colosseum/internal/languages"
+
+	"github.com/moby/moby/api/pkg/stdcopy"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/client"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 )
 
-type DockerClient struct {
-	Client *client.Client
-	Logger *zerolog.Logger
+const (
+	workDir = "/exc"
+	// Raise this and the label in the Dockerfile of the runtimes together whenever they stop working with older versions
+	runtimeVersion      = "2"
+	runtimeVersionLabel = "colosseum.runtime.version"
+	executionLabel      = "colosseum.execution"
+)
+
+func (e *Executor) image(language string) string {
+	return e.config.ImageBase + languages.Image(language) + ":latest"
 }
 
-func CreateNewDockerClient(logger *zerolog.Logger) (*DockerClient, error) {
-	cli, err := client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
-	if err != nil {
-		logger.Error().Str("error", err.Error()).Msg("Failed to create Docker client")
-		return nil, err
+func (e *Executor) platform() *ocispec.Platform {
+	if e.config.Platform == "" {
+		return nil
 	}
-	return &DockerClient{
-		Client: cli,
-		Logger: logger,
-	}, nil
+	parts := append(strings.SplitN(e.config.Platform, "/", 3), "", "")
+	return &ocispec.Platform{OS: parts[0], Architecture: parts[1], Variant: parts[2]}
 }
 
-func (d *DockerClient) Close() error {
-	return d.Client.Close()
-}
-
-func (d *DockerClient) Ping() error {
-	_, err := d.Client.Ping(context.Background())
-	if err != nil {
-		d.Logger.Error().Str("error", err.Error()).Msg("Failed to ping Docker daemon")
-		return err
+// PrepareImages makes sure that the image of every language is there and current. An outdated image would fail every
+// submission, so the server must not take jobs with one.
+func (e *Executor) PrepareImages(ctx context.Context) error {
+	var images []string
+	for _, language := range e.config.Languages {
+		images = append(images, e.image(language))
 	}
-	d.Logger.Info().Msg("Successfully connected to Docker daemon")
+	slices.Sort(images)
+	for _, image := range slices.Compact(images) {
+		version, err := e.imageVersion(ctx, image)
+		if err != nil {
+			log.Printf("Pulling %s", image)
+			if err := e.pull(ctx, image); err != nil {
+				return fmt.Errorf("cannot pull %s: %w", image, err)
+			}
+			if version, err = e.imageVersion(ctx, image); err != nil {
+				return err
+			}
+		}
+		if version != runtimeVersion {
+			return fmt.Errorf("%s has runtime version %q, but this executioner needs %s. Update the image "+
+				"(npm run runtimes:pull) or build it from this checkout (npm run runtimes:build)", image, version, runtimeVersion)
+		}
+	}
 	return nil
 }
 
-func (d *DockerClient) CreateContainer(ctx context.Context, imageName string, cmd []string) (string, error) {
-	networkDisabled := !config.EnableNetworkInExecution
-	networkMode := container.NetworkMode("")
-	if networkDisabled {
-		networkMode = "none"
-	}
-	resp, err := d.Client.ContainerCreate(ctx,
-		&container.Config{
-			Image: imageName,
-			Cmd:   cmd,
-			NetworkDisabled: networkDisabled,
-		},
-		&container.HostConfig{
-			Resources: container.Resources{
-				Memory:   config.ContainerMemoryLimit,
-				NanoCPUs: config.ContainerCPULimit,
-			},
-			NetworkMode: networkMode,
-		},
-		nil, nil, "")
-
+func (e *Executor) imageVersion(ctx context.Context, image string) (string, error) {
+	info, err := e.docker.ImageInspect(ctx, image)
 	if err != nil {
-		d.Logger.Error().Str("error", err.Error()).Msg("Failed to create container")
 		return "", err
 	}
-
-	d.Logger.Info().Str("containerID", resp.ID).Msg("Container created")
-	return resp.ID, nil
+	if info.Config == nil {
+		return "", nil
+	}
+	return info.Config.Labels[runtimeVersionLabel], nil
 }
 
-func (d *DockerClient) StartContainer(ctx context.Context, containerID string) error {
-	err := d.Client.ContainerStart(ctx, containerID, container.StartOptions{})
+func (e *Executor) pull(ctx context.Context, image string) error {
+	options := client.ImagePullOptions{}
+	if platform := e.platform(); platform != nil {
+		options.Platforms = []ocispec.Platform{*platform}
+	}
+	response, err := e.docker.ImagePull(ctx, image, options)
 	if err != nil {
-		d.Logger.Error().Str("containerID", containerID).Str("error", err.Error()).Msg("Failed to start container")
 		return err
 	}
-	d.Logger.Info().Str("containerID", containerID).Msg("Container started")
-	return nil
+	defer response.Close()
+	return response.Wait(ctx)
 }
 
-func (d *DockerClient) GetContainerLogs(ctx context.Context, containerID string) (*models.LogOutput, error) {
-	logs, err := d.Client.ContainerLogs(ctx, containerID, container.LogsOptions{ShowStdout: true, ShowStderr: true})
-	if err != nil {
-		d.Logger.Error().Str("containerID", containerID).Str("error", err.Error()).Msg("Failed to get container logs")
-		return nil, err
-	}
-	defer logs.Close()
-
-	var stdout, stderr bytes.Buffer
-	_, err = stdcopy.StdCopy(&stdout, &stderr, logs)
-	if err != nil {
-		d.Logger.Error().Str("containerID", containerID).Str("error", err.Error()).Msg("Failed to demultiplex container logs")
-		return nil, err
-	}
-
-	d.Logger.Info().Str("containerID", containerID).Int("stdoutBytes", stdout.Len()).Int("stderrBytes", stderr.Len()).Msg("Fetched container logs")
-
-	return &models.LogOutput{
-		Stdout: stdout.String(),
-		Stderr: stderr.String(),
-	}, nil
-}
-
-func (d *DockerClient) WaitContainer(ctx context.Context, containerID string) (int64, error) {
-	statusCh, errCh := d.Client.ContainerWait(ctx, containerID, container.WaitConditionNotRunning)
-
-	select {
-	case err := <-errCh:
-		if err != nil {
-			d.Logger.Error().Str("containerID", containerID).Str("error", err.Error()).Msg("Error while waiting for container")
-			return -1, err
-		}
-	case status := <-statusCh:
-		d.Logger.Info().Str("containerID", containerID).Int64("statusCode", status.StatusCode).Msg("Container finished execution")
-		return status.StatusCode, nil
-	}
-
-	return -1, nil
-}
-
-func (d *DockerClient) RemoveContainer(ctx context.Context, containerID string) error {
-	err := d.Client.ContainerRemove(ctx, containerID, container.RemoveOptions{Force: true})
-	if err != nil {
-		d.Logger.Error().Str("containerID", containerID).Str("error", err.Error()).Msg("Failed to remove container")
-		return err
-	}
-	d.Logger.Info().Str("containerID", containerID).Msg("Container removed")
-	return nil
-}
-
-func (d *DockerClient) CopyToContainer(ctx context.Context, containerID, targetPath string, content io.Reader) error {
-	err := d.Client.CopyToContainer(ctx, containerID, targetPath, content, container.CopyToContainerOptions{})
-	if err != nil {
-		d.Logger.Error().Str("containerID", containerID).Str("targetPath", targetPath).Str("error", err.Error()).Msg("Failed to copy to container")
-		return err
-	}
-	d.Logger.Info().Str("containerID", containerID).Str("targetPath", targetPath).Msg("Copied to container")
-	return nil
-}
-
-func (d *DockerClient) CopyFromContainer(ctx context.Context, containerID, sourcePath string) (io.ReadCloser, error) {
-	reader, _, err := d.Client.CopyFromContainer(ctx, containerID, sourcePath)
-	if err != nil {
-		d.Logger.Error().Str("containerID", containerID).Str("sourcePath", sourcePath).Str("error", err.Error()).Msg("Failed to copy from container")
-		return nil, err
-	}
-	d.Logger.Info().Str("containerID", containerID).Str("sourcePath", sourcePath).Msg("Copied from container")
-	return reader, nil
-}
-
-func (d *DockerClient) ImagePull(ctx context.Context, imageName string) error {
-	out, err := d.Client.ImagePull(ctx, imageName, image.PullOptions{})
-	if err != nil {
-		d.Logger.Error().Str("imageName", imageName).Str("error", err.Error()).Msg("Failed to pull image")
-		return err
-	}
-	defer out.Close()
-	io.Copy(io.Discard, out)
-
-	d.Logger.Info().Str("imageName", imageName).Msg("Image pulled successfully")
-	return nil
-}
-
-func (d *DockerClient) ImageExists(ctx context.Context, imageName string) (bool, error) {
-	filterArgs := filters.NewArgs()
-	filterArgs.Add("reference", imageName)
-
-	images, err := d.Client.ImageList(ctx, image.ListOptions{
-		Filters: filterArgs,
+// RemoveLeftovers removes the containers of a server that was killed while it was running jobs. Only old ones: newer
+// ones may belong to another server on this machine.
+func (e *Executor) RemoveLeftovers(ctx context.Context) error {
+	list, err := e.docker.ContainerList(ctx, client.ContainerListOptions{
+		All:     true,
+		Filters: make(client.Filters).Add("label", executionLabel),
 	})
 	if err != nil {
-		return false, fmt.Errorf("failed to list images: %w", err)
+		return err
+	}
+	for _, leftover := range list.Items {
+		if time.Since(time.Unix(leftover.Created, 0)) > time.Hour {
+			e.remove(leftover.ID)
+		}
+	}
+	return nil
+}
+
+func (e *Executor) remove(id string) {
+	// Not the context of the job: the container must also go when that was cancelled
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if _, err := e.docker.ContainerRemove(ctx, id, client.ContainerRemoveOptions{Force: true}); err != nil {
+		log.Printf("Cannot remove container %s: %v", id, err)
+	}
+}
+
+type run struct {
+	exitCode int64
+	output   map[string]string // the files in the output directory
+	log      string
+}
+
+// runContainer runs the image once with the files of a job and returns what it wrote.
+func (e *Executor) runContainer(ctx context.Context, image string, env []string, memoryMB int64, files io.Reader) (*run, error) {
+	host := &container.HostConfig{Resources: container.Resources{
+		// Equal values disable swap, so the ceiling cannot be dodged
+		Memory:     memoryMB << 20,
+		MemorySwap: memoryMB << 20,
+		NanoCPUs:   int64(e.config.CPUs * 1e9),
+		PidsLimit:  &e.config.PidsLimit,
+	}}
+	if !e.config.EnableNetwork {
+		host.NetworkMode = "none"
+	}
+	created, err := e.docker.ContainerCreate(ctx, client.ContainerCreateOptions{
+		Config:     &container.Config{Image: image, Env: env, Labels: map[string]string{executionLabel: e.config.Caps.Name}},
+		HostConfig: host,
+		Platform:   e.platform(),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("cannot create the container: %w", err)
+	}
+	defer e.remove(created.ID)
+
+	_, err = e.docker.CopyToContainer(ctx, created.ID, client.CopyToContainerOptions{DestinationPath: workDir, Content: files})
+	if err != nil {
+		return nil, fmt.Errorf("cannot copy the files of the job: %w", err)
+	}
+	if _, err = e.docker.ContainerStart(ctx, created.ID, client.ContainerStartOptions{}); err != nil {
+		return nil, fmt.Errorf("cannot start the container: %w", err)
 	}
 
-	return len(images) > 0, nil
+	result := &run{}
+	wait := e.docker.ContainerWait(ctx, created.ID, client.ContainerWaitOptions{Condition: container.WaitConditionNotRunning})
+	select {
+	case err := <-wait.Error:
+		return nil, fmt.Errorf("cannot wait for the container: %w", err)
+	case status := <-wait.Result:
+		if status.Error != nil {
+			return nil, errors.New(status.Error.Message)
+		}
+		result.exitCode = status.StatusCode
+	}
+
+	if result.exitCode != 0 {
+		result.log = e.readLog(ctx, created.ID)
+	}
+	copied, err := e.docker.CopyFromContainer(ctx, created.ID, client.CopyFromContainerOptions{SourcePath: workDir + "/output"})
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the output: %w", err)
+	}
+	defer copied.Content.Close()
+	result.output, err = readArchive(copied.Content)
+	return result, err
+}
+
+func (e *Executor) readLog(ctx context.Context, id string) string {
+	logs, err := e.docker.ContainerLogs(ctx, id, client.ContainerLogsOptions{ShowStdout: true, ShowStderr: true, Tail: "200"})
+	if err != nil {
+		return err.Error()
+	}
+	defer logs.Close()
+	var stdout, stderr bytes.Buffer
+	if _, err := stdcopy.StdCopy(&stdout, &stderr, logs); err != nil {
+		return err.Error()
+	}
+	return strings.TrimSpace(strings.TrimSpace(stderr.String()) + "\n" + strings.TrimSpace(stdout.String()))
 }

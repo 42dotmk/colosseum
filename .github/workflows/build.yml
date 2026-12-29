@@ -31,7 +31,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci && npm --prefix web ci && npm --prefix senatus ci && npm --prefix executioner ci && npm --prefix lib/queue ci && npm --prefix lsp-proxy ci && npm --prefix e2e ci
+        run: npm ci && npm --prefix web ci && npm --prefix senatus ci && npm --prefix lib/queue ci && npm --prefix lsp-proxy ci && npm --prefix e2e ci
 
       - name: Build queue library (needed by senatus types)
         run: npm run build:queue
@@ -50,6 +50,33 @@ jobs:
 
       - name: Unit tests
         run: npm test
+
+  executioner_tests:
+    name: Executioner (vet, format, tests)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: executioner
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: executioner/go.mod
+          cache-dependency-path: executioner/go.sum
+
+      - name: Format
+        run: test -z "$(gofmt -l .)"
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Tests
+        run: go test -race ./...
 
   find_modified_files:
     name: Find modified files
@@ -78,7 +105,6 @@ jobs:
               - 'lib/**'
             executioner:
               - 'executioner/**'
-              - 'lib/**'
 
       - name: Find modified runtimes
         id: runtimes
@@ -148,11 +174,11 @@ jobs:
 
   executioner:
     name: Executioner
-    needs: [validate, find_modified_files]
+    needs: [executioner_tests, find_modified_files]
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.executioner == 'true'
     with:
-      docker-context: ./
+      docker-context: ./executioner
       docker-file-path: ./executioner/Dockerfile
       image-name: ghcr.io/42dotmk/colosseum-executioner
       docker-tags: ghcr.io/42dotmk/colosseum-executioner:latest

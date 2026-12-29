@@ -2,75 +2,50 @@
 
 Executioner is the queue worker that receives code execution jobs from RabbitMQ and runs them in language-specific Docker runtime images.
 
-## Quick start (recommended)
+## Quick start
 
-1. Start RabbitMQ and PostgreSQL from repo root:
-
-```bash
-docker compose -f docker-compose.q.yml up -d
-```
-
-2. Install dependencies for the queue library and executioner:
+`npm run dev` in the repository root builds and starts it with the rest of the platform. On its own:
 
 ```bash
-cd lib/queue
-npm install
-npm run build
-
-cd ../../executioner
-npm install
+docker compose -f docker-compose.q.yml up -d   # RabbitMQ
+npm run runtimes:pull                          # or runtimes:build, see SETUP.md
+npm run dev:executioner
 ```
 
-3. Optional: pre-pull runtime images (faster first execution):
+Go does not have to be installed: without it, the executioner is built in a container. With Go, `go test ./...` in this folder
+runs the tests; without it:
 
 ```bash
-cd runtimes/languages
-bash pull.sh
-cd ../../
+docker run --rm -v ./executioner:/src -w /src golang:1.27 go test ./...
 ```
 
-4. Start the worker:
+`bin/executioner run job.json` runs one job without the queue and prints the results.
 
-```bash
-npm start
-```
+## Structure
 
-Expected startup logs include:
+- `main.go`: the two commands
+- `internal/config`: settings and limits
+- `internal/languages`: the languages and their runtime images
+- `internal/worker`: accepts a job, passes it on or fails it, and publishes the results
+- `internal/executor`: runs a job in a container, over the Docker API
+- `internal/queue`: RabbitMQ connection
+- `runtimes`: the images that compile and run the programs
 
-- Connecting to RabbitMQ
-- Connected to RabbitMQ
+## Settings
 
-When a submission is received, you should see:
+- `RABBIT_URL` (default: `amqp://guest:guest@127.0.0.1:5672`)
+- `LANGUAGES` (default: `all`; for example `cpp,python`)
+- `ENABLE_NETWORK_IN_EXECUTION` (default: `false`)
+- `DOCKER_HOST` (default: the local Docker)
+- limits and capabilities of the server: see "Execution limits" in `SETUP.md`
 
-- Received msg
-- docker run ... ghcr.io/42dotmk/colosseum-executioner-<language>
-
-## Environment variables
-
-Executioner defaults are usually enough for local development:
-
-- RABBIT_URL (default: amqp://guest:guest@127.0.0.1:5672)
-- PREFETCH_COUNT (default: 10)
-- LANGUAGES (default: all; for example `cpp,python`)
-- IMAGE_BASE (default: ghcr.io/42dotmk/colosseum-executioner-)
-- WORKDIR (default: _work)
-- CPU_LIMIT_PER_EXECUTION (optional)
-- MEMORY_LIMIT_PER_EXECUTION (default: 1G)
-- ENABLE_NETWORK_IN_EXECUTION (default: false)
-
-Example (PowerShell):
-
-```powershell
-$env:RABBIT_URL="amqp://guest:guest@127.0.0.1:5672"
-$env:PREFETCH_COUNT="10"
-npm start
-```
+An invalid value stops the executioner at the start.
 
 ## Notes about Docker
 
-- Executioner is not defined in docker-compose files in this repository; run it manually with npm start.
-- The worker uses Docker CLI to launch language runtime containers.
-- If runtime images are missing, Docker will pull them automatically on first use.
+- Files are copied into and out of the containers, no folders are mounted. So the executioner can run in a container itself, with
+  the Docker socket of the host (see `docker-compose.yml`). Whoever controls that socket controls the host.
+- Missing runtime images are pulled when it starts, without the login of the Docker CLI.
 
 ## Troubleshooting
 
@@ -80,15 +55,7 @@ Check execution records for stderr. Runtime launch failures are now surfaced the
 
 ### No worker activity
 
-Verify:
-
-```bash
-docker ps
-```
-
-You should see rabbitmq running.
-
-Then check worker terminal logs for RabbitMQ connection messages.
+Check that `docker ps` shows RabbitMQ, and that the executioner logs "Connected to RabbitMQ".
 
 ### Slow first run
 
