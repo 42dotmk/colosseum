@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ChevronDown, LogOut, Menu, Moon, Sun, User, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -31,7 +31,8 @@ export default function Layout({ children }: LayoutProps) {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [menuOpenPath, setMenuOpenPath] = useState<string | null>(null);
+  const mobileMenuOpen = menuOpenPath === location.pathname;
 
   const isCompeteRoute = location.pathname.startsWith('/compete');
 
@@ -45,14 +46,36 @@ export default function Layout({ children }: LayoutProps) {
     return location.pathname === href;
   };
 
+  useEffect(() => {
+    if (!mobileMenuOpen) {
+      return;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpenPath(null);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileMenuOpen]);
+
   return (
-    <div className="relative flex min-h-screen flex-col bg-background text-foreground">
+    <div className="relative flex min-h-dvh flex-col bg-background text-foreground">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-[100] focus:rounded-md focus:bg-primary focus:px-3.5 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2"
+      >
+        Skip to main content
+      </a>
+
       <AmbientBackdrop quiet={isCompeteRoute} />
 
       <header className="sticky top-0 z-50 w-full border-b border-border bg-band/85 backdrop-blur-md">
         <div
           className={cn(
-            'mx-auto flex h-14 w-full items-center justify-between px-6',
+            'mx-auto flex h-14 w-full items-center justify-between px-4 sm:px-6',
             isCompeteRoute ? 'max-w-[1440px]' : 'max-w-6xl',
           )}
         >
@@ -73,6 +96,7 @@ export default function Layout({ children }: LayoutProps) {
                   <Link
                     key={item.name}
                     to={item.href}
+                    aria-current={active ? 'page' : undefined}
                     className={cn(
                       'relative inline-flex h-14 items-center border-b-2 text-sm font-medium transition-colors duration-140',
                       active
@@ -92,11 +116,20 @@ export default function Layout({ children }: LayoutProps) {
               variant="ghost"
               size="icon"
               className="h-9 w-9 text-foreground transition-colors duration-140 hover:bg-accent hover:text-foreground md:hidden"
-              onClick={() => setMobileMenuOpen((open) => !open)}
+              onClick={() =>
+                setMenuOpenPath((openPath) =>
+                  openPath === location.pathname ? null : location.pathname,
+                )
+              }
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-nav"
             >
-              {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+              {mobileMenuOpen ? (
+                <X className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Menu className="h-4 w-4" aria-hidden="true" />
+              )}
             </Button>
 
             <Button
@@ -107,7 +140,11 @@ export default function Layout({ children }: LayoutProps) {
               title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
               aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             >
-              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {theme === 'dark' ? (
+                <Sun className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4" aria-hidden="true" />
+              )}
             </Button>
 
             {user && (
@@ -126,7 +163,10 @@ export default function Layout({ children }: LayoutProps) {
                     <span className="hidden max-w-[130px] truncate text-sm font-medium sm:inline">
                       {user.username}
                     </span>
-                    <ChevronDown className="h-3.5 w-3.5 text-muted-foreground transition-transform duration-140 group-data-[state=open]:rotate-180" />
+                    <ChevronDown
+                      className="h-3.5 w-3.5 text-muted-foreground transition-transform duration-140 group-data-[state=open]:rotate-180"
+                      aria-hidden="true"
+                    />
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
@@ -143,7 +183,7 @@ export default function Layout({ children }: LayoutProps) {
                   <DropdownMenuSeparator />
                   <DropdownMenuItem asChild className="cursor-pointer">
                     <Link to="/profile">
-                      <User className="mr-2 h-4 w-4 text-muted-foreground" />
+                      <User className="mr-2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
                       Account
                     </Link>
                   </DropdownMenuItem>
@@ -152,7 +192,7 @@ export default function Layout({ children }: LayoutProps) {
                     onClick={logout}
                     className="cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive"
                   >
-                    <LogOut className="mr-2 h-4 w-4" />
+                    <LogOut className="mr-2 h-4 w-4" aria-hidden="true" />
                     Sign out
                   </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -162,7 +202,10 @@ export default function Layout({ children }: LayoutProps) {
         </div>
 
         {mobileMenuOpen && (
-          <div className="border-t border-border bg-band/95 px-6 py-3 md:hidden">
+          <div
+            id="mobile-nav"
+            className="border-t border-border bg-band/95 px-4 py-3 sm:px-6 md:hidden"
+          >
             <nav aria-label="Mobile navigation" className="flex flex-col gap-1">
               {NAVIGATION.map((item) => {
                 const active = isActive(item.href);
@@ -170,7 +213,8 @@ export default function Layout({ children }: LayoutProps) {
                   <Link
                     key={item.name}
                     to={item.href}
-                    onClick={() => setMobileMenuOpen(false)}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => setMenuOpenPath(null)}
                     className={cn(
                       'rounded-md border-l-2 px-3 py-2 text-sm font-medium transition-colors duration-140',
                       active
@@ -187,7 +231,7 @@ export default function Layout({ children }: LayoutProps) {
         )}
       </header>
 
-      <main className="relative z-10 flex-1">
+      <main id="main-content" tabIndex={-1} className="relative z-10 flex-1 focus:outline-hidden">
         <div
           key={isCompeteRoute ? 'compete' : location.pathname}
           className={isCompeteRoute ? undefined : 'colosseum-page-enter'}

@@ -16,7 +16,9 @@ export function PageBand({
 }: PageBandProps) {
   return (
     <section className={cn('w-full border-b border-border bg-band/90', className)}>
-      <div className={cn('mx-auto w-full px-6 py-7', maxWidthClass, innerClassName)}>
+      <div
+        className={cn('mx-auto w-full px-4 py-6 sm:px-6 sm:py-7', maxWidthClass, innerClassName)}
+      >
         {children}
       </div>
     </section>
@@ -34,5 +36,9 @@ export function PageContainer({
   className,
   maxWidthClass = 'max-w-6xl',
 }: PageContainerProps) {
-  return <div className={cn('mx-auto w-full px-6 py-7', maxWidthClass, className)}>{children}</div>;
+  return (
+    <div className={cn('mx-auto w-full px-4 py-6 sm:px-6 sm:py-7', maxWidthClass, className)}>
+      {children}
+    </div>
+  );
 }
