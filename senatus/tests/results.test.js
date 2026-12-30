@@ -32,7 +32,8 @@ test('a second result does not change the first', async () => {
     }),
   };
   const result = { ok: true, stdout: '3', metadata: { executionId: 'a' } };
-  await saveResults(strapi, [result, { ...result, ok: false }]);
+  await Promise.all([saveResults(strapi, [result]), saveResults(strapi, [result])]);
+  await saveResults(strapi, [{ ...result, ok: false }]);
   assert.equal(updates, 1);
 });
 

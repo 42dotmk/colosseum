@@ -55,13 +55,21 @@ const saveResult = async (strapi: StrapiInstance, result: ExecutionResult) => {
   });
 };
 
+// Executions being saved, so that two results for the same one cannot pass the check on processed together
+const saving = new Set<string>();
+
 /** Saves the results of one job. A result that cannot be saved does not hold back the others. */
 export const saveResults = async (strapi: StrapiInstance, results: ExecutionResult[]) => {
   for (const result of results) {
+    const executionId = result.metadata?.executionId ?? '';
+    if (saving.has(executionId)) continue;
+    saving.add(executionId);
     try {
       await saveResult(strapi, result);
     } catch (error) {
       console.error('Could not save an execution result', error);
+    } finally {
+      saving.delete(executionId);
     }
   }
 };

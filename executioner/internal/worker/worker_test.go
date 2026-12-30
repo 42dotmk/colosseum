@@ -68,7 +68,7 @@ func TestPassesOnWhatItCannotDo(t *testing.T) {
 	for _, message := range []string{
 		job("cpp", `,"maxCpuTime":3`, `,"future":[1]`),
 		job("cpp", `,"maxMemory":65`, `,"future":[1]`),
-		job("python", "", `,"future":[1]`),
+		job("python", "", `,"future":[1],"sources":[{"content":"<"}]`),
 	} {
 		f := &fake{}
 		handle(t, f, message)
@@ -79,6 +79,9 @@ func TestPassesOnWhatItCannotDo(t *testing.T) {
 		}
 		if err := json.Unmarshal([]byte(f.message), &passed); err != nil {
 			t.Fatal(err)
+		}
+		if strings.Contains(f.message, `\u003c`) {
+			t.Error("the message grew")
 		}
 		if f.executed != 0 || f.queue != JobQueue || passed.FirstDeclinedAt == 0 || len(passed.Future) != 1 || passed.Options.Language == "" {
 			t.Errorf("got %+v", f)

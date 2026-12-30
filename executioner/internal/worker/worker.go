@@ -86,10 +86,7 @@ func (w *Worker) decline(ctx context.Context, body []byte, job models.Job, reaso
 		first = time.UnixMilli(job.FirstDeclinedAt)
 	}
 	waited := now.Sub(first)
-	// A server that is only busy will take the job, however long that lasts
-	language, _ := languages.Find(job.Options.Language)
-	servedElsewhere := !slices.Contains(w.Config.Languages, language) && w.Served(language)
-	if waited > w.Config.MaxJobWait && !servedElsewhere {
+	if waited > w.Config.MaxJobWait && !w.servedElsewhere(job) {
 		log.Printf("[%s] giving up on a job after waiting %.0fs: %s", w.Config.Caps.Name, waited.Seconds(), reason)
 		wanted := w.requested(job)
 		return w.fail(ctx, job, fmt.Sprintf("No execution server can satisfy the limits of this problem (%s, %gs, %gMB).",
@@ -104,11 +101,17 @@ func (w *Worker) decline(ctx context.Context, body []byte, job models.Job, reaso
 		return err
 	}
 	message["firstDeclinedAt"] = json.RawMessage(fmt.Sprint(first.UnixMilli()))
-	again, err := json.Marshal(message)
+	again, err := encode(message)
 	if err != nil {
 		return err
 	}
 	return w.Publisher.Publish(ctx, JobQueue, again)
+}
+
+// servedElsewhere: a server that has the language and is only busy will take the job, however long that lasts.
+func (w *Worker) servedElsewhere(job models.Job) bool {
+	language, known := languages.Find(job.Options.Language)
+	return known && !slices.Contains(w.Config.Languages, language) && w.Served(language)
 }
 
 func (w *Worker) fail(ctx context.Context, job models.Job, message string) error {

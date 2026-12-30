@@ -56,22 +56,27 @@ func (r *RabbitMQ) setConnection(connection *amqp.Connection, publisher *amqp.Ch
 
 func presenceQueue(name string) string { return "executioner." + name }
 
-// Present reports whether a connected server has this name in its presence list.
+// Present reports whether a connected server has this name in its presence list. Without an answer from the broker it
+// is assumed to be there.
 func (r *RabbitMQ) Present(name string) bool {
 	r.mu.Lock()
 	connection := r.connection
 	r.mu.Unlock()
 	if connection == nil {
-		return false
+		return true
 	}
 	// A channel of its own: the broker closes it when the queue does not exist
 	channel, err := connection.Channel()
 	if err != nil {
-		return false
+		return true
 	}
 	defer channel.Close()
 	queue, err := channel.QueueDeclarePassive(presenceQueue(name), true, true, false, false, nil)
-	return err == nil && queue.Consumers > 0
+	if err != nil {
+		var reason *amqp.Error
+		return !errors.As(err, &reason) || reason.Code != amqp.NotFound
+	}
+	return queue.Consumers > 0
 }
 
 // announce consumes a queue for every name in the presence list. They stay empty and go away with the last server.
@@ -95,9 +100,9 @@ func (r *RabbitMQ) announce(channel *amqp.Channel) error {
 // Consume handles the messages of a queue until ctx is cancelled. Then it waits for the messages that are still being
 // handled, and keeps a connection for what they publish.
 func (r *RabbitMQ) Consume(ctx context.Context, queue string, handler Handler) {
-	for {
+	for ctx.Err() == nil || len(r.slots) > 0 {
 		err := r.consumeOnce(ctx, queue, handler)
-		if ctx.Err() != nil && (err == nil || len(r.slots) == 0) {
+		if err == nil {
 			return
 		}
 		log.Printf("RabbitMQ connection lost, trying again: %v", err)
@@ -168,9 +173,6 @@ func (r *RabbitMQ) receive(ctx context.Context, connection *amqp.Connection, que
 	if err != nil {
 		return err
 	}
-	if err := r.announce(consumer); err != nil {
-		return err
-	}
 	if err := consumer.Qos(cap(r.slots), 0, false); err != nil {
 		return err
 	}
@@ -181,6 +183,16 @@ func (r *RabbitMQ) receive(ctx context.Context, connection *amqp.Connection, que
 	}
 	stop := context.AfterFunc(ctx, func() { _ = consumer.Cancel(tag, false) })
 	defer stop()
+	// A channel of its own, so that a server that is stopping is no longer present
+	presence, err := connection.Channel()
+	if err != nil {
+		return err
+	}
+	defer presence.Close()
+	if err := r.announce(presence); err != nil {
+		return err
+	}
+	closed := connection.NotifyClose(make(chan *amqp.Error, 1))
 	for message := range messages {
 		// Jobs of an earlier connection still take their slots
 		select {
@@ -188,6 +200,13 @@ func (r *RabbitMQ) receive(ctx context.Context, connection *amqp.Connection, que
 		case <-ctx.Done():
 			_ = message.Nack(false, true)
 			continue
+		case <-closed:
+			// Reconnect now: the jobs that hold the slots need a connection to publish
+			go func() {
+				for range messages {
+				}
+			}()
+			return errors.New("the connection was closed")
 		}
 		if ctx.Err() != nil || connection.IsClosed() {
 			<-r.slots
