@@ -5,9 +5,9 @@ export default function BackToContests() {
   return (
     <Link
       to="/"
-      className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-4"
+      className="mb-4 inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <ArrowLeft className="h-4 w-4" />
+      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
       Back to contests
     </Link>
   );

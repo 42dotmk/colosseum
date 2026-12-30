@@ -1,7 +1,14 @@
-export default function ErrorComponent() {
+import { PageErrorState } from '@/components/PageState';
+
+export default function ErrorComponent({ onRetry }: { onRetry?: () => void }) {
   return (
-    <div className="text-center py-12">
-      <p className="text-destructive">Failed to load problem. Please try again later.</p>
+    <div className="py-12">
+      <PageErrorState
+        message="Failed to load problem. Please try again later."
+        onRetry={onRetry}
+        backTo="/"
+        backLabel="Back to contests"
+      />
     </div>
   );
 }

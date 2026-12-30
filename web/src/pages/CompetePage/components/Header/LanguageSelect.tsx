@@ -21,7 +21,7 @@ export default function LanguageSelect({
   return (
     <>
       <Select value={currentLanguage} onValueChange={setCurrentLanguage}>
-        <SelectTrigger className="w-[160px] h-9">
+        <SelectTrigger aria-label="Programming language" className="h-9 w-[160px]">
           <SelectValue placeholder="Select language" />
         </SelectTrigger>
         <SelectContent>

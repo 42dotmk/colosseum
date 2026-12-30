@@ -1,6 +1,6 @@
 export interface TutorialListItem {
   documentId: string;
-  title: string;
+  title?: string | null;
   summary?: string;
   readTimeMinutes: number;
   thumbnailUrl?: string;

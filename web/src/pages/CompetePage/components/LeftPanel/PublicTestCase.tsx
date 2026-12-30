@@ -1,21 +1,28 @@
 import { TestCase } from '../../types/TestCase';
+import CopyButton from '../CopyButton';
 
 export default function PublicTestCase({ tc, index }: { tc: TestCase; index: number }) {
   return (
-    <>
-      <div key={tc.documentId} className="rounded-lg border p-3 space-y-2">
-        <div className="text-xs font-medium text-muted-foreground">Test {index + 1}</div>
-
-        <div>
-          <div className="text-xs text-muted-foreground mb-1">Input</div>
-          <pre className="text-xs bg-muted p-2 rounded font-mono overflow-x-auto">{tc.input}</pre>
-        </div>
-
-        <div>
-          <div className="text-xs text-muted-foreground mb-1">Expected</div>
-          <pre className="text-xs bg-muted p-2 rounded font-mono overflow-x-auto">{tc.output}</pre>
-        </div>
+    <div className="space-y-2 rounded-md border border-border bg-band/40 p-3">
+      <div className="font-mono text-xs font-medium tabular-nums text-muted-foreground">
+        Test {index + 1}
       </div>
-    </>
+
+      <div>
+        <div className="mb-1 flex items-center justify-between">
+          <div className="text-xs text-muted-foreground">Input</div>
+          <CopyButton value={tc.input} label="test input" />
+        </div>
+        <pre className="overflow-x-auto rounded bg-inset p-2 font-mono text-xs">{tc.input}</pre>
+      </div>
+
+      <div>
+        <div className="mb-1 flex items-center justify-between">
+          <div className="text-xs text-muted-foreground">Expected</div>
+          <CopyButton value={tc.output} label="expected output" />
+        </div>
+        <pre className="overflow-x-auto rounded bg-inset p-2 font-mono text-xs">{tc.output}</pre>
+      </div>
+    </div>
   );
 }

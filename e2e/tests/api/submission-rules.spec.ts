@@ -102,6 +102,29 @@ test.describe('submission rules, zero-point problems and unpublished changes', (
     }
   });
 
+  test('a training problem stays solved after a failed attempt, also without points', async () => {
+    const eventId = await world.endedEvent('training status', languageId);
+    const problemId = await world.problem({
+      title: 'no points',
+      eventId,
+      points: 0,
+      tests: SUM_TESTS,
+    });
+    const isSolved = async () => {
+      const { body } = await student.api.get('/api/training');
+      return body.find((p: { documentId: string }) => p.documentId === problemId)?.solved;
+    };
+    const attempt = (code: string) =>
+      submitAndWait(student.api, problemId, languageId, code, { practice: true });
+
+    await attempt(SOLUTIONS.hardcodedSample);
+    expect(await isSolved()).toBe(false);
+    await attempt(SOLUTIONS.sum);
+    expect(await isSolved()).toBe(true);
+    await attempt(SOLUTIONS.hardcodedSample);
+    expect(await isSolved()).toBe(true);
+  });
+
   test('an event that is not published does not exist for participants', async () => {
     const eventId = await world.event({
       title: 'draft event',

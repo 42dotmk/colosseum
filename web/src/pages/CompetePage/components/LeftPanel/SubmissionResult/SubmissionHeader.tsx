@@ -20,22 +20,22 @@ export default function SubmissionHeader({
 }: SubmissionHeaderProps) {
   return (
     <div>
-      <p className="text-sm font-medium">#{submissionsLength - subIndex}</p>
-      <p className="text-xs text-muted-foreground">
+      <p className="font-mono text-sm font-medium tabular-nums">#{submissionsLength - subIndex}</p>
+      <p className="text-xs tabular-nums text-muted-foreground">
         {new Date(submission.createdAt).toLocaleTimeString()} • {submission.language?.name}
       </p>
       {hasUnprocessed ? (
         <div className="flex items-center gap-2">
           <span className="text-muted-foreground">Evaluating</span>
 
-          <div className="flex items-center gap-1 relative -bottom-1">
-            <div className="h-1.5 w-1.5 rounded-full bg-muted-foreground animate-bounce" />
+          <div className="relative -bottom-1 flex items-center gap-1" aria-hidden="true">
+            <div className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground" />
             <div
-              className="h-1.5 w-1.5 rounded-full bg-muted-foreground animate-bounce"
+              className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground"
               style={{ animationDelay: '0.1s' }}
             />
             <div
-              className="h-1.5 w-1.5 rounded-full bg-muted-foreground animate-bounce"
+              className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground"
               style={{ animationDelay: '0.2s' }}
             />
           </div>
@@ -43,14 +43,14 @@ export default function SubmissionHeader({
       ) : (
         <p
           className={cn(
-            'text-base font-semibold',
+            'text-base font-semibold tabular-nums',
             maxScore === 0
               ? 'text-muted-foreground'
               : score === maxScore
-                ? 'text-emerald-500'
+                ? 'text-success'
                 : score <= 0
-                  ? 'text-red-500'
-                  : 'text-amber-500',
+                  ? 'text-destructive'
+                  : 'text-warning',
           )}
         >
           Score: {score} / {maxScore} pts

@@ -6,7 +6,7 @@ const BackToTutorialsButton = () => {
   return (
     <Button asChild variant="ghost" size="sm">
       <Link to="/tutorials">
-        <ArrowLeft className="h-4 w-4 mr-2" />
+        <ArrowLeft className="mr-2 h-4 w-4" aria-hidden="true" />
         Back to tutorials
       </Link>
     </Button>

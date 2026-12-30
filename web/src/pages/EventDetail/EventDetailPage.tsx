@@ -1,5 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
+import { PageBand, PageContainer } from '@/components/PageBand';
+import { PageErrorState, TableSkeleton } from '@/components/PageState';
 import { REST_URL } from '@/config';
 import { useToast } from '@/components/ui/use-toast';
 import { Event, RegistrationStatus } from './types';
@@ -19,8 +21,16 @@ export default function EventDetailPage() {
   const [registrationStatus, setRegistrationStatus] = useState<RegistrationStatus | null>(null);
   const [registrationLoading, setRegistrationLoading] = useState(false);
   const [registrationError, setRegistrationError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const retryEvent = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    setReloadKey((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchEvent = async () => {
       try {
         const token = localStorage.getItem('jwt');
@@ -35,22 +45,32 @@ export default function EventDetailPage() {
         }
 
         const data = await readJson<{ data?: Event } | Event>(response);
-        setEvent(unwrapData(data));
+        if (!cancelled) {
+          setEvent(unwrapData(data));
+        }
       } catch (err) {
         console.error('Failed to load event:', err);
-        setError('Failed to load event');
+        if (!cancelled) {
+          setError('Failed to load event');
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
-    fetchEvent();
-  }, [eventId]);
+    void fetchEvent();
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId, reloadKey]);
 
   useEffect(() => {
     if (!eventId) {
       return;
     }
 
+    let cancelled = false;
     const fetchRegistrationStatus = async () => {
       setRegistrationLoading(true);
       setRegistrationError(null);
@@ -68,17 +88,26 @@ export default function EventDetailPage() {
         }
 
         const data = await readJson<RegistrationStatus>(response);
-        setRegistrationStatus(data);
+        if (!cancelled) {
+          setRegistrationStatus(data);
+        }
       } catch (err) {
         console.error('Failed to load registration status:', err);
-        setRegistrationError('Could not load registration status');
+        if (!cancelled) {
+          setRegistrationError('Could not load registration status');
+        }
       } finally {
-        setRegistrationLoading(false);
+        if (!cancelled) {
+          setRegistrationLoading(false);
+        }
       }
     };
 
-    fetchRegistrationStatus();
-  }, [eventId]);
+    void fetchRegistrationStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId, reloadKey]);
 
   const handleRegister = async () => {
     if (!eventId || !registrationStatus?.canRegister) {
@@ -128,17 +157,22 @@ export default function EventDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <div className="animate-spin rounded-full h-6 w-6 border-2 border-primary border-t-transparent"></div>
-      </div>
+      <PageContainer>
+        <TableSkeleton rows={4} columns={4} />
+      </PageContainer>
     );
   }
 
   if (error || !event) {
     return (
-      <div className="text-center py-20">
-        <p className="text-destructive">Failed to load event.</p>
-      </div>
+      <PageContainer>
+        <PageErrorState
+          message={error ?? 'Failed to load event.'}
+          onRetry={retryEvent}
+          backTo="/"
+          backLabel="Back to contests"
+        />
+      </PageContainer>
     );
   }
 
@@ -148,38 +182,42 @@ export default function EventDetailPage() {
   const isActive = now >= startDate && now <= endDate;
   const isUpcoming = startDate > now;
   const isEnded = endDate < now;
-  const problems = event.problems || [];
+  const problems = event.problems ?? [];
   const visibleProblems = isUpcoming ? [] : problems;
   const isViewOnlyEvent = isEnded;
   const isRegisteredForEvent = registrationStatus?.isRegistered ?? false;
 
   return (
-    <div className="max-w-5xl mx-auto">
-      <EventDetailHeader
-        registrationLoading={registrationLoading}
-        registrationError={registrationError}
-        registrationStatus={registrationStatus}
-        handleRegister={handleRegister}
-        isRegistering={isRegistering}
-        startDate={startDate}
-        endDate={endDate}
-        visibleProblemsLength={visibleProblems.length}
-        isActive={isActive}
-        isEnded={isEnded}
-        isUpcoming={isUpcoming}
-        title={event.title}
-      />
+    <>
+      <PageBand>
+        <EventDetailHeader
+          registrationLoading={registrationLoading}
+          registrationError={registrationError}
+          registrationStatus={registrationStatus}
+          handleRegister={handleRegister}
+          isRegistering={isRegistering}
+          startDate={startDate}
+          endDate={endDate}
+          visibleProblemsLength={visibleProblems.length}
+          isActive={isActive}
+          isEnded={isEnded}
+          isUpcoming={isUpcoming}
+          title={event.title}
+        />
+      </PageBand>
 
-      <EventDetailTabs
-        eventId={eventId}
-        isRegisteredForEvent={isRegisteredForEvent}
-        supportedLanguages={event.supportedLanguages}
-        description={event.description}
-        visibleProblems={visibleProblems}
-        isViewOnlyEvent={isViewOnlyEvent}
-        isUpcoming={isUpcoming}
-        isEnded={isEnded}
-      />
-    </div>
+      <PageContainer>
+        <EventDetailTabs
+          eventId={eventId}
+          isRegisteredForEvent={isRegisteredForEvent}
+          supportedLanguages={event.supportedLanguages}
+          description={event.description}
+          visibleProblems={visibleProblems}
+          isViewOnlyEvent={isViewOnlyEvent}
+          isUpcoming={isUpcoming}
+          isEnded={isEnded}
+        />
+      </PageContainer>
+    </>
   );
 }

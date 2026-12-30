@@ -1,8 +1,9 @@
 import { Table, TableBody } from '@/components/ui/table';
 import { TabsContent } from '@/components/ui/tabs';
+import { PageErrorState, TableSkeleton } from '@/components/PageState';
 import LeaderboardHeader from './LeaderboardHeader';
 import LeaderboardRow from './LeaderboardRow';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { LeaderboardResponse } from '../../types';
 import { REST_URL } from '@/config';
 import { Trophy } from 'lucide-react';
@@ -14,19 +15,24 @@ type LeaderboardProps = {
 };
 
 export default function Leaderboard({ activeTab, eventId }: LeaderboardProps) {
-  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(true);
   const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const retryLeaderboard = useCallback(() => {
+    setLeaderboardLoading(true);
+    setLeaderboardError(null);
+    setReloadKey((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
     if (!eventId || activeTab !== 'leaderboard') {
       return;
     }
 
+    let cancelled = false;
     const fetchLeaderboard = async () => {
-      setLeaderboardLoading(true);
-      setLeaderboardError(null);
-
       try {
         const token = localStorage.getItem('jwt');
         const response = await fetch(`${REST_URL}/events/${eventId}/leaderboard`, {
@@ -40,46 +46,52 @@ export default function Leaderboard({ activeTab, eventId }: LeaderboardProps) {
         }
 
         const data = await readJson<LeaderboardResponse>(response);
-        setLeaderboard(data);
+        if (!cancelled) {
+          setLeaderboard(data);
+          setLeaderboardError(null);
+        }
       } catch (err) {
         console.error('Failed to load leaderboard:', err);
-        setLeaderboardError('Failed to load leaderboard');
+        if (!cancelled) {
+          setLeaderboardError('Failed to load leaderboard');
+        }
       } finally {
-        setLeaderboardLoading(false);
+        if (!cancelled) {
+          setLeaderboardLoading(false);
+        }
       }
     };
 
-    fetchLeaderboard();
-  }, [eventId, activeTab]);
+    void fetchLeaderboard();
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId, activeTab, reloadKey]);
 
   return (
     <TabsContent value="leaderboard" className="mt-0">
-      <div className="border rounded-lg overflow-hidden">
-        {leaderboardLoading ? (
-          <div className="flex items-center justify-center py-16">
-            <div className="animate-spin rounded-full h-6 w-6 border-2 border-primary border-t-transparent"></div>
-          </div>
-        ) : leaderboardError ? (
-          <div className="text-center py-16">
-            <p className="text-sm text-destructive">{leaderboardError}</p>
-          </div>
-        ) : leaderboard?.leaderboardAvailable === false ? (
-          <div className="text-center py-16">
-            <Trophy className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
-            <h3 className="font-medium mb-1">Leaderboard locked</h3>
-            <p className="text-sm text-muted-foreground">
-              Leaderboard will be available when the contest starts.
-            </p>
-          </div>
-        ) : !leaderboard || leaderboard.leaderboard.length === 0 ? (
-          <div className="text-center py-16">
-            <Trophy className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
-            <h3 className="font-medium mb-1">Leaderboard</h3>
-            <p className="text-sm text-muted-foreground">
-              Rankings will appear here once participants start solving problems
-            </p>
-          </div>
-        ) : (
+      {leaderboardLoading ? (
+        <TableSkeleton rows={5} columns={5} />
+      ) : leaderboardError ? (
+        <PageErrorState message={leaderboardError} onRetry={retryLeaderboard} />
+      ) : leaderboard?.leaderboardAvailable === false ? (
+        <div className="rounded-md border border-border bg-card px-6 py-16 text-center">
+          <Trophy className="mx-auto mb-3 h-10 w-10 text-muted-foreground/30" aria-hidden="true" />
+          <h2 className="mb-1 font-medium">Leaderboard locked</h2>
+          <p className="text-sm text-muted-foreground">
+            Leaderboard will be available when the contest starts.
+          </p>
+        </div>
+      ) : !leaderboard || leaderboard.leaderboard.length === 0 ? (
+        <div className="rounded-md border border-border bg-card px-6 py-16 text-center">
+          <Trophy className="mx-auto mb-3 h-10 w-10 text-muted-foreground/30" aria-hidden="true" />
+          <h2 className="mb-1 font-medium">Leaderboard</h2>
+          <p className="text-sm text-muted-foreground">
+            Rankings will appear here once participants start solving problems
+          </p>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-md border border-border bg-card">
           <Table>
             <LeaderboardHeader />
             <TableBody>
@@ -88,8 +100,8 @@ export default function Leaderboard({ activeTab, eventId }: LeaderboardProps) {
               ))}
             </TableBody>
           </Table>
-        )}
-      </div>
+        </div>
+      )}
     </TabsContent>
   );
 }

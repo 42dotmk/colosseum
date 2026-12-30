@@ -130,19 +130,6 @@ export default function ProblemsTab({
     fetchProblemStatuses();
   }, [eventId, isRegisteredForEvent]);
 
-  const getProblemStatusClass = (status: ProblemStatus | undefined) => {
-    switch (status) {
-      case 'zero':
-        return 'text-red-500 fill-current';
-      case 'partial':
-        return 'text-amber-500 fill-current';
-      case 'full':
-        return 'text-emerald-500 fill-current';
-      default:
-        return 'text-muted-foreground/30 fill-transparent';
-    }
-  };
-
   return (
     <TabsContent value="problems" className="mt-0">
       {!isRegisteredForEvent && !isViewOnlyEvent ? (
@@ -150,7 +137,7 @@ export default function ProblemsTab({
       ) : visibleProblems.length === 0 ? (
         <NoProblems isUpcoming={isUpcoming} />
       ) : (
-        <div className="border rounded-lg overflow-hidden">
+        <div className="overflow-hidden rounded-md border border-border bg-card">
           <Table>
             <TableHeaderComponent />
             <TableBody>
@@ -161,9 +148,9 @@ export default function ProblemsTab({
                   index={index}
                   isRegisteredForEvent={isRegisteredForEvent}
                   isViewOnlyEvent={isViewOnlyEvent}
-                  problemStatusClass={getProblemStatusClass(
-                    isRegisteredForEvent ? problemStatusById[problem.documentId] : undefined,
-                  )}
+                  problemStatus={
+                    isRegisteredForEvent ? problemStatusById[problem.documentId] : undefined
+                  }
                 />
               ))}
             </TableBody>

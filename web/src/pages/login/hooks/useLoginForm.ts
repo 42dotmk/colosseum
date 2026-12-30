@@ -1,31 +1,54 @@
+import type { SubmitEvent } from 'react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/components/ui/use-toast';
 
 export const useLoginForm = () => {
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
+  const [identifier, setIdentifierState] = useState('');
+  const [password, setPasswordState] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
 
-  const handleSubmit = async (e: React.SubmitEvent) => {
+  const setIdentifier = (value: string) => {
+    setIdentifierState(value);
+    if (formError) setFormError(null);
+  };
+
+  const setPassword = (value: string) => {
+    setPasswordState(value);
+    if (formError) setFormError(null);
+  };
+
+  const handleSubmit = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (isLoading) return;
+
+    const trimmedIdentifier = identifier.trim();
+    if (!trimmedIdentifier || !password) {
+      setFormError('Enter your email or username and password.');
+      return;
+    }
+
+    setFormError(null);
     setIsLoading(true);
 
     try {
-      await login(identifier, password);
+      await login(trimmedIdentifier, password);
       toast({
         title: 'Welcome back!',
         description: 'Successfully logged in.',
       });
-      navigate('/');
+      void navigate('/');
     } catch (error) {
+      const message = error instanceof Error ? error.message : 'Invalid credentials';
+      setFormError(message);
       toast({
         title: 'Login failed',
-        description: error instanceof Error ? error.message : 'Invalid credentials',
+        description: message,
         variant: 'destructive',
       });
     } finally {
@@ -38,6 +61,7 @@ export const useLoginForm = () => {
     setIdentifier,
     password,
     setPassword,
+    formError,
     isLoading,
     handleSubmit,
   };

@@ -40,11 +40,11 @@ export default function EventDetailHeader({
   visibleProblemsLength,
 }: HeaderProps) {
   return (
-    <div className="border-b pb-6 mb-6">
+    <div>
       <BackToContests />
 
-      <div className="flex items-start justify-between gap-6">
-        <div className="flex-1">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+        <div className="min-w-0 sm:flex-1">
           <Title title={title} isActive={isActive} isEnded={isEnded} isUpcoming={isUpcoming} />
 
           <EventMeta
@@ -54,15 +54,17 @@ export default function EventDetailHeader({
           />
         </div>
 
-        {isActive && <TimeRemaining endDate={endDate} variant="event-detail" />}
+        <div className="flex shrink-0 flex-wrap items-center gap-4">
+          {isActive && <TimeRemaining endDate={endDate} variant="event-detail" />}
 
-        <EventRegistration
-          registrationLoading={registrationLoading}
-          registrationError={registrationError}
-          registrationStatus={registrationStatus}
-          isRegistering={isRegistering}
-          handleRegister={handleRegister}
-        />
+          <EventRegistration
+            registrationLoading={registrationLoading}
+            registrationError={registrationError}
+            registrationStatus={registrationStatus}
+            isRegistering={isRegistering}
+            handleRegister={handleRegister}
+          />
+        </div>
       </div>
     </div>
   );

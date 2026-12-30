@@ -10,8 +10,16 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
+      <div
+        role="status"
+        aria-label="Checking session"
+        className="flex min-h-dvh items-center justify-center bg-background"
+      >
+        <div
+          className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent"
+          aria-hidden="true"
+        />
+        <span className="sr-only">Checking session…</span>
       </div>
     );
   }

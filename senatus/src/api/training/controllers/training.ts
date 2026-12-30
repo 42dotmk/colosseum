@@ -80,6 +80,7 @@ export default {
         ...submission,
         score: result.score,
         maxScore: result.problemMaxScore,
+        solved: result.solved,
       };
     });
     const problemsWithScores = problems.map((problem) => {
@@ -90,6 +91,7 @@ export default {
       return {
         ...problem,
         ...bestSubmission,
+        solved: submissionsForProblem.some((submission: any) => submission.solved),
       };
     });
     ctx.body = problemsWithScores;

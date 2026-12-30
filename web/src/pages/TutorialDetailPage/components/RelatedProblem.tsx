@@ -8,8 +8,16 @@ interface RelatedProblemProps {
 const RelatedProblem = ({ documentId, title }: RelatedProblemProps) => {
   if (!documentId) return null;
   return (
-    <Badge variant="outline" className="text-[10px]">
-      <Link to={`/compete/${documentId}`}>Related problem: {title || 'Open'}</Link>
+    <Badge
+      variant="outline"
+      className="text-xs font-normal transition-colors hover:border-primary/50 hover:text-primary"
+    >
+      <Link
+        to={`/compete/${documentId}`}
+        className="focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+      >
+        Related problem: {title ?? 'Open'}
+      </Link>
     </Badge>
   );
 };

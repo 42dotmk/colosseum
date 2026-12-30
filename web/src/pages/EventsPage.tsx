@@ -1,11 +1,21 @@
-import { useState, useEffect } from 'react';
-import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Calendar, Clock, ChevronRight } from 'lucide-react';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { Calendar, ChevronRight, Clock } from 'lucide-react';
+import { PageBand, PageContainer } from '@/components/PageBand';
+import { LedgerSkeleton, PageErrorState } from '@/components/PageState';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { REST_URL } from '@/config';
-import { Language } from '@/types';
 import { fetchAllPages } from '@/lib/http';
+import {
+  formatCountdown,
+  formatDuration,
+  getCountdownUrgency,
+  type CountdownUrgency,
+} from '@/lib/time';
+import { cn } from '@/lib/utils';
+import type { Language } from '@/types';
 
 interface Event {
   documentId: string;
@@ -19,49 +29,149 @@ interface Event {
   publishedAt: string;
 }
 
-function getTimeRemaining(date: Date): string {
-  const now = new Date();
-  const diff = date.getTime() - now.getTime();
+const ENDS_IN_URGENCY_CLASS: Record<CountdownUrgency, string> = {
+  normal: 'text-foreground',
+  soon: 'text-warning',
+  critical: 'text-destructive',
+  ended: 'text-muted-foreground',
+};
 
-  if (diff < 0) {
-    return 'Started';
-  }
-
-  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-  const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-  const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-
-  if (days > 0) {
-    return `${days}d ${hours}h`;
-  }
-  if (hours > 0) {
-    return `${hours}h ${minutes}m`;
-  }
-  return `${minutes}m`;
+function formatEventDate(date: Date): string {
+  return date.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
 }
 
-function formatDuration(start: Date, end: Date): string {
-  const diff = end.getTime() - start.getTime();
-  const hours = Math.floor(diff / (1000 * 60 * 60));
-  const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+function ProblemCountMeta({ count, isUpcoming }: { count: number; isUpcoming: boolean }) {
+  if (isUpcoming && count === 0) {
+    return <span>Problems unlock at start</span>;
+  }
 
-  if (hours > 0 && minutes > 0) {
-    return `${hours}h ${minutes}m`;
-  }
-  if (hours > 0) {
-    return `${hours}h`;
-  }
-  return `${minutes}m`;
+  return (
+    <span className="inline-flex items-center gap-1">
+      <span className="font-mono tabular-nums">{count}</span>
+      <span>{count === 1 ? 'problem' : 'problems'}</span>
+    </span>
+  );
 }
 
 interface EmptyStateProps {
-  message: string;
+  title: string;
+  description: string;
+  actions: ReactNode;
 }
 
-function EmptyState({ message }: EmptyStateProps) {
+function EmptyState({ title, description, actions }: EmptyStateProps) {
   return (
-    <div className="text-center py-16 text-muted-foreground">
-      <p className="text-sm">{message}</p>
+    <div className="rounded-md border border-dashed border-border bg-card px-6 py-12 text-center">
+      <p className="text-sm font-medium text-foreground">{title}</p>
+      <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">{description}</p>
+      <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">{actions}</div>
+    </div>
+  );
+}
+
+function EventLedgerRow({ event, now }: { event: Event; now: Date }) {
+  const startDate = new Date(event.start);
+  const endDate = new Date(event.end);
+  const isActive = now >= startDate && now <= endDate;
+  const isUpcoming = startDate > now;
+  const problemCount = event.problems?.length ?? 0;
+
+  return (
+    <Link
+      to={`/event/${event.documentId}`}
+      className="group block px-5 py-4 transition-colors duration-140 hover:bg-elevated focus-visible:bg-elevated focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    >
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-base font-semibold text-foreground transition-colors duration-140 group-hover:text-primary">
+              {event.title}
+            </h2>
+            {isActive && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                <span
+                  className="colosseum-live-dot inline-flex h-1.5 w-1.5 rounded-full bg-primary"
+                  aria-hidden="true"
+                />
+                Live
+              </span>
+            )}
+          </div>
+
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{formatEventDate(startDate)}</span>
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="font-mono tabular-nums">{formatDuration(startDate, endDate)}</span>
+            </span>
+            <ProblemCountMeta count={problemCount} isUpcoming={isUpcoming} />
+          </div>
+
+          {event.supportedLanguages && event.supportedLanguages.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              {event.supportedLanguages.slice(0, 5).map((lang) => (
+                <Badge
+                  key={lang.documentId}
+                  variant="outline"
+                  className="h-5 rounded px-1.5 py-0 text-[11px] font-normal text-muted-foreground"
+                >
+                  {lang.name}
+                </Badge>
+              ))}
+              {event.supportedLanguages.length > 5 && (
+                <span className="font-mono text-xs text-muted-foreground">
+                  +{event.supportedLanguages.length - 5}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-4 self-center">
+          {isUpcoming && (
+            <div className="text-right">
+              <div className="text-xs text-muted-foreground">Starts in</div>
+              <div className="font-mono text-sm font-medium tabular-nums text-primary">
+                {formatCountdown({ target: startDate, now, expiredLabel: 'Started' })}
+              </div>
+            </div>
+          )}
+          {isActive && (
+            <div className="text-right">
+              <div className="text-xs text-muted-foreground">Ends in</div>
+              <div
+                className={cn(
+                  'font-mono text-sm font-medium tabular-nums',
+                  ENDS_IN_URGENCY_CLASS[getCountdownUrgency(endDate, now)],
+                )}
+              >
+                {formatCountdown({ target: endDate, now, expiredLabel: 'Ended' })}
+              </div>
+            </div>
+          )}
+          <ChevronRight
+            className="h-4 w-4 text-muted-foreground transition-colors duration-140 group-hover:text-primary"
+            aria-hidden="true"
+          />
+        </div>
+      </div>
+    </Link>
+  );
+}
+
+function EventLedger({ events, now }: { events: Event[]; now: Date }) {
+  return (
+    <div className="divide-y divide-border overflow-hidden rounded-md border border-border bg-card">
+      {events.map((event) => (
+        <EventLedgerRow key={event.documentId} event={event} now={now} />
+      ))}
     </div>
   );
 }
@@ -71,192 +181,296 @@ export default function EventsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('active');
+  const [loadedAt, setLoadedAt] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [now, setNow] = useState<Date>(() => new Date());
+
+  const retryEvents = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    setReloadKey((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    const requestedAt = Date.now();
     const fetchEvents = async () => {
       try {
         const token = localStorage.getItem('jwt');
         const headers = { Authorization: token ? `Bearer ${token}` : '' };
-        setEvents(await fetchAllPages<Event>(`${REST_URL}/events?populate=*`, { headers }));
+        const data = await fetchAllPages<Event>(`${REST_URL}/events?populate=*`, { headers });
+        if (!cancelled) {
+          setEvents(data);
+          setLoadedAt(requestedAt);
+        }
       } catch (err) {
         console.error('Failed to load events:', err);
-        setError('Failed to load events');
+        if (!cancelled) {
+          setError('Failed to load events');
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
-    fetchEvents();
-  }, []);
+    void fetchEvents();
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
 
-  const now = new Date();
-  const activeEvents = events.filter((e) => {
-    const start = new Date(e.start);
-    const end = new Date(e.end);
-    return now >= start && now <= end;
-  });
-  const upcomingEvents = events.filter((e) => new Date(e.start) > now);
-  const pastEvents = events.filter((e) => new Date(e.end) < now);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const next = new Date();
+      // The server only sends the problems of a contest once it has started
+      const hasStarted = events.some(({ start }) => {
+        const startsAt = new Date(start).getTime();
+        return startsAt > loadedAt && startsAt <= next.getTime();
+      });
+      if (hasStarted) {
+        setReloadKey((prev) => prev + 1);
+      }
+      setNow(next);
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [events, loadedAt]);
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <div className="animate-spin rounded-full h-6 w-6 border-2 border-primary border-t-transparent"></div>
-      </div>
+      <>
+        <PageBand>
+          <div>
+            <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground">
+              Contests
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Timed rounds, live standings, and archived competition sets.
+            </p>
+          </div>
+        </PageBand>
+        <PageContainer>
+          <LedgerSkeleton rows={4} />
+        </PageContainer>
+      </>
     );
   }
 
-  if (error) {
+  // A failed refresh in the background keeps the list that is already shown
+  if (error && events.length === 0) {
     return (
-      <div className="text-center py-20">
-        <p className="text-destructive">{error}</p>
-      </div>
+      <PageContainer>
+        <PageErrorState message={error} onRetry={retryEvents} />
+      </PageContainer>
     );
   }
+  const activeEvents = events
+    .filter((e) => {
+      const start = new Date(e.start);
+      const end = new Date(e.end);
+      return now >= start && now <= end;
+    })
+    .sort((a, b) => new Date(a.end).getTime() - new Date(b.end).getTime());
 
-  const EventCard = ({ event }: { event: Event }) => {
-    const startDate = new Date(event.start);
-    const endDate = new Date(event.end);
-    const isActive = now >= startDate && now <= endDate;
-    const isUpcoming = startDate > now;
-    const problemCount = event.problems?.length || 0;
+  const upcomingEvents = events
+    .filter((e) => new Date(e.start) > now)
+    .sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
 
-    return (
-      <Link to={`/event/${event.documentId}`} className="block group">
-        <div className="border rounded-lg p-5 transition-all hover:border-primary/50 hover:bg-secondary/20">
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-1">
-                <h3 className="font-semibold text-base group-hover:text-primary transition-colors">
-                  {event.title}
-                </h3>
-                {isActive && (
-                  <span className="flex items-center gap-1">
-                    <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+  const pastEvents = events
+    .filter((e) => new Date(e.end) < now)
+    .sort((a, b) => new Date(b.end).getTime() - new Date(a.end).getTime());
+
+  const focusEvent = activeEvents[0] ?? upcomingEvents[0] ?? null;
+  const isFocusActive = activeEvents.length > 0;
+  const focusStartDate = focusEvent ? new Date(focusEvent.start) : null;
+  const focusEndDate = focusEvent ? new Date(focusEvent.end) : null;
+  const focusProblemCount = focusEvent?.problems?.length ?? 0;
+
+  return (
+    <>
+      <PageBand>
+        <div>
+          <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground">
+            Contests
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Timed rounds, live standings, and archived competition sets.
+          </p>
+        </div>
+
+        {focusEvent && focusStartDate && focusEndDate && (
+          <div className="mt-5 rounded-md border border-border border-l-[3px] border-l-primary bg-card p-5">
+            <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {isFocusActive ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+                      <span
+                        className="colosseum-live-dot inline-flex h-2 w-2 rounded-full bg-primary"
+                        aria-hidden="true"
+                      />
+                      Live now
                     </span>
-                    <span className="text-xs text-emerald-500 font-medium">LIVE</span>
-                  </span>
-                )}
-              </div>
-
-              <div className="flex items-center flex-wrap gap-x-4 gap-y-1 mt-3 text-xs text-muted-foreground">
-                <div className="flex items-center gap-1.5">
-                  <Calendar className="h-3.5 w-3.5" />
-                  <span>
-                    {startDate.toLocaleDateString(undefined, {
-                      month: 'short',
-                      day: 'numeric',
-                      year: 'numeric',
-                    })}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5" />
-                  <span>{formatDuration(startDate, endDate)}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-mono">{problemCount}</span>
-                  <span>{problemCount === 1 ? 'problem' : 'problems'}</span>
-                </div>
-              </div>
-
-              {event.supportedLanguages && event.supportedLanguages.length > 0 && (
-                <div className="flex items-center gap-1.5 mt-3">
-                  {event.supportedLanguages.slice(0, 5).map((lang) => (
-                    <Badge
-                      key={lang.documentId}
-                      variant="outline"
-                      className="text-[10px] px-1.5 py-0 h-5 font-normal"
-                    >
-                      {lang.name}
-                    </Badge>
-                  ))}
-                  {event.supportedLanguages.length > 5 && (
-                    <span className="text-xs text-muted-foreground">
-                      +{event.supportedLanguages.length - 5}
+                  ) : (
+                    <span className="inline-flex items-center rounded-full border border-border bg-elevated px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                      Next scheduled
                     </span>
                   )}
                 </div>
-              )}
-            </div>
 
-            <div className="flex flex-col items-end gap-2 shrink-0">
-              {isUpcoming && (
-                <div className="text-right">
-                  <div className="text-xs text-muted-foreground">Starts in</div>
-                  <div className="font-mono text-sm font-medium text-primary">
-                    {getTimeRemaining(startDate)}
+                <h2 className="mt-2 text-lg font-semibold tracking-tight text-foreground">
+                  {focusEvent.title}
+                </h2>
+
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{formatEventDate(focusStartDate)}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="font-mono tabular-nums">
+                      {formatDuration(focusStartDate, focusEndDate)}
+                    </span>
+                  </span>
+                  <ProblemCountMeta count={focusProblemCount} isUpcoming={!isFocusActive} />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 md:shrink-0">
+                <div className="rounded border border-border bg-inset px-3.5 py-2 text-right">
+                  <div className="text-xs text-muted-foreground">
+                    {isFocusActive ? 'Ends in' : 'Starts in'}
+                  </div>
+                  <div
+                    className={cn(
+                      'font-mono text-base font-semibold tabular-nums',
+                      isFocusActive
+                        ? ENDS_IN_URGENCY_CLASS[getCountdownUrgency(focusEndDate, now)]
+                        : 'text-primary',
+                    )}
+                  >
+                    {formatCountdown({
+                      target: isFocusActive ? focusEndDate : focusStartDate,
+                      now,
+                      expiredLabel: isFocusActive ? 'Ended' : 'Started',
+                    })}
                   </div>
                 </div>
-              )}
-              {isActive && (
-                <div className="text-right">
-                  <div className="text-xs text-muted-foreground">Ends in</div>
-                  <div className="font-mono text-sm font-medium text-amber-500">
-                    {getTimeRemaining(endDate)}
-                  </div>
-                </div>
-              )}
-              <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
+
+                <Button asChild size="sm">
+                  <Link to={`/event/${focusEvent.documentId}`}>
+                    {isFocusActive ? 'Enter contest' : 'View schedule'}
+                  </Link>
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
-      </Link>
-    );
-  };
+        )}
+      </PageBand>
 
-  return (
-    <div className="max-w-4xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight">Contests</h1>
-      </div>
-
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="mb-6">
-          <TabsTrigger value="active" className="gap-2">
-            Active
-            {activeEvents.length > 0 && (
-              <Badge variant="secondary" className="h-5 px-1.5 text-xs">
+      <PageContainer>
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="mb-6">
+            <TabsTrigger value="active" className="gap-2">
+              Active
+              <span className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs tabular-nums text-muted-foreground">
                 {activeEvents.length}
-              </Badge>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="upcoming" className="gap-2">
-            Upcoming
-            {upcomingEvents.length > 0 && (
-              <Badge variant="secondary" className="h-5 px-1.5 text-xs">
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value="upcoming" className="gap-2">
+              Upcoming
+              <span className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs tabular-nums text-muted-foreground">
                 {upcomingEvents.length}
-              </Badge>
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value="past" className="gap-2">
+              Past
+              <span className="rounded bg-elevated px-1.5 py-0.5 font-mono text-xs tabular-nums text-muted-foreground">
+                {pastEvents.length}
+              </span>
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="active" className="mt-0">
+            {activeEvents.length === 0 ? (
+              <EmptyState
+                title="No live contest is running right now"
+                description="Review the upcoming schedule or practice archived contest problems in training mode."
+                actions={
+                  <>
+                    {upcomingEvents.length > 0 && (
+                      <Button size="sm" onClick={() => setActiveTab('upcoming')}>
+                        View {upcomingEvents.length} upcoming
+                      </Button>
+                    )}
+                    <Button
+                      asChild
+                      variant={upcomingEvents.length > 0 ? 'outline' : 'default'}
+                      size="sm"
+                    >
+                      <Link to="/training">Open Training</Link>
+                    </Button>
+                  </>
+                }
+              />
+            ) : (
+              <EventLedger events={activeEvents} now={now} />
             )}
-          </TabsTrigger>
-          <TabsTrigger value="past">Past</TabsTrigger>
-        </TabsList>
+          </TabsContent>
 
-        <TabsContent value="active" className="space-y-3 mt-0">
-          {activeEvents.length === 0 ? (
-            <EmptyState message="No active contests right now" />
-          ) : (
-            activeEvents.map((event) => <EventCard key={event.documentId} event={event} />)
-          )}
-        </TabsContent>
+          <TabsContent value="upcoming" className="mt-0">
+            {upcomingEvents.length === 0 ? (
+              <EmptyState
+                title="No upcoming contests scheduled"
+                description="Practice on archived contest problems while new rounds are being scheduled."
+                actions={
+                  <>
+                    {activeEvents.length > 0 && (
+                      <Button variant="outline" size="sm" onClick={() => setActiveTab('active')}>
+                        View Active
+                      </Button>
+                    )}
+                    <Button asChild size="sm">
+                      <Link to="/training">Open Training</Link>
+                    </Button>
+                  </>
+                }
+              />
+            ) : (
+              <EventLedger events={upcomingEvents} now={now} />
+            )}
+          </TabsContent>
 
-        <TabsContent value="upcoming" className="space-y-3 mt-0">
-          {upcomingEvents.length === 0 ? (
-            <EmptyState message="No upcoming contests scheduled" />
-          ) : (
-            upcomingEvents.map((event) => <EventCard key={event.documentId} event={event} />)
-          )}
-        </TabsContent>
-
-        <TabsContent value="past" className="space-y-3 mt-0">
-          {pastEvents.length === 0 ? (
-            <EmptyState message="No past contests" />
-          ) : (
-            pastEvents.map((event) => <EventCard key={event.documentId} event={event} />)
-          )}
-        </TabsContent>
-      </Tabs>
-    </div>
+          <TabsContent value="past" className="mt-0">
+            {pastEvents.length === 0 ? (
+              <EmptyState
+                title="No past contests yet"
+                description="Completed contests and their archived problems will appear here."
+                actions={
+                  <>
+                    {activeEvents.length > 0 && (
+                      <Button variant="outline" size="sm" onClick={() => setActiveTab('active')}>
+                        View Active
+                      </Button>
+                    )}
+                    {activeEvents.length === 0 && upcomingEvents.length > 0 && (
+                      <Button variant="outline" size="sm" onClick={() => setActiveTab('upcoming')}>
+                        View {upcomingEvents.length} upcoming
+                      </Button>
+                    )}
+                    <Button asChild size="sm">
+                      <Link to="/training">Open Training</Link>
+                    </Button>
+                  </>
+                }
+              />
+            ) : (
+              <EventLedger events={pastEvents} now={now} />
+            )}
+          </TabsContent>
+        </Tabs>
+      </PageContainer>
+    </>
   );
 }

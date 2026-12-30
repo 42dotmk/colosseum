@@ -6,6 +6,7 @@ import type { Submission } from '../../types/Submission';
 import type { Execution } from '../../types/Execution';
 import type { TestCase } from '../../types/TestCase';
 import type { EventProblem } from '../../types/EventProblem';
+import type Language from '../../types/Language';
 
 import { useEffect } from 'react';
 import TabsListComponent from './TabsListComponent';
@@ -17,6 +18,7 @@ type LeftPanelProps = {
   isViewMode: boolean;
   problemDescription: string;
   isInteractiveProblem: boolean;
+  selectedLanguageObject: Language | undefined;
   testCases: TestCase[];
 
   activeTab: 'description' | 'testcases' | 'results';
@@ -35,6 +37,7 @@ export default function LeftPanel({
   isViewMode,
   problemDescription,
   isInteractiveProblem,
+  selectedLanguageObject,
   activeTab,
   setActiveTab,
   submissions,
@@ -78,13 +81,14 @@ export default function LeftPanel({
       <Tabs
         value={activeTab}
         onValueChange={(value) => setActiveTab(value as 'description' | 'testcases' | 'results')}
-        className="flex flex-col h-full"
+        className="flex min-h-0 flex-1 flex-col"
       >
         <TabsListComponent isViewMode={isViewMode} submissions={submissions} />
 
         <div className="flex-1 overflow-auto p-4">
           <ProblemTab
             problemDescription={problemDescription}
+            selectedLanguageObject={selectedLanguageObject}
             testCasesLength={testCases.length}
             publicTestCasesLength={publicTestCases.length}
           />

@@ -1,19 +1,22 @@
+import { lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { Toaster } from '@/components/ui/toaster';
 import Layout from '@/components/Layout';
 import ProtectedRoute from '@/components/ProtectedRoute';
-import RegisterPage from '@/pages/register/RegisterPage';
-import LoginPage from '@/pages/login/LoginPage';
-import EventsPage from '@/pages/EventsPage';
-import EventDetailPage from '@/pages/EventDetail/EventDetailPage';
-import ProfilePage from '@/pages/profile/ProfilePage';
-import CompetePage from '@/pages/CompetePage/CompetePage';
-import TrainingPage from '@/pages/TrainingPage';
-import TrainingLeaderboardPage from '@/pages/TrainingLeaderboardPage';
-import TutorialsPage from '@/pages/TutorialsPage/TutorialsPage';
-import TutorialDetailPage from '@/pages/TutorialDetailPage/TutorialDetailPage';
+import PageBoundary from '@/components/PageBoundary';
+
+const RegisterPage = lazy(() => import('@/pages/register/RegisterPage'));
+const LoginPage = lazy(() => import('@/pages/login/LoginPage'));
+const EventsPage = lazy(() => import('@/pages/EventsPage'));
+const EventDetailPage = lazy(() => import('@/pages/EventDetail/EventDetailPage'));
+const ProfilePage = lazy(() => import('@/pages/profile/ProfilePage'));
+const CompetePage = lazy(() => import('@/pages/CompetePage/CompetePage'));
+const TrainingPage = lazy(() => import('@/pages/TrainingPage'));
+const TrainingLeaderboardPage = lazy(() => import('@/pages/TrainingLeaderboardPage'));
+const TutorialsPage = lazy(() => import('@/pages/TutorialsPage/TutorialsPage'));
+const TutorialDetailPage = lazy(() => import('@/pages/TutorialDetailPage/TutorialDetailPage'));
 
 function App() {
   return (
@@ -22,8 +25,22 @@ function App() {
         <BrowserRouter>
           <Routes>
             {/* Public routes */}
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
+            <Route
+              path="/login"
+              element={
+                <PageBoundary key="login" className="min-h-dvh">
+                  <LoginPage />
+                </PageBoundary>
+              }
+            />
+            <Route
+              path="/register"
+              element={
+                <PageBoundary key="register" className="min-h-dvh">
+                  <RegisterPage />
+                </PageBoundary>
+              }
+            />
 
             {/* Protected routes */}
             <Route

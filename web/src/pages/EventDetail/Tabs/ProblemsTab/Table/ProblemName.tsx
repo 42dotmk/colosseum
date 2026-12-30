@@ -25,7 +25,7 @@ export default function ProblemName({
             ? `/compete/${problemDocumentId}?mode=view`
             : `/compete/${problemDocumentId}`
         }
-        className="font-medium group-hover:text-primary transition-colors"
+        className="font-medium transition-colors group-hover:text-primary focus-visible:text-primary focus-visible:underline focus-visible:outline-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {problemTitle}
@@ -35,8 +35,10 @@ export default function ProblemName({
           Interactive
         </Badge>
       )}
-      {testCasesCount && (
-        <span className="text-xs text-muted-foreground ml-2">{testCasesCount} tests</span>
+      {testCasesCount !== undefined && testCasesCount > 0 && (
+        <span className="ml-2 font-mono text-xs tabular-nums text-muted-foreground">
+          {testCasesCount} tests
+        </span>
       )}
     </TableCell>
   );

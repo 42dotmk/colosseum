@@ -19,10 +19,17 @@ interface AuthResponse {
   user: User;
 }
 
+interface ChangePasswordParams {
+  currentPassword: string;
+  password: string;
+  passwordConfirmation: string;
+}
+
 interface AuthContextType {
   user: User | null;
   login: (identifier: string, password: string) => Promise<void>;
   register: (username: string, email: string, password: string) => Promise<void>;
+  changePassword: (params: ChangePasswordParams) => Promise<void>;
   updateUser: (updates: Partial<User>) => void;
   logout: () => void;
   isLoading: boolean;
@@ -110,6 +117,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const requestUrl =
         typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
 
+      // A late answer to a request of an earlier session says nothing about the current one
+      const authorization = new Headers(init?.headers).get('Authorization');
+      if (authorization && authorization !== `Bearer ${localStorage.getItem('jwt')}`) {
+        return response;
+      }
+
       const isAuthEndpoint =
         requestUrl.includes('/auth/local') ||
         requestUrl.includes('/auth/local/register') ||
@@ -175,6 +188,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(nextUser);
   };
 
+  const changePassword = async ({
+    currentPassword,
+    password,
+    passwordConfirmation,
+  }: ChangePasswordParams) => {
+    const token = localStorage.getItem('jwt');
+    if (!token) {
+      throw new Error('You must be signed in to change your password');
+    }
+
+    const response = await fetch(`${REST_URL}/auth/change-password`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ currentPassword, password, passwordConfirmation }),
+    });
+
+    if (!response.ok) {
+      const error = await readJsonOr<AuthError>(response, {});
+      throw new Error(error.error?.message ?? 'Failed to update password');
+    }
+
+    const data = await readJson<AuthResponse>(response);
+    // Signed out or switched accounts in the meantime: this session must not come back
+    if (localStorage.getItem('jwt') !== token) {
+      return;
+    }
+    const nextUser = withStoredProfilePrefs(data.user);
+    localStorage.setItem('jwt', data.jwt);
+    localStorage.setItem('user', JSON.stringify(nextUser));
+    setUser(nextUser);
+  };
+
   const updateUser = (updates: Partial<User>) => {
     setUser((prev) => {
       if (!prev) {
@@ -207,7 +255,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, register, updateUser, logout, isLoading }}>
+    <AuthContext.Provider
+      value={{ user, login, register, changePassword, updateUser, logout, isLoading }}
+    >
       {children}
     </AuthContext.Provider>
   );

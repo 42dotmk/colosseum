@@ -15,14 +15,25 @@ export default function ExecutionStatusIcon({
   return (
     <>
       {isRunning && (
-        <Badge variant="secondary" className="gap-1 text-xs h-5">
-          <Loader2 className="h-3 w-3 animate-spin" />
+        <Badge variant="secondary" className="h-5 gap-1 text-xs">
+          <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+          <span className="sr-only">Running</span>
         </Badge>
       )}
 
-      {isPassed && <CheckCircle2 className="h-4 w-4 text-emerald-500" />}
+      {isPassed && (
+        <span className="inline-flex items-center" title="Passed">
+          <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
+          <span className="sr-only">Passed</span>
+        </span>
+      )}
 
-      {isFailed && <XCircle className="h-4 w-4 text-destructive" />}
+      {isFailed && (
+        <span className="inline-flex items-center" title="Failed">
+          <XCircle className="h-4 w-4 text-destructive" aria-hidden="true" />
+          <span className="sr-only">Failed</span>
+        </span>
+      )}
     </>
   );
 }

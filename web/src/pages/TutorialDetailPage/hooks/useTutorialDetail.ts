@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { REST_URL } from '@/config';
 import { TutorialDetail } from '../types/TutorialDetail';
 import { readJson, unwrapList } from '@/lib/http';
@@ -7,11 +7,22 @@ const useTutorialDetail = (tutorialId?: string) => {
   const [tutorial, setTutorial] = useState<TutorialDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const retry = useCallback(() => {
+    setLoading(true);
+    setError(null);
+    setReloadKey((prev) => prev + 1);
+  }, []);
+
   useEffect(() => {
+    let cancelled = false;
     const fetchTutorial = async () => {
       if (!tutorialId) {
-        setError('Tutorial not found');
-        setLoading(false);
+        if (!cancelled) {
+          setError('Tutorial not found');
+          setLoading(false);
+        }
         return;
       }
 
@@ -43,20 +54,34 @@ const useTutorialDetail = (tutorialId?: string) => {
         const first = unwrapList(payload)[0];
 
         if (!first) {
-          setError('Tutorial not found');
+          if (!cancelled) {
+            setError('Tutorial not found');
+          }
           return;
         }
 
-        setTutorial(first);
+        if (!cancelled) {
+          setTutorial(first);
+        }
       } catch (err) {
         console.error('Failed to load tutorial:', err);
-        setError('Failed to load tutorial');
+        if (!cancelled) {
+          setError('Failed to load tutorial');
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
-    fetchTutorial();
-  }, [tutorialId]);
-  return { tutorial, loading, error };
+
+    void fetchTutorial();
+    return () => {
+      cancelled = true;
+    };
+  }, [tutorialId, reloadKey]);
+
+  return { tutorial, loading, error, retry };
 };
+
 export default useTutorialDetail;

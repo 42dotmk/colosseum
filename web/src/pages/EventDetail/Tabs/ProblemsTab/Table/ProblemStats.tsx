@@ -1,12 +1,12 @@
 import { TableCell } from '@/components/ui/table';
+import { ProblemStatusIndicator, type ProblemStatus } from '@/components/ProblemStatusIndicator';
 import { cn } from '@/lib/utils';
 import { getDifficultyColor } from '@/pages/EventDetail/utils';
-import { Circle } from 'lucide-react';
 
 type ProblemStats = {
   difficulty: string | undefined;
   points: number | undefined;
-  problemStatusClass: string;
+  problemStatus: ProblemStatus | undefined;
   lastSubmission?: {
     score: number;
     maxScore: number;
@@ -16,21 +16,21 @@ type ProblemStats = {
 export default function ProblemStats({
   difficulty,
   points,
-  problemStatusClass,
+  problemStatus,
   lastSubmission,
 }: ProblemStats) {
   return (
     <>
       <TableCell className="text-center">
         <span className={cn('text-sm font-medium', getDifficultyColor(difficulty))}>
-          {difficulty || '—'}
+          {difficulty ?? '—'}
         </span>
       </TableCell>
-      <TableCell className="text-center font-mono">
+      <TableCell className="text-center font-mono tabular-nums">
         {lastSubmission?.score ?? '-'} / {points ?? 'N/A'}
       </TableCell>
       <TableCell className="text-center">
-        <Circle className={cn('h-4 w-4 mx-auto', problemStatusClass)} />
+        <ProblemStatusIndicator status={problemStatus} />
       </TableCell>
     </>
   );

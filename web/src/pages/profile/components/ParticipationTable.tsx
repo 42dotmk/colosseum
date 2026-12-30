@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { Badge } from '@/components/ui/badge';
 import {
   Table,
   TableBody,
@@ -9,8 +10,10 @@ import {
 } from '@/components/ui/table';
 import { ParticipationEvent, ParticipationRecord } from '../types/Profile';
 
-const getEventState = (event?: ParticipationEvent) => {
-  if (!event?.start || !event?.end) {
+const getEventState = (
+  event?: ParticipationEvent,
+): 'Upcoming' | 'Live' | 'Finished' | 'Unknown' => {
+  if (!event?.start || !event.end) {
     return 'Unknown';
   }
 
@@ -33,12 +36,37 @@ const getEventState = (event?: ParticipationEvent) => {
   return 'Live';
 };
 
+function EventStateBadge({ state }: { state: ReturnType<typeof getEventState> }) {
+  switch (state) {
+    case 'Live':
+      return (
+        <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary">
+          Live
+        </Badge>
+      );
+    case 'Upcoming':
+      return <Badge variant="secondary">Upcoming</Badge>;
+    case 'Finished':
+      return (
+        <Badge variant="outline" className="text-muted-foreground">
+          Finished
+        </Badge>
+      );
+    default:
+      return (
+        <Badge variant="outline" className="text-muted-foreground">
+          Unknown
+        </Badge>
+      );
+  }
+}
+
 export default function ParticipationTable({ history }: { history: ParticipationRecord[] }) {
   return (
-    <div className="border rounded-lg overflow-hidden">
+    <div className="overflow-hidden rounded-md border border-border bg-card">
       <Table>
-        <TableHeader>
-          <TableRow>
+        <TableHeader className="bg-band">
+          <TableRow className="border-border hover:bg-transparent">
             <TableHead>Event</TableHead>
             <TableHead>Status</TableHead>
             <TableHead>Registered</TableHead>
@@ -46,21 +74,26 @@ export default function ParticipationTable({ history }: { history: Participation
         </TableHeader>
         <TableBody>
           {history.map((entry) => (
-            <TableRow key={entry.documentId}>
+            <TableRow
+              key={entry.documentId}
+              className="border-border transition-colors duration-140 hover:bg-elevated"
+            >
               <TableCell>
                 {entry.event?.documentId ? (
                   <Link
-                    className="text-primary hover:underline"
+                    className="font-medium text-primary hover:underline focus-visible:underline focus-visible:outline-hidden"
                     to={`/event/${entry.event.documentId}`}
                   >
-                    {entry.event?.title || 'Untitled event'}
+                    {entry.event.title ?? 'Untitled event'}
                   </Link>
                 ) : (
-                  <span>{entry.event?.title || 'Untitled event'}</span>
+                  <span>{entry.event?.title ?? 'Untitled event'}</span>
                 )}
               </TableCell>
-              <TableCell>{getEventState(entry.event)}</TableCell>
               <TableCell>
+                <EventStateBadge state={getEventState(entry.event)} />
+              </TableCell>
+              <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">
                 {entry.registeredAt ? new Date(entry.registeredAt).toLocaleString() : 'N/A'}
               </TableCell>
             </TableRow>

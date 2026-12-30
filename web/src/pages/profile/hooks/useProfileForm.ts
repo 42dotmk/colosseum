@@ -1,16 +1,63 @@
+import type { SubmitEvent } from 'react';
 import { useMemo, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/components/ui/use-toast';
 import { REST_URL } from '@/config';
 import { readJson, readJsonOr } from '@/lib/http';
 
+function validateUsernameValue(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return 'Username cannot be empty.';
+  }
+  if (trimmed.length < 3) {
+    return 'Username must be at least 3 characters.';
+  }
+  return null;
+}
+
+function validateAvatarUrlValue(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (!/^https?:\/\/\S+$/i.test(trimmed)) {
+    return 'Enter a valid http:// or https:// URL.';
+  }
+  return null;
+}
+
 export const useProfileForm = () => {
   const { user, updateUser } = useAuth();
   const { toast } = useToast();
 
-  const [username, setUsername] = useState(user?.username || '');
-  const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl || '');
+  const [username, setUsernameState] = useState(user?.username ?? '');
+  const [avatarUrl, setAvatarUrlState] = useState(user?.avatarUrl ?? '');
+  const [usernameError, setUsernameError] = useState<string | null>(null);
+  const [avatarUrlError, setAvatarUrlError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  const setUsername = (value: string) => {
+    setUsernameState(value);
+    if (usernameError) {
+      setUsernameError(validateUsernameValue(value));
+    }
+  };
+
+  const setAvatarUrl = (value: string) => {
+    setAvatarUrlState(value);
+    if (avatarUrlError) {
+      setAvatarUrlError(validateAvatarUrlValue(value));
+    }
+  };
+
+  const validateField = (field: 'username' | 'avatarUrl') => {
+    if (field === 'username') {
+      setUsernameError(validateUsernameValue(username));
+    } else {
+      setAvatarUrlError(validateAvatarUrlValue(avatarUrl));
+    }
+  };
 
   const avatarFallback = useMemo(() => {
     if (!username) {
@@ -19,14 +66,25 @@ export const useProfileForm = () => {
     return username.substring(0, 2).toUpperCase();
   }, [username]);
 
-  const handleSave = async () => {
-    if (!user) return;
+  const handleSave = async (e?: SubmitEvent<HTMLFormElement>) => {
+    e?.preventDefault();
+    if (!user || isSaving) return;
+
+    const nextUsernameError = validateUsernameValue(username);
+    const nextAvatarError = validateAvatarUrlValue(avatarUrl);
+    setUsernameError(nextUsernameError);
+    setAvatarUrlError(nextAvatarError);
+
+    if (nextUsernameError || nextAvatarError) {
+      return;
+    }
+
     setIsSaving(true);
     try {
       const token = localStorage.getItem('jwt');
 
       let savedUsername = user.username;
-      if (username.trim() && username.trim() !== user.username && typeof user.id === 'number') {
+      if (username.trim() !== user.username && typeof user.id === 'number') {
         const response = await fetch(`${REST_URL}/users/${user.id}`, {
           method: 'PUT',
           headers: {
@@ -78,6 +136,9 @@ export const useProfileForm = () => {
     setUsername,
     avatarUrl,
     setAvatarUrl,
+    usernameError,
+    avatarUrlError,
+    validateField,
     isSaving,
     avatarFallback,
     handleSave,
