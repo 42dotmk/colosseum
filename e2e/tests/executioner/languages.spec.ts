@@ -122,13 +122,18 @@ const imageName = (language: Language) =>
   `ghcr.io/42dotmk/colosseum-executioner-${LANGUAGES.runtimes[language]}:latest`;
 
 const skipWithoutImage = (language: Language) => {
+  const runtime = LANGUAGES.runtimes[language];
+  const { RUNTIME } = process.env;
+  test.skip(!!RUNTIME && RUNTIME !== runtime, `only ${RUNTIME} is tested`);
   let present = true;
   try {
     execFileSync('docker', ['image', 'inspect', imageName(language)], { stdio: 'ignore' });
   } catch {
     present = false;
   }
-  test.skip(!present, `build it with: npm run runtimes:build ${LANGUAGES.runtimes[language]}`);
+  // Without this the executioner would pull the published image and that would be tested instead
+  if (RUNTIME && !present) throw new Error(`${imageName(language)} is not built`);
+  test.skip(!present, `build it with: npm run runtimes:build ${runtime}`);
 };
 
 for (const [language, programs] of Object.entries(PROGRAMS) as [Language, Programs][]) {
@@ -265,6 +270,32 @@ test.describe('languages in the platform', () => {
       'utf8',
     );
     const solutions = {
+      c: '#include <stdio.h>\n#include <string.h>\nint main(void){long lo=1,hi;char r[20];scanf("%ld",&hi);for(;;){long m=(lo+hi)/2;printf("%ld\\n",m);fflush(stdout);scanf("%19s",r);if(!strcmp(r,"FOUND"))return 0;if(!strcmp(r,"HIGHER"))lo=m+1;else hi=m-1;}}',
+      go: 'package main\nimport "fmt"\nfunc main() { lo, hi := 1, 0; fmt.Scan(&hi); for { m := (lo + hi) / 2; fmt.Println(m); var r string; fmt.Scan(&r); if r == "FOUND" { return }; if r == "HIGHER" { lo = m + 1 } else { hi = m - 1 } } }',
+      javascript:
+        'const lines = require("readline").createInterface({ input: process.stdin }); let lo = 1, hi = 0, m; const ask = () => { m = Math.floor((lo + hi) / 2); console.log(m); }; lines.on("line", (r) => { if (!hi) { hi = +r; return ask(); } if (r === "FOUND") return lines.close(); if (r === "HIGHER") lo = m + 1; else hi = m - 1; ask(); });',
+      rust: 'use std::io::*; fn line() -> String { let mut s = String::new(); stdin().read_line(&mut s).unwrap(); s.trim().to_string() } fn main() { let (mut lo, mut hi) = (1i64, line().parse::<i64>().unwrap()); loop { let m = (lo + hi) / 2; println!("{}", m); stdout().flush().unwrap(); match line().as_str() { "FOUND" => return, "HIGHER" => lo = m + 1, _ => hi = m - 1 } } }',
+      zig: `const std = @import("std");
+const linux = std.os.linux;
+var buffer: [100]u8 = undefined;
+fn line() []u8 {
+    var n: usize = 0;
+    while (linux.read(0, buffer[n..].ptr, 1) == 1) : (n += 1) if (buffer[n] == 10) break;
+    return buffer[0..n];
+}
+pub fn main() !void {
+    var lo: i64 = 1;
+    var hi = try std.fmt.parseInt(i64, line(), 10);
+    while (true) {
+        const m = @divTrunc(lo + hi, 2);
+        var output: [30]u8 = undefined;
+        const text = try std.fmt.bufPrint(&output, "{d}\\n", .{m});
+        _ = linux.write(1, text.ptr, text.len);
+        const r = line();
+        if (std.mem.eql(u8, r, "FOUND")) return;
+        if (std.mem.eql(u8, r, "HIGHER")) { lo = m + 1; } else { hi = m - 1; }
+    }
+}`,
       python:
         'lo, hi = 1, int(input())\nwhile True:\n    m = (lo + hi) // 2\n    print(m, flush=True)\n    r = input()\n    if r == "FOUND": break\n    if r == "HIGHER": lo = m + 1\n    else: hi = m - 1',
       java: 'import java.util.*; class Program { public static void main(String[] x) { Scanner s = new Scanner(System.in); int lo = 1, hi = s.nextInt(); while (true) { int m = (lo + hi) / 2; System.out.println(m); String r = s.next(); if (r.equals("FOUND")) return; if (r.equals("HIGHER")) lo = m + 1; else hi = m - 1; } } }',
@@ -286,30 +317,34 @@ test.describe('languages in the platform', () => {
     }
   });
 
-  test('a submission in another language goes through the queue and is scored', async () => {
-    skipWithoutImage('python');
-    const admin = await createAdminSession();
-    const world = new World(admin.api);
-    try {
-      const student = await loginUser('student');
-      const languageId = await world.language({
-        name: 'Python (e2e)',
-        codeName: 'python',
-        entrypoint: 'main.py',
-      });
-      const eventId = await world.liveEvent('python', languageId);
-      const problemId = await world.problem({
-        title: 'Sum in Python',
-        eventId,
-        tests: [{ input: '19 23', output: '42' }],
-      });
-      await world.register('student', eventId);
-      const { sum } = PROGRAMS.python;
-      const run = await submitAndWait(student.api, problemId, languageId, sum);
-      expect(run.executions.map((execution) => execution.passed)).toEqual([true]);
-    } finally {
-      await world.dispose();
-      await admin.dispose();
-    }
-  });
+  test(
+    'a submission in another language goes through the queue and is scored',
+    { tag: '@stack' },
+    async () => {
+      skipWithoutImage('python');
+      const admin = await createAdminSession();
+      const world = new World(admin.api);
+      try {
+        const student = await loginUser('student');
+        const languageId = await world.language({
+          name: 'Python (e2e)',
+          codeName: 'python',
+          entrypoint: 'main.py',
+        });
+        const eventId = await world.liveEvent('python', languageId);
+        const problemId = await world.problem({
+          title: 'Sum in Python',
+          eventId,
+          tests: [{ input: '19 23', output: '42' }],
+        });
+        await world.register('student', eventId);
+        const { sum } = PROGRAMS.python;
+        const run = await submitAndWait(student.api, problemId, languageId, sum);
+        expect(run.executions.map((execution) => execution.passed)).toEqual([true]);
+      } finally {
+        await world.dispose();
+        await admin.dispose();
+      }
+    },
+  );
 });

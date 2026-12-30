@@ -1,0 +1,34 @@
+name: Test runtime image
+description: Runs the tests of the languages of a runtime image that was just built on this machine
+
+inputs:
+  runtime:
+    description: Name of the runtime, for example gcc
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Go
+      uses: actions/setup-go@v7
+      with:
+        go-version-file: executioner/go.mod
+        cache-dependency-path: executioner/go.sum
+
+    - name: Setup Node
+      uses: actions/setup-node@v7
+      with:
+        node-version: 26
+
+    - name: Install dependencies
+      shell: bash
+      run: |
+        node scripts/build-executioner.js & build=$!
+        npm --prefix e2e ci --no-audit --no-fund
+        wait "$build"
+
+    - name: Test
+      shell: bash
+      env:
+        RUNTIME: ${{ inputs.runtime }}
+      run: npm --prefix e2e run test:runtimes

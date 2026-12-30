@@ -7,6 +7,7 @@
     "test": "playwright test",
     "test:api": "playwright test --project=api",
     "test:limits": "playwright test --project=limits",
+    "test:runtimes": "playwright test --config playwright.runtimes.config.ts",
     "test:ui": "playwright test --project=ui",
     "install:browsers": "playwright install chromium",
     "cleanup": "tsx scripts/cleanup.ts",
