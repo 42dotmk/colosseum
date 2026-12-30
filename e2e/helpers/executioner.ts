@@ -8,7 +8,14 @@ const run = promisify(execFile);
 export const EXECUTIONER_DIR = path.resolve(import.meta.dirname, '../../executioner');
 export const TSX = path.join(EXECUTIONER_DIR, 'node_modules/tsx/dist/cli.mjs');
 
-export type Request = { maxCpuTime?: number; maxMemory?: number };
+export type Request = {
+  maxCpuTime?: number;
+  maxMemory?: number;
+  /** code name of the language, C++ by default */
+  language?: string;
+  interactive?: '1';
+  interactorSource?: string;
+};
 export type Outcome = {
   stdout: string;
   stderr: string;
@@ -36,13 +43,13 @@ export const executeMany = async (
   inputs: string[] = [''],
 ): Promise<Outcome[]> => {
   const job = {
-    sources: [{ filename: 'main.cpp', content: code }],
+    sources: [{ filename: 'solution.txt', content: code }],
     input: inputs.map((content, i) => ({
       filename: `t${i + 1}`,
       content,
       metadata: { id: i + 1 },
     })),
-    options: { language: 'cpp', entrypointFile: 'main.cpp', ...request },
+    options: { language: 'cpp', entrypointFile: 'solution.txt', ...request },
   };
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-job-')), 'job.json');
   fs.writeFileSync(file, JSON.stringify(job));

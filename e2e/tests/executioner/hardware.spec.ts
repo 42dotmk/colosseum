@@ -26,7 +26,7 @@ test.describe('another CPU architecture', () => {
     }
     test.skip(
       !present,
-      `build it with: docker build --platform linux/arm64 -t ${IMAGE} executioner/runtimes/languages/gcc`,
+      `build it with: docker build --platform linux/arm64 -t ${IMAGE} -f executioner/runtimes/languages/gcc/Dockerfile executioner/runtimes`,
     );
   });
 

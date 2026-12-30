@@ -2,6 +2,7 @@ import os from 'node:os';
 import { connect } from '@colosseum/queue';
 import { assertRuntimeImages, execute } from './languages/docker';
 import { canSatisfy, getServerCaps, normalizeRequest } from './languages/limits';
+import { enabledLanguages, findLanguage } from './languages/runtimes';
 
 const RABBIT_URL = process.env.RABBIT_URL || 'amqp://guest:guest@127.0.0.1:5672';
 // Executions run concurrently on this machine. Time limits are wall-clock, so too many concurrent jobs would make
@@ -19,6 +20,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function run() {
   const caps = getServerCaps();
+  const languages = enabledLanguages();
+  console.log(`Languages: ${[...languages].join(', ')}`);
   console.log(
     `Executioner "${caps.name}": up to ${caps.maxTimeSeconds}s and ${caps.maxMemoryMb}MB per execution, time scale x${caps.timeScale}, ${PREFETCH_COUNT} concurrent jobs`,
   );
@@ -55,7 +58,11 @@ async function run() {
 
       // Only take a job whose limits this server can fully give. A weaker server passing it on is what keeps the
       // verdict the same whichever server would have run it. A job nobody can satisfy fails with a clear message.
-      const verdict = canSatisfy(parsed.options, caps);
+      const language = findLanguage(parsed.options?.language);
+      const verdict =
+        language && !languages.has(language)
+          ? { ok: false, reason: `${language} is not enabled on this server` }
+          : canSatisfy(parsed.options, caps);
       if (!verdict.ok) {
         const firstDeclinedAt = parsed.firstDeclinedAt ?? Date.now();
         const waitedMs = Date.now() - firstDeclinedAt;
@@ -66,7 +73,7 @@ async function run() {
           );
           await failAll(
             parsed,
-            `No execution server can satisfy the limits of this problem (${wanted.timeSeconds}s, ${wanted.memoryMb}MB).`,
+            `No execution server can satisfy the limits of this problem (${parsed.options?.language}, ${wanted.timeSeconds}s, ${wanted.memoryMb}MB).`,
           );
           return;
         }

@@ -51,6 +51,7 @@ Executioner defaults are usually enough for local development:
 
 - RABBIT_URL (default: amqp://guest:guest@127.0.0.1:5672)
 - PREFETCH_COUNT (default: 10)
+- LANGUAGES (default: all; for example `cpp,python`)
 - IMAGE_BASE (default: ghcr.io/42dotmk/colosseum-executioner-)
 - WORKDIR (default: _work)
 - CPU_LIMIT_PER_EXECUTION (optional)

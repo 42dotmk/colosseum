@@ -168,19 +168,21 @@ export default function RightPanel({
 }
 
 function getEditorLanguage(codeName: string | undefined): string {
-  if (!codeName) return 'javascript';
+  if (!codeName) return 'plaintext';
 
   const languageMap: Record<string, string> = {
     python: 'python',
     javascript: 'javascript',
+    nodejs: 'javascript',
     typescript: 'typescript',
     java: 'java',
     cpp: 'cpp',
     c: 'c',
     csharp: 'csharp',
     go: 'go',
+    golang: 'go',
     rust: 'rust',
   };
 
-  return languageMap[codeName] || 'javascript';
+  return languageMap[codeName] || 'plaintext';
 }

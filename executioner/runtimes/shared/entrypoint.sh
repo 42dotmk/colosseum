@@ -4,24 +4,44 @@ TIMEOUT=${EXECUTION_TIMEOUT:-10}          # CPU seconds the program may use (jud
 WALL_TIMEOUT=${WALL_TIMEOUT:-60}          # safety net for programs that wait without using the CPU
 COMPILE_TIMEOUT=${COMPILE_TIMEOUT:-60}    # compiling is not timed against the participant, but must end
 
+# The language of the image: see language.sh in its folder. It may use SOLUTION and heap_mb and sets
+#   SOURCE         what the source file is called when it is compiled
+#   COMPILE        command that compiles or checks SOURCE, run in a folder that holds only that file
+#   RUN            command that runs the result, which is then in /exc/program
+#   MEMORY_FLAG    --mem limits the address space, --rss the memory really used (see runner.c)
+#   OUT_OF_MEMORY  pattern in the error output of a program that ran out of memory
+SOLUTION="src/${SOLUTION_FILE:?}"
+MEMORY_FLAG=--rss
+OUT_OF_MEMORY='out of memory'
+
+# Heap size for runtimes that must be told one: the memory limit without what the runtime itself needs
+heap_mb() {
+  local left=$((${MEMORY_LIMIT_MB:-256} - $1))
+  echo $((left > 16 ? left : 16))
+}
+. /exc/language.sh
+
 # The participant's program runs through /exc/runner: as an unprivileged user ("nobody") and judged on CPU
 # time, so the verdict does not depend on how busy the machine is. Inputs (for interactive problems they
 # contain the secret), sources and outputs are root-only, so the program cannot read them.
-# usage: run_limited <time file> <program and arguments...>
+# usage: run_limited <time file>
 run_limited() {
-  local timeFile="$1"; shift
-  /exc/runner --cpu "${TIMEOUT}" --wall "${WALL_TIMEOUT}" --mem "${MEMORY_LIMIT_MB:-0}" --fsize "${OUTPUT_LIMIT_MB:-0}" \
-    --time-file "${timeFile}" --mem-file "${timeFile%.time}.mem" --uid 65534 --confine ${ALLOW_NO_SECCOMP:+--allow-no-seccomp} -- "$@"
+  /exc/runner --cpu "${TIMEOUT}" --wall "${WALL_TIMEOUT}" "${MEMORY_FLAG}" "${MEMORY_LIMIT_MB:-0}" --fsize "${OUTPUT_LIMIT_MB:-0}" \
+    --time-file "$1" --mem-file "${1%.time}.mem" --uid 65534 --confine ${ALLOW_NO_SECCOMP:+--allow-no-seccomp} -- "${RUN[@]}"
 }
 chmod 700 input src output || exit 1
 
+# usage: out_of_memory <exit code> <stderr file>. 137: stopped at the limit. Runtimes with a heap size end by themselves
+out_of_memory() {
+  [ "$1" -eq 137 ] || { [ "$1" -ne 0 ] && grep -qE "${OUT_OF_MEMORY}" "$2" 2>/dev/null; }
+}
+
 # Compiling reads files too (#include, .incbin), so the participant's source is compiled by the same unprivileged
-# user, in a directory that holds nothing else.
-# usage: compile_participant <source> <binary>; on failure COMPILE_ERROR says why
+# user, in a directory that holds nothing else. On failure COMPILE_ERROR says why
 compile_participant() {
-  mkdir build && cp "$1" build/main.cpp && chown -R 65534:65534 build && chmod 700 build
-  /exc/runner --cpu "${COMPILE_TIMEOUT}" --wall "${COMPILE_TIMEOUT}" --fsize 256 --uid 65534 -- \
-    g++ -O2 -static build/main.cpp -o build/main >compile.log 2>&1 </dev/null
+  mkdir program && cp "${SOLUTION}" "program/${SOURCE}" && chown -R 65534:65534 program && chmod 700 program || exit 1
+  (cd program && HOME=/exc/program TMPDIR=/exc/program exec /exc/runner --cpu "${COMPILE_TIMEOUT}" --wall "${COMPILE_TIMEOUT}" \
+    --fsize 256 --uid 65534 -- "${COMPILE[@]}") >compile.log 2>&1 </dev/null
   local status=$?
   COMPILE_ERROR=""
   if [ $status -eq 124 ] || [ $status -eq 125 ]; then
@@ -29,19 +49,10 @@ compile_participant() {
   elif [ $status -ne 0 ]; then
     COMPILE_ERROR=$(head -c 65536 compile.log | tr -d '\0')
     COMPILE_ERROR="${COMPILE_ERROR:-The compiler failed (exit code $status)}"
-  else
-    install -m 755 build/main "$2"
   fi
-  rm -rf build compile.log
-}
-
-# Tests of one submission share the container. A program must not leave anything behind for the next test: it could
-# store a hidden input and print it in a visible test. (/exc/runner --confine closes shared memory and queues.)
-close_shared_storage() {
-  local dir
-  for dir in /tmp /var/tmp /dev/shm /dev/mqueue /run/lock; do
-    [ ! -d "$dir" ] || chmod 755 "$dir" || exit 1
-  done
+  rm -f compile.log
+  # From here on the program can only read it
+  chown -R 0:0 program && chmod -R u=rwX,go=rX program || exit 1
 }
 
 # Files written after this call are cut at the output limit
@@ -66,9 +77,7 @@ if [ "${INTERACTIVE}" = "1" ]; then
   # expected output ("Accepted") so the normal result-processor can evaluate it.
   # ---------------------------------------------------------------------------
 
-  SOLUTION_FILE="${SOLUTION_FILE:-main.cpp}"
-
-  compile_participant "src/${SOLUTION_FILE}" ./solution
+  compile_participant
   SOL_COMPILE_ERR="${COMPILE_ERROR}"
 
   # Compiler messages quote the source, so problems in judge programs go to the log, not to the participant
@@ -94,7 +103,7 @@ if [ "${INTERACTIVE}" = "1" ]; then
   # judge binaries are root-only as well
   chmod 700 interactor || exit 1
   [ ! -f checker ] || chmod 700 checker || exit 1
-  close_shared_storage
+  /exc/close-storage.sh || exit 1
 
   files=($(find input -type f -maxdepth 1))
   for inputFile in "${files[@]}"; do
@@ -123,7 +132,7 @@ if [ "${INTERACTIVE}" = "1" ]; then
       2>"output/${filename}.int_stderr" &
     INT_PID=$!
 
-    run_limited "output/${filename}.time" ./solution \
+    run_limited "output/${filename}.time" \
       <"${INT_TO_SOL}" \
       2>"output/${filename}.stderr" \
       | (limit_output; exec tee "${USER_OUT_FILE}") >"${SOL_TO_INT}"
@@ -157,6 +166,9 @@ if [ "${INTERACTIVE}" = "1" ]; then
     elif [ "${TEE_EXIT}" -eq 153 ]; then
       echo "Wrong Answer" > "output/${filename}.stdout"
       echo "Output limit exceeded (${OUTPUT_LIMIT_MB:-?}MB)" >> "output/${filename}.stderr"
+    elif out_of_memory "${SOL_EXIT}" "output/${filename}.stderr"; then
+      echo "Wrong Answer" > "output/${filename}.stdout"
+      echo "Memory limit exceeded (${MEMORY_LIMIT_MB:-?}MB)" >> "output/${filename}.stderr"
     elif [ "${SOL_EXIT}" -ne 0 ] && [ "${SOL_EXIT}" -ne 141 ]; then
       # 141 (SIGPIPE) only means it was still writing when the interactor had already decided
       echo "Wrong Answer" > "output/${filename}.stdout"
@@ -212,9 +224,9 @@ else
   # ---------------------------------------------------------------------------
   # Standard non-interactive mode
   # ---------------------------------------------------------------------------
-  compile_participant src/main.cpp ./main
+  compile_participant
   ERROR="${COMPILE_ERROR}"
-  close_shared_storage
+  /exc/close-storage.sh || exit 1
 
   files=($(find input -type f -maxdepth 1))
   for inputFile in "${files[@]}"; do
@@ -225,7 +237,7 @@ else
       echo "Compilation error:\\n $ERROR" > "output/$filename.stderr"
       continue
     fi
-    cat "${inputFile}" | run_limited "output/${filename}.time" ./main 1>"output/${filename}.stdout" 2>"output/${filename}.stderr"
+    cat "${inputFile}" | run_limited "output/${filename}.time" 1>"output/${filename}.stdout" 2>"output/${filename}.stderr"
     EXIT_CODE=${PIPESTATUS[1]}
     echo "Run resulted in $EXIT_CODE"
     if [ $EXIT_CODE -eq 0 ]; then
@@ -238,7 +250,7 @@ else
       echo "Execution exceeded ${TIME_LIMIT_DISPLAY:-$TIMEOUT}s (the program kept waiting without doing work)" > "output/${filename}.stderr"
     elif [ $EXIT_CODE -eq 153 ]; then
       echo "Output limit exceeded (${OUTPUT_LIMIT_MB:-?}MB)" > "output/${filename}.stderr"
-    elif [ $EXIT_CODE -eq 137 ] || grep -q "bad_alloc" "output/${filename}.stderr" 2>/dev/null; then
+    elif out_of_memory $EXIT_CODE "output/${filename}.stderr"; then
       echo "Memory limit exceeded (${MEMORY_LIMIT_MB:-?}MB)" > "output/${filename}.stderr"
     else
       echo "Runtime error (exit code ${EXIT_CODE})" >> "output/${filename}.stderr"

@@ -25,7 +25,7 @@ once with `npm run dev:infra:reset`.
 ### Seed data
 
 Enabled by `SEED_DEV_DATA=true` in `senatus/.env` (idempotent, runs on every Senatus bootstrap). It creates the admin, the users
-above, the C++ language and the C++ course homework (100 problems, English) as one event per lecture. The first event starts on
+above, the languages in `LANGUAGES` and the C++ course homework (100 problems, English) as one event per lecture. The first event starts on
 `SEED_FIRST_EVENT_START` (default `2027-01-12T21:00:00+01:00`, that is Jan 12 21:00 CET), each next one 14 days later, each lasting 14 days.
 
 Per problem: test 1 is the visible sample (weight 1), test 2 is hidden (weight 2), test 3 is hidden and locked (weight 3).
@@ -37,6 +37,32 @@ To test submitting, start the first event in the past, for example
 (`docker compose -f docker-compose.q.yml down -v` resets it).
 
 The course homework is 100 problems plus one interactive problem ("Guess the number") in the Lecture 5 event.
+
+### Languages
+
+Languages are created in Strapi. The code name decides how a submission is run:
+
+| Code name    | Language   | Memory limit counts                  |
+| ------------ | ---------- | ------------------------------------ |
+| `c`          | GCC        | what the program uses                |
+| `cpp`        | GCC        | everything the program reserves      |
+| `csharp`     | .NET       | what the program and its runtime use |
+| `go`         | Go         | what the program uses                |
+| `java`       | Java       | what the program and its runtime use |
+| `javascript` | Node.js    | what the program and its runtime use |
+| `python`     | Python     | what the program and interpreter use |
+| `rust`       | Rust       | what the program uses                |
+| `typescript` | TypeScript | what the program and its runtime use |
+| `zig`        | Zig        | what the program uses                |
+
+Java, C#, JavaScript and TypeScript need about 30 to 60 MB before the program does anything, so give them at least 128 MB.
+
+An executioner takes jobs for all of them unless `LANGUAGES` lists fewer, for example `LANGUAGES=cpp,python`. `npm run dev`
+builds only the C++ image by default; `LANGUAGES=all npm run dev` builds the others and creates the languages too.
+
+To add a language, create `executioner/runtimes/languages/<name>` with a `Dockerfile` and a `language.sh` (the variables it
+sets are described in `runtimes/shared/entrypoint.sh`), and add it to `executioner/languages/runtimes.ts`, the workflow and
+`e2e/tests/executioner/languages.spec.ts`.
 
 ### Execution limits
 
@@ -101,7 +127,7 @@ npx playwright test --project=ui    # browser flows
 ```
 
 The fleet tests start a second, weaker executioner next to the stack's own. The arm64 tests are skipped unless the image exists:
-`docker build --platform linux/arm64 -t ghcr.io/42dotmk/colosseum-executioner-arm64-gcc:latest executioner/runtimes/languages/gcc`.
+`docker build --platform linux/arm64 -t ghcr.io/42dotmk/colosseum-executioner-arm64-gcc:latest -f executioner/runtimes/languages/gcc/Dockerfile executioner/runtimes`.
 
 The tests create their own events and problems through a temporary admin API token and remove them afterwards. Strapi
 rate-limits logins (5 per minute), so wait a minute between runs.
@@ -178,7 +204,8 @@ npm run runtimes:pull
 Rebuild them when modifying runtime Dockerfiles:
 
 ```bash
-npm run runtimes:build
+npm run runtimes:build            # all
+npm run runtimes:build python     # only the named ones
 ```
 
 The executioner checks the version of these images when it starts and refuses to run with an outdated one.
