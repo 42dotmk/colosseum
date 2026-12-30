@@ -57,8 +57,9 @@ Anyone who can open the site can open a connection, and each one starts a clangd
 | `LSP_IDLE_TIMEOUT_MS`   | `0` (never)    | Close a connection that sent nothing for this long            |
 | `LSP_MAX_MESSAGE_BYTES` | `1048576`      | Largest message from the editor                               |
 
-A clangd uses a few hundred MB while a file is open; size `LSP_MAX_CONNECTIONS` and the memory
-limit of the container for that.
+The compose file also limits the memory of the container to 2 GB (`LSP_MEMORY_LIMIT`), so that suggestions cannot take
+it from the rest of the server. 20 editors with a small file used about 900 MB together; raise it along with
+`LSP_MAX_CONNECTIONS`.
 
 ## Verify
 
