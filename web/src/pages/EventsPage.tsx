@@ -10,6 +10,7 @@ import { REST_URL } from '@/config';
 import { fetchAllPages } from '@/lib/http';
 import {
   formatCountdown,
+  formatDateRange,
   formatDuration,
   getCountdownUrgency,
   type CountdownUrgency,
@@ -35,14 +36,6 @@ const ENDS_IN_URGENCY_CLASS: Record<CountdownUrgency, string> = {
   critical: 'text-destructive',
   ended: 'text-muted-foreground',
 };
-
-function formatEventDate(date: Date): string {
-  return date.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
 
 function ProblemCountMeta({ count, isUpcoming }: { count: number; isUpcoming: boolean }) {
   if (isUpcoming && count === 0) {
@@ -105,7 +98,7 @@ function EventLedgerRow({ event, now }: { event: Event; now: Date }) {
           <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
               <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{formatEventDate(startDate)}</span>
+              <span>{formatDateRange(startDate, endDate)}</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Clock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -325,7 +318,7 @@ export default function EventsPage() {
                 <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1.5">
                     <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{formatEventDate(focusStartDate)}</span>
+                    <span>{formatDateRange(focusStartDate, focusEndDate)}</span>
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <Clock className="h-3.5 w-3.5" aria-hidden="true" />
