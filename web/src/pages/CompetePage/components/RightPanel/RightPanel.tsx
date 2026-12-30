@@ -2,16 +2,24 @@ import { Card } from '@/components/ui/card';
 import { ToastAction } from '@/components/ui/toast';
 import { useToast } from '@/components/ui/use-toast';
 import { cn } from '@/lib/utils';
-import { Editor } from '@/lib/monaco';
+import { Editor, loader } from '@monaco-editor/react';
 import { RotateCcw } from 'lucide-react';
 import { useCppLsp } from '@/lib/lsp/useCppLsp';
 import type { LspClientState } from '@/lib/lsp/LspClient';
 import { useTheme } from '@/contexts/ThemeContext';
 
 import type Language from '../../types/Language';
-import type * as Monaco from 'monaco-editor';
+import * as Monaco from 'monaco-editor';
+import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
+import TypeScriptWorker from 'monaco-editor/language/typescript/ts.worker.js?worker';
 
 import { useEffect, useRef, useState } from 'react';
+
+self.MonacoEnvironment = {
+  getWorker: (_, label) =>
+    label === 'javascript' || label === 'typescript' ? new TypeScriptWorker() : new EditorWorker(),
+};
+loader.config({ monaco: Monaco });
 
 type RightPanelProps = {
   selectedLanguageObject: Language | undefined;

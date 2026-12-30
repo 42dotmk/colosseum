@@ -1,5 +1,4 @@
 import { test, expect, type Page } from '@playwright/test';
-import web from '../../../web/package.json' with { type: 'json' };
 import { createAdminSession, USERS } from '../../helpers/api';
 import { login } from '../../helpers/browser';
 import { HOUR, SUM_TESTS, World } from '../../helpers/world';
@@ -20,9 +19,14 @@ test.describe('pages and forms in the browser', () => {
       codeName: 'python',
       entrypoint: 'main.py',
     });
+    const javascript = await world.language({
+      name: 'JavaScript (e2e)',
+      codeName: 'nodejs',
+      entrypoint: 'main.js',
+    });
     eventId = await world.liveEvent('pages', cpp);
     await world.admin.put(`/api/events/${eventId}?status=published`, {
-      data: { supportedLanguages: [cpp, python] },
+      data: { supportedLanguages: [cpp, python, javascript] },
     });
     problemId = await world.problem({ title: 'Sum (pages e2e)', eventId, tests: SUM_TESTS });
     await world.register('student', eventId);
@@ -53,15 +57,17 @@ test.describe('pages and forms in the browser', () => {
   const fakeTraining = (page: Page, problems: object[]) =>
     page.route('**/api/training', (route) => route.fulfill({ json: problems }));
 
-  test('the editor is the version of monaco-editor in package.json', async ({ page }) => {
-    const versions = new Set<string | undefined>();
-    page.on('request', (request) => {
-      if (request.url().includes('monaco-editor@')) {
-        versions.add(/monaco-editor@([^/]+)/.exec(request.url())?.[1]);
-      }
-    });
+  test('JavaScript gets suggestions from the editor itself', async ({ page }) => {
+    await page.route('**/cdn.jsdelivr.net/**', (route) => route.abort());
     await openEditor(page);
-    expect([...versions]).toEqual([web.devDependencies['monaco-editor']]);
+    await page.getByRole('combobox').click();
+    await page.getByRole('option', { name: 'JavaScript (e2e)' }).click();
+    await expect(lines(page)).toContainText('function solve');
+    await page.locator('.monaco-editor').first().click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('[1].flatM');
+    await page.keyboard.press('Control+Space');
+    await expect(page.locator('.suggest-widget').getByText('flatMap').first()).toBeVisible();
   });
 
   test('undo of a reset brings the code back, also after typing', async ({ page }) => {
