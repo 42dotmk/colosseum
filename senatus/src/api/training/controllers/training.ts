@@ -67,7 +67,7 @@ export default {
     });
     const submissions = rawSubmissions.filter(
       // the problem is gone when an organizer deleted it
-      (submission: any) => submission.problem && submission.metadata?.mode !== 'competition',
+      (submission: any) => submission.problem && submission.metadata?.mode === 'practice',
     );
 
     const submissionsWithScore = submissions.map((submission: any) => {
