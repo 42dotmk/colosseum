@@ -145,6 +145,7 @@ test.describe('pages and forms in the browser', () => {
     fail = false;
     await page.getByRole('tab', { name: 'Problems' }).click();
     await page.getByRole('tab', { name: 'Leaderboard' }).click();
+    await expect(page.getByRole('cell', { name: 'student', exact: true })).toBeVisible();
     await expect(page.getByText('Failed to load leaderboard')).toHaveCount(0);
   });
 
@@ -152,7 +153,7 @@ test.describe('pages and forms in the browser', () => {
     page,
   }) => {
     await login(page, 'student');
-    await page.route('**/pages/TrainingPage.tsx*', (route) => route.abort());
+    await page.route(/\/TrainingPage[^/]*\.(tsx|js)/, (route) => route.abort());
     await page.getByRole('link', { name: 'Training' }).click();
     await expect(page.getByText('This page could not be shown')).toBeVisible();
     await page.getByRole('link', { name: 'Tutorials' }).click();
@@ -171,16 +172,30 @@ test.describe('pages and forms in the browser', () => {
     await expect(page.getByRole('link', { name: 'Untitled problem' })).toHaveCount(0);
   });
 
-  test('training counts a problem as solved by its best submission', async ({ page }) => {
+  test('training counts the problems that were solved once', async ({ page }) => {
     const problem = { eventId: 'e', eventTitle: 'Event', points: 10 };
     await fakeTraining(page, [
-      { ...problem, documentId: 'a', title: 'A', bestSubmission: { score: 10, maxScore: 10 } },
+      {
+        ...problem,
+        documentId: 'a',
+        title: 'A',
+        bestSubmission: { score: 10, maxScore: 10 },
+        solved: true,
+      },
       { ...problem, documentId: 'b', title: 'B', bestSubmission: { score: 5, maxScore: 10 } },
       { ...problem, documentId: 'c', title: 'C', bestSubmission: null },
+      {
+        ...problem,
+        documentId: 'd',
+        title: 'D',
+        points: 0,
+        bestSubmission: { score: 0, maxScore: 0 },
+        solved: true,
+      },
     ]);
     await login(page, 'student');
     await page.goto('/training');
-    await expect(page.getByText('1 / 3', { exact: true })).toBeVisible();
+    await expect(page.getByText('2 / 4', { exact: true })).toBeVisible();
     await expect(page.getByRole('row', { name: /^B/ })).toContainText('Partial score');
     await expect(page.getByRole('button', { name: 'easy' })).toHaveCount(0);
   });

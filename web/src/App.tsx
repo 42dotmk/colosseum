@@ -23,98 +23,110 @@ function App() {
     <ThemeProvider>
       <AuthProvider>
         <BrowserRouter>
-          <PageBoundary className="min-h-dvh">
-            <Routes>
-              {/* Public routes */}
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/register" element={<RegisterPage />} />
+          <Routes>
+            {/* Public routes */}
+            <Route
+              path="/login"
+              element={
+                <PageBoundary key="login" className="min-h-dvh">
+                  <LoginPage />
+                </PageBoundary>
+              }
+            />
+            <Route
+              path="/register"
+              element={
+                <PageBoundary key="register" className="min-h-dvh">
+                  <RegisterPage />
+                </PageBoundary>
+              }
+            />
 
-              {/* Protected routes */}
-              <Route
-                path="/"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <EventsPage />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/event/:eventId"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <EventDetailPage />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/compete/:problemId"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <CompetePage />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/profile"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <ProfilePage />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/training"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <TrainingPage />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/training/leaderboard"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <TrainingLeaderboardPage />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/tutorials"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <TutorialsPage />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/tutorials/:tutorialId"
-                element={
-                  <ProtectedRoute>
-                    <Layout>
-                      <TutorialDetailPage />
-                    </Layout>
-                  </ProtectedRoute>
-                }
-              />
+            {/* Protected routes */}
+            <Route
+              path="/"
+              element={
+                <ProtectedRoute>
+                  <Layout>
+                    <EventsPage />
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/event/:eventId"
+              element={
+                <ProtectedRoute>
+                  <Layout>
+                    <EventDetailPage />
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/compete/:problemId"
+              element={
+                <ProtectedRoute>
+                  <Layout>
+                    <CompetePage />
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <ProtectedRoute>
+                  <Layout>
+                    <ProfilePage />
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/training"
+              element={
+                <ProtectedRoute>
+                  <Layout>
+                    <TrainingPage />
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/training/leaderboard"
+              element={
+                <ProtectedRoute>
+                  <Layout>
+                    <TrainingLeaderboardPage />
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/tutorials"
+              element={
+                <ProtectedRoute>
+                  <Layout>
+                    <TutorialsPage />
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/tutorials/:tutorialId"
+              element={
+                <ProtectedRoute>
+                  <Layout>
+                    <TutorialDetailPage />
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
 
-              {/* Catch all */}
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </PageBoundary>
+            {/* Catch all */}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
           <Toaster />
         </BrowserRouter>
       </AuthProvider>

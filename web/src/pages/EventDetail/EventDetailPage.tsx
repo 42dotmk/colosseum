@@ -70,6 +70,7 @@ export default function EventDetailPage() {
       return;
     }
 
+    let cancelled = false;
     const fetchRegistrationStatus = async () => {
       setRegistrationLoading(true);
       setRegistrationError(null);
@@ -87,16 +88,25 @@ export default function EventDetailPage() {
         }
 
         const data = await readJson<RegistrationStatus>(response);
-        setRegistrationStatus(data);
+        if (!cancelled) {
+          setRegistrationStatus(data);
+        }
       } catch (err) {
         console.error('Failed to load registration status:', err);
-        setRegistrationError('Could not load registration status');
+        if (!cancelled) {
+          setRegistrationError('Could not load registration status');
+        }
       } finally {
-        setRegistrationLoading(false);
+        if (!cancelled) {
+          setRegistrationLoading(false);
+        }
       }
     };
 
     void fetchRegistrationStatus();
+    return () => {
+      cancelled = true;
+    };
   }, [eventId, reloadKey]);
 
   const handleRegister = async () => {

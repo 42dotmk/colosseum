@@ -187,15 +187,24 @@ export default function RightPanel({
     replaceCode(defaultCode);
 
     resetToastRef.current?.dismiss();
-    resetToastRef.current = toast({
+    const resetToast = toast({
       title: 'Code reset',
       description: 'Restored starter template.',
       action: (
-        <ToastAction altText="Undo code reset" onClick={() => replaceCode(previousCode)}>
+        <ToastAction
+          altText="Undo code reset"
+          onClick={() => {
+            // The button can still be clicked while a dismissed message fades out
+            if (resetToastRef.current === resetToast) {
+              replaceCode(previousCode);
+            }
+          }}
+        >
           Undo
         </ToastAction>
       ),
     });
+    resetToastRef.current = resetToast;
   };
 
   return (

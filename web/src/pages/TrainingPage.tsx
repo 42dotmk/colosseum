@@ -33,6 +33,7 @@ interface EventItem {
   difficulty?: string;
   points: number;
   bestSubmission?: SubmissionStats | null;
+  solved?: boolean;
 }
 
 type DifficultyFilter = 'all' | 'easy' | 'medium' | 'hard';
@@ -44,14 +45,14 @@ const DIFFICULTY_BADGE_CLASSES: Record<string, string> = {
   hard: 'border-destructive/30 text-destructive',
 };
 
-function getProblemStatus({ bestSubmission }: EventItem): ProblemStatus {
+function getProblemStatus({ bestSubmission, solved }: EventItem): ProblemStatus {
+  if (solved) {
+    return 'full';
+  }
   if (!bestSubmission) {
     return 'not_tried';
   }
-  if (bestSubmission.score <= 0) {
-    return 'zero';
-  }
-  return bestSubmission.score >= bestSubmission.maxScore ? 'full' : 'partial';
+  return bestSubmission.score > 0 ? 'partial' : 'zero';
 }
 
 export default function TrainingPage() {

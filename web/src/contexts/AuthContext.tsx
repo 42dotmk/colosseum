@@ -117,6 +117,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const requestUrl =
         typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
 
+      // A late answer to a request of an earlier session says nothing about the current one
+      const authorization = new Headers(init?.headers).get('Authorization');
+      if (authorization && authorization !== `Bearer ${localStorage.getItem('jwt')}`) {
+        return response;
+      }
+
       const isAuthEndpoint =
         requestUrl.includes('/auth/local') ||
         requestUrl.includes('/auth/local/register') ||

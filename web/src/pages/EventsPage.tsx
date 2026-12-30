@@ -181,6 +181,7 @@ export default function EventsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('active');
+  const [loadedAt, setLoadedAt] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
   const [now, setNow] = useState<Date>(() => new Date());
 
@@ -192,6 +193,7 @@ export default function EventsPage() {
 
   useEffect(() => {
     let cancelled = false;
+    const requestedAt = Date.now();
     const fetchEvents = async () => {
       try {
         const token = localStorage.getItem('jwt');
@@ -199,6 +201,7 @@ export default function EventsPage() {
         const data = await fetchAllPages<Event>(`${REST_URL}/events?populate=*`, { headers });
         if (!cancelled) {
           setEvents(data);
+          setLoadedAt(requestedAt);
         }
       } catch (err) {
         console.error('Failed to load events:', err);
@@ -218,22 +221,20 @@ export default function EventsPage() {
   }, [reloadKey]);
 
   useEffect(() => {
-    let lastTick = Date.now();
     const timer = window.setInterval(() => {
       const next = new Date();
       // The server only sends the problems of a contest once it has started
       const hasStarted = events.some(({ start }) => {
         const startsAt = new Date(start).getTime();
-        return startsAt > lastTick && startsAt <= next.getTime();
+        return startsAt > loadedAt && startsAt <= next.getTime();
       });
       if (hasStarted) {
         setReloadKey((prev) => prev + 1);
       }
-      lastTick = next.getTime();
       setNow(next);
     }, 30_000);
     return () => window.clearInterval(timer);
-  }, [events]);
+  }, [events, loadedAt]);
 
   if (loading) {
     return (
