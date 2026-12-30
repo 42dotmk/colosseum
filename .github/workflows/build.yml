@@ -2,13 +2,14 @@ name: Colosseum CI pipeline
 
 permissions:
   contents: read
-  packages: write
 
 on:
   workflow_dispatch:
   pull_request:
   push:
     branches: [development]
+  schedule:
+    - cron: '0 3 * * 1'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
@@ -18,8 +19,7 @@ jobs:
   validate:
     name: Lint, types, tests and no-any gate
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -29,116 +29,42 @@ jobs:
         with:
           node-version: 26
 
-      - name: Cache senatus node_modules
-        id: cache-senatus
-        uses: actions/cache@v6
-        with:
-          path: senatus/node_modules
-          key: node-modules-senatus-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('senatus/package.json', 'senatus/package-lock.json', 'lib/queue/package.json') }}
-
-      - name: Cache workspace node_modules
-        id: cache-workspace
+      - name: Cache node_modules
+        id: modules
         uses: actions/cache@v6
         with:
           path: |
             node_modules
             web/node_modules
+            senatus/node_modules
             lib/queue/node_modules
             lsp-proxy/node_modules
             e2e/node_modules
-          key: node-modules-workspace-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package.json', 'package-lock.json', 'web/package.json', 'web/package-lock.json', 'lib/queue/package.json', 'lib/queue/package-lock.json', 'lsp-proxy/package.json', 'lsp-proxy/package-lock.json', 'e2e/package.json', 'e2e/package-lock.json') }}
+          key: node-modules-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package*.json', 'web/package*.json', 'senatus/package*.json', 'lib/queue/package*.json', 'lsp-proxy/package*.json', 'e2e/package*.json') }}
 
       - name: Install dependencies
-        if: steps.cache-senatus.outputs.cache-hit != 'true' || steps.cache-workspace.outputs.cache-hit != 'true'
+        if: steps.modules.outputs.cache-hit != 'true'
         env:
           HUSKY: '0'
-          SENATUS_HIT: ${{ steps.cache-senatus.outputs.cache-hit }}
-          WORKSPACE_HIT: ${{ steps.cache-workspace.outputs.cache-hit }}
         run: |
+          install() { npm --prefix "$1" ci --no-audit --no-fund; }
           pids=()
-          if [ "$SENATUS_HIT" != "true" ]; then
-            npm --prefix senatus ci --no-audit --no-fund --cache /tmp/npm-cache-senatus &
-            pids+=($!)
-          fi
-          if [ "$WORKSPACE_HIT" != "true" ]; then
-            (
-              npm ci --no-audit --no-fund --cache /tmp/npm-cache-workspace &&
-              npm --prefix web ci --no-audit --no-fund --cache /tmp/npm-cache-workspace &&
-              npm --prefix lib/queue ci --no-audit --no-fund --cache /tmp/npm-cache-workspace &&
-              npm --prefix lsp-proxy ci --no-audit --no-fund --cache /tmp/npm-cache-workspace &&
-              npm --prefix e2e ci --no-audit --no-fund --cache /tmp/npm-cache-workspace
-            ) &
-            pids+=($!)
-          fi
-          status=0
-          for pid in "${pids[@]}"; do
-            if ! wait "$pid"; then
-              status=1
-            fi
+          (install lib/queue && install senatus) & pids+=($!)
+          for dir in . web lsp-proxy e2e; do
+            install "$dir" & pids+=($!)
           done
-          exit "$status"
+          for pid in "${pids[@]}"; do wait "$pid"; done
 
       - name: Build queue library (needed by senatus types)
         run: npm run build:queue
 
       - name: Lint, format, typecheck, type coverage and unit tests
-        run: |
-          tmpdir=$(mktemp -d)
-          trap 'rm -rf "$tmpdir"' EXIT
-
-          run_check() {
-            local key="$1"
-            shift
-            local rc=0
-            "$@" > "$tmpdir/$key.log" 2>&1 || rc=$?
-            echo "$rc" > "$tmpdir/$key.rc"
-          }
-
-          run_check lint npm run lint &
-          run_check format npm run format:check &
-          run_check tc_web npm run typecheck:web &
-          run_check tc_senatus npm run typecheck:senatus &
-          run_check tc_queue npm run typecheck:queue &
-          run_check tc_lsp npm run typecheck:lsp &
-          run_check tc_e2e npm run typecheck:e2e &
-          run_check typecov npm run type-coverage &
-          run_check tests npm test &
-          wait
-
-          checks=(
-            "lint:ESLint (strictTypeChecked, no-unsafe-* as errors)"
-            "format:Prettier"
-            "tc_web:Typecheck (web)"
-            "tc_senatus:Typecheck (senatus)"
-            "tc_queue:Typecheck (lib/queue)"
-            "tc_lsp:Typecheck (lsp-proxy)"
-            "tc_e2e:Typecheck (e2e)"
-            "typecov:Type coverage (100%, no implicit any)"
-            "tests:Unit tests"
-          )
-
-          failed=0
-          for entry in "${checks[@]}"; do
-            key="${entry%%:*}"
-            label="${entry#*:}"
-            rc=$(cat "$tmpdir/$key.rc" 2>/dev/null || echo 1)
-            if [ "$rc" -ne 0 ]; then
-              echo "::error::$label failed (exit code $rc)"
-              cat "$tmpdir/$key.log" 2>/dev/null || true
-              failed=1
-            else
-              echo "::group::$label"
-              cat "$tmpdir/$key.log" 2>/dev/null || true
-              echo "::endgroup::"
-            fi
-          done
-          exit "$failed"
+        run: npm run validate
 
   executioner_tests:
     name: Executioner (vet, format, tests)
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: executioner
@@ -164,26 +90,30 @@ jobs:
   find_modified_files:
     name: Find modified files
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       web: ${{ github.event_name != 'pull_request' || steps.changes.outputs.web }}
       senatus: ${{ github.event_name != 'pull_request' || steps.changes.outputs.senatus }}
       executioner: ${{ github.event_name != 'pull_request' || steps.changes.outputs.executioner }}
-      runtimes: ${{ github.event_name == 'workflow_dispatch' && '["gcc","python","nodejs","java","csharp","golang","rust","zig"]' || steps.runtimes.outputs.changes }}
+      runtimes: ${{ steps.runtimes.outputs.outdated }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Find modified files
         id: changes
+        if: github.event_name == 'pull_request'
         uses: dorny/paths-filter@v4
         with:
           predicate-quantifier: some-with-excludes
           filters: |
             web:
               - 'web/**'
+              - '.github/workflows/**'
             senatus:
               - 'senatus/**'
               - 'lib/**'
@@ -192,39 +122,30 @@ jobs:
               - 'executioner/**'
               - '!executioner/runtimes/**'
 
-      - name: Find modified runtimes
+      - name: Find outdated runtimes
         id: runtimes
-        uses: dorny/paths-filter@v4
-        with:
-          filters: |
-            gcc:
-              - 'executioner/runtimes/shared/**'
-              - 'executioner/runtimes/languages/gcc/**'
-            python:
-              - 'executioner/runtimes/shared/**'
-              - 'executioner/runtimes/languages/python/**'
-            nodejs:
-              - 'executioner/runtimes/shared/**'
-              - 'executioner/runtimes/languages/nodejs/**'
-            java:
-              - 'executioner/runtimes/shared/**'
-              - 'executioner/runtimes/languages/java/**'
-            csharp:
-              - 'executioner/runtimes/shared/**'
-              - 'executioner/runtimes/languages/csharp/**'
-            golang:
-              - 'executioner/runtimes/shared/**'
-              - 'executioner/runtimes/languages/golang/**'
-            rust:
-              - 'executioner/runtimes/shared/**'
-              - 'executioner/runtimes/languages/rust/**'
-            zig:
-              - 'executioner/runtimes/shared/**'
-              - 'executioner/runtimes/languages/zig/**'
+        env:
+          REBUILD_ALL: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: |
+          outdated=()
+          for dir in executioner/runtimes/languages/*/; do
+            runtime=$(basename "$dir")
+            source=$(git rev-parse HEAD:executioner/runtimes/shared "HEAD:${dir%/}" HEAD:.github/workflows/build-push-docker-image.yml | sha256sum | cut -c1-16)
+            published=$(docker buildx imagetools inspect "ghcr.io/42dotmk/colosseum-executioner-$runtime:latest" \
+              --format '{{ json .Image }}' | jq -r '.config.Labels["colosseum.source"]' || true)
+            echo "$runtime: source $source, published $published"
+            if [ "$REBUILD_ALL" = true ] || [ "$source" != "$published" ]; then
+              outdated+=("{\"runtime\":\"$runtime\",\"source\":\"$source\"}")
+            fi
+          done
+          echo "outdated=[$(IFS=,; echo "${outdated[*]}")]" >> "$GITHUB_OUTPUT"
 
   senatus:
     name: Senatus
     needs: [validate, find_modified_files]
+    permissions:
+      contents: read
+      packages: write
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.senatus == 'true'
     with:
@@ -232,11 +153,13 @@ jobs:
       docker-file-path: ./senatus/Dockerfile
       image-name: ghcr.io/42dotmk/colosseum-senatus
       docker-tags: ghcr.io/42dotmk/colosseum-senatus:latest
-      cache-scope: senatus
 
   web:
     name: Web (Production)
     needs: [validate, find_modified_files]
+    permissions:
+      contents: read
+      packages: write
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.web == 'true'
     with:
@@ -249,6 +172,9 @@ jobs:
   web_dev:
     name: Web (Development)
     needs: [validate, find_modified_files]
+    permissions:
+      contents: read
+      packages: write
     uses: ./.github/workflows/build-push-docker-image.yml
     if: github.event_name != 'pull_request' && needs.find_modified_files.outputs.web == 'true'
     with:
@@ -262,6 +188,9 @@ jobs:
   executioner:
     name: Executioner
     needs: [executioner_tests, find_modified_files]
+    permissions:
+      contents: read
+      packages: write
     uses: ./.github/workflows/build-push-docker-image.yml
     if: needs.find_modified_files.outputs.executioner == 'true'
     with:
@@ -272,15 +201,19 @@ jobs:
 
   runtime:
     name: Runtime (${{ matrix.runtime }})
-    needs: [validate, find_modified_files]
+    needs: [executioner_tests, find_modified_files]
     if: needs.find_modified_files.outputs.runtimes != '[]'
     strategy:
       fail-fast: false
       matrix:
-        runtime: ${{ fromJSON(needs.find_modified_files.outputs.runtimes) }}
+        include: ${{ fromJSON(needs.find_modified_files.outputs.runtimes) }}
+    permissions:
+      contents: read
+      packages: write
     uses: ./.github/workflows/build-push-docker-image.yml
     with:
       docker-context: ./executioner/runtimes/
       docker-file-path: ./executioner/runtimes/languages/${{ matrix.runtime }}/Dockerfile
       image-name: ghcr.io/42dotmk/colosseum-executioner-${{ matrix.runtime }}
       docker-tags: ghcr.io/42dotmk/colosseum-executioner-${{ matrix.runtime }}:latest
+      docker-labels: colosseum.source=${{ matrix.source }}

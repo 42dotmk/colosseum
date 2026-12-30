@@ -7,6 +7,7 @@
 executioner/runtimes
 lib/queue/dist
 senatus/dist
+senatus/tests
 senatus/build
 senatus/.tmp
 senatus/.cache

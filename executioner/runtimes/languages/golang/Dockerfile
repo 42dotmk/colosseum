@@ -1,8 +1,12 @@
-FROM gcc:16 AS sandbox
+FROM alpine:3.25 AS sandbox
+RUN apk add --no-cache gcc musl-dev linux-headers
 COPY shared/runner.c /
-RUN gcc -O2 -static -o /runner /runner.c -lm
+RUN gcc -O2 -static -o /runner /runner.c
 
-FROM golang:1.27
+FROM golang:1.27-alpine
+
+# g++ compiles the judge programs of interactive problems
+RUN apk add --no-cache bash coreutils findutils grep g++
 
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOTELEMETRY=off
 
@@ -17,7 +21,7 @@ COPY --from=sandbox /runner ./
 COPY --chmod=755 shared/entrypoint.sh shared/close-storage.sh ./
 COPY languages/golang/language.sh ./
 
-# What the executioner expects of this image, checked when it starts: see RUNTIME_VERSION in languages/docker.ts
+# What the executioner expects of this image, checked when it starts: see runtimeVersion in internal/executor/docker.go
 LABEL colosseum.runtime.version="2"
 
 ENTRYPOINT ["/exc/entrypoint.sh"]
