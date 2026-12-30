@@ -5,12 +5,12 @@ java_names() {
     s{"""(?:\\.|[^\\])*?(?:"""|\z)|"(?:\\.|[^"\\\n])*"?|\x27(?:\\.|[^\x27\\\n])*\x27?|//[^\n]*|/\*.*?(?:\*/|\z)}{ }gs;
     my $name = qr/[\w\$\x80-\xff]{1,200}(?![\w\$\x80-\xff])/;
     my ($depth, $public, $type, $file, $main, $package) = (0, 0, "", "", "", "");
-    while (/([{}])|\b(?:(public)|package\s+([\w.\$]+)|(?:class|interface|enum|record)\s+($name)|(void\s+main)\s*\()/g) {
+    while (/([{}])|\b(?:(public)|package\s+([\w.\$\x80-\xff]+)|(?:class|interface|enum|record)\s+($name)|(void\s+main)\s*\(\s*(?:\)|(?:final\s+)?(?:java\.lang\.)?String\b))/g) {
       if ($1) { $depth += $1 eq "{" ? 1 : -1 }
       elsif ($2) { $public = 1 if $depth == 0 }
       elsif ($3) { $package = "$3." if $depth == 0 }
       elsif ($4) { if ($depth == 0) { $type = $4; $file = $type if $public; $public = 0 } }
-      elsif ($depth == 0) { $main ||= "Program" }
+      elsif ($depth == 0) { $main ||= "Program"; $public = 0 }
       elsif ($depth == 1 && (!$main || $type eq $file)) { $main = $type }
     }
     $file ||= "Program";

@@ -6,7 +6,13 @@ import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 export const EXECUTIONER_DIR = path.resolve(import.meta.dirname, '../../executioner');
-export const TSX = path.join(EXECUTIONER_DIR, 'node_modules/tsx/dist/cli.mjs');
+/** built by `npm run dev` or `npm run build:executioner` */
+export const EXECUTIONER = path.join(EXECUTIONER_DIR, 'bin/executioner');
+
+type Registry = { runtimes: Record<string, string>; aliases: Record<string, string> };
+export const LANGUAGES = JSON.parse(
+  fs.readFileSync(path.join(EXECUTIONER_DIR, 'internal/languages/languages.json'), 'utf8'),
+) as Registry;
 
 export type Request = {
   maxCpuTime?: number;
@@ -54,8 +60,7 @@ export const executeMany = async (
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-job-')), 'job.json');
   fs.writeFileSync(file, JSON.stringify(job));
   const started = Date.now();
-  const { stdout } = await run(process.execPath, [TSX, 'tools/exec-cli.ts', file], {
-    cwd: EXECUTIONER_DIR,
+  const { stdout, stderr } = await run(EXECUTIONER, ['run', file], {
     env: {
       ...process.env,
       MAX_EXECUTION_TIME: '60',
@@ -64,13 +69,8 @@ export const executeMany = async (
     },
     maxBuffer: 200 * 1024 * 1024,
   });
-  const lines = stdout.split(/\r?\n/);
-  const line = lines.find((l) => l.startsWith('RESULT_JSON:'));
-  if (!line) throw new Error(`no result from executioner: ${stdout.slice(-2000)}`);
-  const results = JSON.parse(line.slice('RESULT_JSON:'.length)) as Array<
-    Omit<Outcome, 'wallMs' | 'limitsLine' | 'passed'>
-  >;
-  const limitsLine = lines.find((l) => l.includes('Limits for this execution'));
+  const results = JSON.parse(stdout) as Array<Omit<Outcome, 'wallMs' | 'limitsLine' | 'passed'>>;
+  const limitsLine = stderr.split(/\r?\n/).find((l) => l.includes('Limits for this execution'));
   return results.map((result) => ({
     ...result,
     wallMs: Date.now() - started,

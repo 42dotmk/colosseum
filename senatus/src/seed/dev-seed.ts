@@ -83,7 +83,7 @@ const seedUsers = async (strapi: StrapiInstance) => {
   return users;
 };
 
-// codeName as in executioner/languages/runtimes.ts
+// codeName as in executioner/internal/languages/languages.json
 const LANGUAGES = [
   { codeName: 'cpp', name: 'C++ (GCC)', entrypoint: 'main.cpp' },
   { codeName: 'c', name: 'C (GCC)', entrypoint: 'main.c' },

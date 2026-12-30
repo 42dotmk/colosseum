@@ -88,19 +88,22 @@ export const connect = async (
     };
   };
 
-  const publish = async (queue: string, msg: string, _deliveryMode = 2) => {
+  const publish = async (queue: string, msg: string) => {
     const pub =
       publishers[queue] ??
       rabbit.createPublisher({
         confirm: true,
         maxAttempts: publishAttempts,
+        // Without the queue RabbitMQ drops the message: the consumer may never have been started
+        queues: [{ queue, durable: true }],
       });
 
     if (!publishers[queue]) {
       publishers[queue] = pub;
     }
 
-    await pub.send(queue, msg);
+    // durable: a message that waits in the queue survives a restart of RabbitMQ
+    await pub.send({ routingKey: queue, durable: true }, msg);
   };
 
   const unsubscribe = async (_tag: string) => {};

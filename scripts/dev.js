@@ -6,14 +6,13 @@
  * lsp-proxy (clangd) and the web frontend, with prefixed logs. Ctrl+C stops all.
  *
  * Env overrides: SEED_FIRST_EVENT_START, SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD,
- * LANGUAGES (default cpp; for example cpp,python or all, see executioner/languages/runtimes.ts).
+ * LANGUAGES (default cpp; for example cpp,python or all, see executioner/internal/languages/languages.json).
  */
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { enabledLanguages, imageOf } from '../executioner/languages/runtimes.ts';
 
 const root = path.resolve(import.meta.dirname, '..');
 const isWin = process.platform === 'win32';
@@ -110,20 +109,30 @@ if (!fs.existsSync(path.join(root, 'lib/queue/node_modules')))
   run(npm, ['install'], path.join(root, 'lib/queue'));
 if (!fs.existsSync(path.join(root, 'lib/queue/dist')))
   run(npm, ['run', 'build'], path.join(root, 'lib/queue'));
-for (const d of ['senatus', 'executioner', 'lsp-proxy', 'web']) {
+for (const d of ['senatus', 'lsp-proxy', 'web']) {
   if (!fs.existsSync(path.join(root, d, 'node_modules'))) {
     say(`npm install in ${d}`);
     run(npm, ['install'], path.join(root, d));
   }
 }
 
-// ---------------------------------------------------------------- executioner image
+// ---------------------------------------------------------------- executioner and its images
+if (run(process.execPath, ['scripts/build-executioner.js']).status !== 0)
+  die('building the executioner failed');
 // The scripts are baked into the images, so rebuild whenever the runtime files change.
-// The seeded course is in C++, so that is always one of them.
-const languages = enabledLanguages({ LANGUAGES: process.env.LANGUAGES || 'cpp' }).add('cpp');
-const LANGUAGES = [...languages].join();
+const { runtimes, aliases } = JSON.parse(
+  fs.readFileSync(path.join(root, 'executioner/internal/languages/languages.json'), 'utf8'),
+);
+const names = (process.env.LANGUAGES || 'cpp').split(',').map((name) => name.trim().toLowerCase());
+// The seeded course is in C++, so that is always one of them
+const languages = names.includes('all')
+  ? Object.keys(runtimes)
+  : [...new Set(['cpp', ...names.filter(Boolean).map((name) => aliases[name] ?? name)])];
+const unknown = languages.filter((name) => !Object.hasOwn(runtimes, name));
+if (unknown.length > 0) die(`LANGUAGES contains an unknown language: ${unknown.join()}`);
+const LANGUAGES = languages.join();
 const runtimesDir = path.join(root, 'executioner/runtimes');
-for (const runtime of new Set([...languages].map(imageOf))) {
+for (const runtime of new Set(languages.map((name) => runtimes[name]))) {
   const image = `ghcr.io/42dotmk/colosseum-executioner-${runtime}:latest`;
   const runtimeHash = crypto.createHash('sha256');
   for (const dir of ['shared', `languages/${runtime}`]) {
@@ -186,7 +195,7 @@ start('senatus', npm, ['run', 'develop'], 'senatus', {
   AUTH_ENABLED: process.env.AUTH_ENABLED ?? 'true',
   LANGUAGES,
 });
-start('executioner', npm, ['start'], 'executioner', { LANGUAGES });
+start('executioner', path.join('bin', 'executioner'), [], 'executioner', { LANGUAGES });
 if (lspAvailable) start('lsp', npm, ['start'], 'lsp-proxy');
 start('web', npm, ['run', 'dev'], 'web');
 
