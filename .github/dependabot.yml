@@ -1,0 +1,39 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /
+      - /e2e
+      - /executioner/runtimes/languages/nodejs
+      - /lib/queue
+      - /lsp-proxy
+      - /senatus
+      - /web
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: gomod
+    directory: /executioner
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directories:
+      - /executioner
+      - /executioner/runtimes/languages/csharp
+      - /executioner/runtimes/languages/gcc
+      - /executioner/runtimes/languages/golang
+      - /executioner/runtimes/languages/java
+      - /executioner/runtimes/languages/nodejs
+      - /executioner/runtimes/languages/python
+      - /executioner/runtimes/languages/rust
+      - /executioner/runtimes/languages/zig
+      - /senatus
+      - /web
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
