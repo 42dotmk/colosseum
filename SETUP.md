@@ -247,8 +247,9 @@ npm run dev:infra:reset
 
 ## LSP Proxy (C++ IntelliSense)
 
-> Not part of either compose file. `docker compose up` does **not** start it, so C++ IntelliSense
-> shows a red **LSP error** badge in the editor until you run this.
+> Not part of the development compose file, so C++ IntelliSense shows a red **LSP error** badge in
+> the editor until you run this. In production it is the service `lsp-proxy` of
+> `docker-compose.yml`; see `lsp-proxy/README.md`.
 
 The competition editor's clangd IntelliSense goes browser → `ws://localhost:3030` → `lsp-proxy`.
 The proxy spawns `clangd` on demand and needs it on `PATH`:
@@ -265,7 +266,7 @@ npm install;
 npm start;        # or `npm run dev` to reload on change
 ```
 
-It hard-codes port `3030` (no env override). Check it with `curl http://localhost:3030` →
+It listens on port `3030` (`PORT` changes it). Check it with `curl http://localhost:3030` →
 `clangd LSP proxy running`. If the badge stays red after starting it, reload the problem page and
 toggle IntelliSense off/on — the client does not retry a failed socket. See `lsp-proxy/README.md`.
 

@@ -88,6 +88,7 @@ updates:
       - /executioner/runtimes/languages/python
       - /executioner/runtimes/languages/rust
       - /executioner/runtimes/languages/zig
+      - /lsp-proxy
       - /senatus
       - /web
     schedule:

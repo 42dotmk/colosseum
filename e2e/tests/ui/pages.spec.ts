@@ -89,7 +89,7 @@ test.describe('pages and forms in the browser', () => {
   });
 
   test('clangd can be turned off after a failed connection', async ({ page }) => {
-    await page.routeWebSocket(/:3030/, (ws) => ws.close());
+    await page.routeWebSocket(/:3030|\/lsp$/, (ws) => ws.close());
     await openEditor(page);
     const badge = page.getByRole('button', { name: /clangd/ });
     await badge.click();

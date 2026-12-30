@@ -98,6 +98,7 @@ jobs:
       web: ${{ github.event_name != 'pull_request' || steps.changes.outputs.web }}
       senatus: ${{ github.event_name != 'pull_request' || steps.changes.outputs.senatus }}
       executioner: ${{ github.event_name != 'pull_request' || steps.changes.outputs.executioner }}
+      lsp_proxy: ${{ github.event_name != 'pull_request' || steps.changes.outputs.lsp_proxy }}
       runtimes: ${{ steps.runtimes.outputs.outdated }}
       current_runtimes: ${{ steps.runtimes.outputs.current }}
 
@@ -127,6 +128,11 @@ jobs:
             executioner:
               - 'executioner/**'
               - '!executioner/runtimes/**'
+              - 'docker-compose.yml'
+              - '.github/workflows/**'
+              - '.github/actions/test-service/**'
+            lsp_proxy:
+              - 'lsp-proxy/**'
               - 'docker-compose.yml'
               - '.github/workflows/**'
               - '.github/actions/test-service/**'
@@ -228,6 +234,21 @@ jobs:
       image-name: ghcr.io/42dotmk/colosseum-executioner
       docker-tags: ghcr.io/42dotmk/colosseum-executioner:latest
       service: executioner
+
+  lsp_proxy:
+    name: LSP proxy
+    needs: [validate, find_modified_files]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-push-docker-image.yml
+    if: needs.find_modified_files.outputs.lsp_proxy == 'true'
+    with:
+      docker-context: ./lsp-proxy
+      docker-file-path: ./lsp-proxy/Dockerfile
+      image-name: ghcr.io/42dotmk/colosseum-lsp-proxy
+      docker-tags: ghcr.io/42dotmk/colosseum-lsp-proxy:latest
+      service: lsp-proxy
 
   runtime:
     name: Runtime (${{ matrix.runtime }})

@@ -12,7 +12,7 @@
  */
 
 import { WebSocketServer, WebSocket } from 'ws';
-import { spawn, execSync, spawnSync, ChildProcessWithoutNullStreams } from 'child_process';
+import { spawn, execSync, spawnSync, type ChildProcessWithoutNullStreams } from 'child_process';
 import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
@@ -99,14 +99,35 @@ try {
   process.exit(1);
 }
 
-const PORT = 3030;
+const PORT = Number(process.env.PORT) || 3030;
+// Limits for a proxy that strangers can reach. The defaults suit a developer's machine.
+const MAX_CONNECTIONS = Number(process.env.LSP_MAX_CONNECTIONS) || 0; // 0: no limit
+const IDLE_TIMEOUT_MS = Number(process.env.LSP_IDLE_TIMEOUT_MS) || 0; // 0: never
+const MAX_MESSAGE_BYTES = Number(process.env.LSP_MAX_MESSAGE_BYTES) || 1024 * 1024;
+// Comma-separated origins (https://example.com) that may connect. Empty: any origin.
+const ALLOWED_ORIGINS = (process.env.LSP_ALLOWED_ORIGINS ?? '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
 const server = http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/plain' });
   res.end('clangd LSP proxy running\n');
 });
 
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({
+  server,
+  maxPayload: MAX_MESSAGE_BYTES,
+  verifyClient: ({ origin }, done) => {
+    if (ALLOWED_ORIGINS.length > 0 && !ALLOWED_ORIGINS.includes(origin)) {
+      done(false, 403, 'Origin not allowed');
+    } else if (MAX_CONNECTIONS > 0 && wss.clients.size >= MAX_CONNECTIONS) {
+      done(false, 503, 'Too many connections');
+    } else {
+      done(true);
+    }
+  },
+});
 
 // Keep the proxy alive — log unhandled errors instead of crashing
 process.on('uncaughtException', (err) => {
@@ -266,7 +287,17 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
   // ------------------------------------------------------------------
   // WebSocket -> clangd stdin  (add Content-Length framing)
   // ------------------------------------------------------------------
+  // Closes connections that send nothing for a while, so a forgotten tab does not keep a clangd
+  let idleTimer: NodeJS.Timeout | undefined;
+  const restartIdleTimer = () => {
+    if (IDLE_TIMEOUT_MS <= 0) return;
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => ws.close(1001, 'Idle'), IDLE_TIMEOUT_MS);
+  };
+  restartIdleTimer();
+
   ws.on('message', (raw: Buffer | string) => {
+    restartIdleTimer();
     const body = raw.toString('utf8');
     const header = `Content-Length: ${Buffer.byteLength(body, 'utf8')}\r\n\r\n`;
     clangd.stdin.write(header + body);
@@ -293,6 +324,7 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
   function cleanup() {
     if (cleaned) return;
     cleaned = true;
+    clearTimeout(idleTimer);
     console.log(`[lsp-proxy] Client disconnected, killing clangd PID ${clangd.pid}`);
     try {
       clangd.kill();

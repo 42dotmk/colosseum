@@ -39,6 +39,20 @@ services:
     ports:
       - 3333:80
     restart: unless-stopped
+  # C++ suggestions in the editor. Web passes /lsp on to it; it starts one clangd for each open editor
+  lsp-proxy:
+    image: ghcr.io/42dotmk/colosseum-lsp-proxy:${IMAGE_TAG:-latest}
+    environment:
+      LSP_ALLOWED_ORIGINS: ${LSP_ALLOWED_ORIGINS:-}
+      LSP_MAX_CONNECTIONS: ${LSP_MAX_CONNECTIONS:-20}
+      LSP_IDLE_TIMEOUT_MS: ${LSP_IDLE_TIMEOUT_MS:-1800000}
+    read_only: true
+    tmpfs:
+      - /tmp:uid=1000,gid=1000
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 512
+    restart: unless-stopped
   rabbitmq:
     image: rabbitmq:4.4-management-alpine
     hostname: rabbitmq
