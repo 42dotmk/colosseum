@@ -1,0 +1,22 @@
+{
+  "name": "colosseum-e2e",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:api": "playwright test --project=api",
+    "test:limits": "playwright test --project=limits",
+    "test:runtimes": "playwright test --config playwright.runtimes.config.ts",
+    "test:ui": "playwright test --project=ui",
+    "install:browsers": "playwright install chromium",
+    "cleanup": "tsx scripts/cleanup.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "~6.0.3"
+  }
+}

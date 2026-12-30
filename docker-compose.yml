@@ -1,0 +1,64 @@
+services:
+  db:
+    image: postgres:19
+    environment:
+      POSTGRES_USER: ${DATABASE_USERNAME}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
+      POSTGRES_DB: ${DATABASE_NAME}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    restart: unless-stopped
+  senatus:
+    image: ghcr.io/42dotmk/colosseum-senatus:${IMAGE_TAG:-latest}
+    environment:
+      DATABASE_HOST: ${DATABASE_HOST}
+      DATABASE_CLIENT: ${DATABASE_CLIENT}
+      DATABASE_PORT: ${DATABASE_PORT}
+      DATABASE_NAME: ${DATABASE_NAME}
+      DATABASE_USERNAME: ${DATABASE_USERNAME}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD}
+      APP_KEYS: ${APP_KEYS}
+      API_TOKEN_SALT: ${API_TOKEN_SALT}
+      ADMIN_JWT_SECRET: ${ADMIN_JWT_SECRET}
+      JWT_SECRET: ${JWT_SECRET}
+      TRANSFER_TOKEN_SALT: ${TRANSFER_TOKEN_SALT}
+      AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      AUTH_RATE_LIMIT: ${AUTH_RATE_LIMIT:-60}
+      BEHIND_PROXY: ${BEHIND_PROXY:-false}
+      RABBIT_URL: amqp://guest:guest@rabbitmq
+    ports:
+      - 1337:1337
+    depends_on:
+      - db
+      - rabbitmq
+    volumes:
+      - strapi_uploads:/app/senatus/public/uploads
+    restart: unless-stopped
+  web:
+    image: ghcr.io/42dotmk/colosseum-web:${IMAGE_TAG:-latest}
+    ports:
+      - 3333:80
+    restart: unless-stopped
+  rabbitmq:
+    image: rabbitmq:4.4-management-alpine
+    hostname: rabbitmq
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    restart: unless-stopped
+  # Starts the containers that run submissions through the Docker of the host, so it can do anything on that host
+  executioner:
+    image: ghcr.io/42dotmk/colosseum-executioner:${IMAGE_TAG:-latest}
+    environment:
+      RABBIT_URL: amqp://guest:guest@rabbitmq
+      LANGUAGES: ${LANGUAGES:-all}
+    depends_on:
+      - rabbitmq
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+    stop_grace_period: 10m # running jobs are finished
+
+volumes:
+  rabbitmq_data:
+  postgres_data:
+  strapi_uploads:
