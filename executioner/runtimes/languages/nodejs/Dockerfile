@@ -2,11 +2,14 @@ FROM gcc:16 AS sandbox
 COPY shared/runner.c /
 RUN gcc -O2 -static -o /runner /runner.c -lm
 
-FROM node:26
+FROM node:26-slim
+
+# g++ compiles the judge programs of interactive problems
+RUN apt-get update && apt-get install -y --no-install-recommends g++ && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /opt/typescript/
 COPY languages/nodejs/package.json languages/nodejs/package-lock.json ./
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 
 WORKDIR /exc/
 COPY --from=sandbox /runner ./

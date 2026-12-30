@@ -2,7 +2,10 @@ FROM gcc:16 AS sandbox
 COPY shared/runner.c /
 RUN gcc -O2 -static -o /runner /runner.c -lm
 
-FROM python:3.15
+FROM python:3.15-slim
+
+# g++ compiles the judge programs of interactive problems
+RUN apt-get update && apt-get install -y --no-install-recommends g++ && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /exc/
 COPY --from=sandbox /runner ./

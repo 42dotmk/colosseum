@@ -2,7 +2,7 @@ FROM golang:1.27-alpine AS build
 
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN go mod download
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
 
 COPY main.go ./
 COPY internal internal
