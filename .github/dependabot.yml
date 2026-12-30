@@ -35,7 +35,6 @@ updates:
       - dependency-name: typescript
         versions:
           - '>=6.1.0'
-      - dependency-name: monaco-editor
 
   - package-ecosystem: npm
     directory: /senatus
