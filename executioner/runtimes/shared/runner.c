@@ -22,7 +22,8 @@
  *   --uid        run the program as this unprivileged user (and group), with no way to regain privileges
  *   --confine    the program may start threads but no other processes (their CPU time and memory would escape the
  *                limits, and they could outlive the run), and no System V or message queue objects (they stay after
- *                the run, so a program could pass the input of one test on to the next)
+ *                the run, so a program could pass the input of one test on to the next). Memory that is not counted as
+ *                memory of the process (memfd, shared anonymous mappings) is refused as well
  *
  * Exit status: 124 CPU limit exceeded, 125 wall-clock safety net hit, 137 --rss limit exceeded, otherwise the program's own status
  * (128 + signal when it was killed by a signal).
@@ -40,6 +41,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
@@ -101,7 +103,7 @@ static void limit(int resource, rlim_t soft, rlim_t hard) {
 #define LOAD(field) BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, field))
 #define DENY_CALL(number, error) BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (number), 0, 1), DENY(error)
 
-/* Starting a process and creating IPC objects that outlive it fail with EPERM. Starting a thread is clone() with CLONE_THREAD. */
+/* Starting a process, creating IPC objects that outlive it and memory that --rss and --mem do not see fail with EPERM. Starting a thread is clone() with CLONE_THREAD. */
 static int forbid_escapes(int allow_no_seccomp) {
   struct sock_filter filter[] = {
       LOAD(arch), /* the 32-bit calls have other numbers */
@@ -118,6 +120,14 @@ static int forbid_escapes(int allow_no_seccomp) {
       DENY_CALL(__NR_semget, EPERM),
       DENY_CALL(__NR_msgget, EPERM),
       DENY_CALL(__NR_mq_open, EPERM),
+      DENY_CALL(__NR_memfd_create, EPERM),
+      DENY_CALL(447, EPERM), /* memfd_secret */
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_mmap, 0, 5),
+      LOAD(args[3]),
+      BPF_STMT(BPF_ALU | BPF_AND | BPF_K, MAP_SHARED | MAP_ANONYMOUS),
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, MAP_SHARED | MAP_ANONYMOUS, 0, 1),
+      DENY(EPERM),
+      BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
       DENY_CALL(435, ENOSYS), /* clone3: its flags cannot be inspected, and libc falls back to clone */
       BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_clone, 0, 3),
       LOAD(args[0]),
