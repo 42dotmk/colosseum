@@ -1,2 +1,7 @@
 node_modules
 dist
+.type-coverage
+.env
+.env.*
+!.env.example
+!.env.production

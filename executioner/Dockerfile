@@ -6,7 +6,7 @@ RUN go mod download
 
 COPY main.go ./
 COPY internal internal
-RUN CGO_ENABLED=0 go build -trimpath -o /executioner .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /executioner .
 
 FROM alpine:3.25
 

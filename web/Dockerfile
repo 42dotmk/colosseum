@@ -1,13 +1,13 @@
 FROM node:26-alpine AS build-step
 
-ARG VITE_SENATUS_URL=https://senatus.colosseum.dev
-ENV VITE_SENATUS_URL=$VITE_SENATUS_URL
-
 WORKDIR /app
 
 COPY package.json package-lock.json ./
 
-RUN npm ci
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+
+ARG VITE_SENATUS_URL=https://senatus.colosseum.dev
+ENV VITE_SENATUS_URL=$VITE_SENATUS_URL
 
 COPY . .
 
