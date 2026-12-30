@@ -119,6 +119,14 @@ export class World {
     return id;
   }
 
+  async tutorial(title: string, relatedProblem: string) {
+    const res = await this.admin.post('/api/tutorials?status=published', {
+      data: { title, content: 'Created by the e2e suite.', readTimeMinutes: 1, relatedProblem },
+    });
+    if (res.status >= 300) throw new Error(`tutorial create failed: ${JSON.stringify(res.body)}`);
+    return this.track('tutorials', res.body.data.documentId);
+  }
+
   async register(userName: UserName, eventId: string) {
     const u = await loginUser(userName);
     const res = await this.admin.post('/api/event-registrations', {
