@@ -53,6 +53,14 @@
       "default": 100,
       "min": 0
     },
+    "maxCpuTime": {
+      "type": "float",
+      "min": 0.1
+    },
+    "maxMemory": {
+      "type": "integer",
+      "min": 16
+    },
     "leaderboardVisibilityMode": {
       "type": "enumeration",
       "enum": ["public_only_live", "full_live"],

@@ -15,6 +15,7 @@ import type Language from './types/Language';
 import Loading from './components/Loading';
 import ErrorComponent from './components/ErrorComponent';
 import Header from './components/Header/Header';
+import { getLimits } from './components/Header/utils';
 import ProblemMode from './components/ProblemMode/ProblemMode';
 import LeftPanel from './components/LeftPanel/LeftPanel';
 import RightPanel from './components/RightPanel/RightPanel';
@@ -89,6 +90,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
   const currentLanguage = selectedLanguageId || languages[0]?.documentId || '';
 
   const selectedLanguageObject = languages.find((l: Language) => l.documentId === currentLanguage);
+  const limits = getLimits(problem, selectedLanguageObject);
   const isInteractiveProblem = !!problem?.isInteractive;
 
   const scaffold = useMemo(
@@ -707,7 +709,6 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
     <div className={COMPETE_SHELL_CLASS}>
       <Header
         languageProps={{
-          selectedLanguageObject,
           currentLanguage,
           setCurrentLanguage: handleLanguageChange,
           languages,
@@ -717,6 +718,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
           isViewMode,
           problemTitle: problem.title,
           isInteractiveProblem,
+          limits,
         }}
         event={problem.event ?? undefined}
         handleSubmit={handleSubmit}
@@ -730,7 +732,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
           isViewMode={isViewMode}
           problemDescription={problem.description}
           isInteractiveProblem={isInteractiveProblem}
-          selectedLanguageObject={selectedLanguageObject}
+          limits={limits}
           activeTab={activeTab}
           setActiveTab={setActiveTab}
           submissions={submissions}

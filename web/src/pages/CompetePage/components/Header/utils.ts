@@ -1,3 +1,14 @@
+import type Language from '../../types/Language';
+import type { Problem } from '../../types/Problem';
+
+export type Limits = { maxCpuTime: number | undefined; maxMemory: number | undefined };
+
+/** The same rule as executionLimits in Senatus */
+export const getLimits = (problem: Problem | null, language: Language | undefined): Limits => ({
+  maxCpuTime: problem?.maxCpuTime ?? language?.defaultMaxCpuTime,
+  maxMemory: problem?.maxMemory ?? language?.defaultMaxMemory,
+});
+
 export const formatTimeLimit = (value: number | undefined) => {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return '—';
   if (value >= 1) {

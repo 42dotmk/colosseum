@@ -81,7 +81,7 @@ export const problemSummaryView = (problem: any) =>
 /** The full problem page. Check access to the problem before using it. */
 export const problemView = (problem: any) => ({
   ...problemSummaryView(problem),
-  description: problem.description,
+  ...pick(problem, ['description', 'maxCpuTime', 'maxMemory']),
   testCases: (problem.testCases ?? []).map(testCaseView).filter(isPresent),
   starterCodes: (problem.starterCodes ?? []).map((starterCode: any) => ({
     code: starterCode.code,

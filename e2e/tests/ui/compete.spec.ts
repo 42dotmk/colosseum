@@ -38,6 +38,7 @@ test.describe('participant experience in the browser', () => {
       eventId,
       tests: SUM_TESTS,
       description: '# Sum (ui e2e)\n\nAdd the two numbers. SECRET-STATEMENT-MARKER',
+      maxCpuTime: 1.5, // the memory limit is the one of the language
     });
     await world.register('student', eventId);
     await world.register('alice', eventId);
@@ -58,6 +59,8 @@ test.describe('participant experience in the browser', () => {
     await page.getByText('Sum (ui e2e)').first().click();
     await expect(page).toHaveURL(new RegExp(`/compete/${problemId}`));
     await expect(page.getByText('SECRET-STATEMENT-MARKER')).toBeVisible();
+    await expect(page.getByText('Time limit: 1.5s')).toBeVisible();
+    await expect(page.getByText('Memory limit: 256MB')).toBeVisible();
 
     await page.getByRole('tab', { name: /^Tests/ }).click();
     await expect(page.getByText('Test 1')).toBeVisible();

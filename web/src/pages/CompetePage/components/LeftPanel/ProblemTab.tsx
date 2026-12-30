@@ -1,19 +1,18 @@
 import Markdown from '@/components/Markdown';
 import { Separator } from '@/components/ui/separator';
 import { TabsContent } from '@/components/ui/tabs';
-import type Language from '../../types/Language';
-import { formatMemoryLimit, formatTimeLimit } from '../Header/utils';
+import { formatMemoryLimit, formatTimeLimit, type Limits } from '../Header/utils';
 
 type ProblemTabProps = {
   problemDescription: string | undefined;
-  selectedLanguageObject: Language | undefined;
+  limits: Limits;
   testCasesLength: number;
   publicTestCasesLength: number;
 };
 
 export default function ProblemTab({
   problemDescription,
-  selectedLanguageObject,
+  limits,
   testCasesLength,
   publicTestCasesLength,
 }: ProblemTabProps) {
@@ -32,8 +31,8 @@ export default function ProblemTab({
               {testCasesLength} test cases ({publicTestCasesLength} visible)
             </span>
             <span className="md:hidden">
-              Time: {formatTimeLimit(selectedLanguageObject?.defaultMaxCpuTime)} · Mem:{' '}
-              {formatMemoryLimit(selectedLanguageObject?.defaultMaxMemory)}
+              Time: {formatTimeLimit(limits.maxCpuTime)} · Mem:{' '}
+              {formatMemoryLimit(limits.maxMemory)}
             </span>
           </div>
         </div>

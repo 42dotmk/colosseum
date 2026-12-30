@@ -4,6 +4,7 @@ import type { Problem } from '../../types/Problem';
 import BackButton from './BackButton';
 import Title from './Title';
 import ProblemLimits from './ProblemLimits';
+import type { Limits } from './utils';
 import LanguageSelect from './LanguageSelect';
 import SubmitButton from './SubmitButton';
 import TimeRemaining from '@/components/TimeRemaining';
@@ -13,10 +14,10 @@ type ProblemProps = {
   isViewMode: boolean;
   problemTitle: string;
   isInteractiveProblem: boolean;
+  limits: Limits;
 };
 
 type LanguageProps = {
-  selectedLanguageObject: Language | undefined;
   currentLanguage: string;
   setCurrentLanguage: (languageId: string) => void;
   languages: Language[];
@@ -37,8 +38,8 @@ export default function Header({
   handleSubmit,
   isSubmitting,
 }: HeaderProps) {
-  const { isTrainingMode, isViewMode, problemTitle, isInteractiveProblem } = problemProps;
-  const { selectedLanguageObject, currentLanguage, setCurrentLanguage, languages } = languageProps;
+  const { isTrainingMode, isViewMode, problemTitle, isInteractiveProblem, limits } = problemProps;
+  const { currentLanguage, setCurrentLanguage, languages } = languageProps;
 
   const eventPath = event ? `/event/${event.documentId}` : '/';
 
@@ -65,7 +66,7 @@ export default function Header({
           {!isTrainingMode && !isViewMode && event && (
             <TimeRemaining endDate={new Date(event.end)} variant="compete" />
           )}
-          <ProblemLimits selectedLanguageObject={selectedLanguageObject} />
+          <ProblemLimits limits={limits} />
           <LanguageSelect
             currentLanguage={currentLanguage}
             setCurrentLanguage={setCurrentLanguage}

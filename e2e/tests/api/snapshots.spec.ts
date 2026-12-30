@@ -30,7 +30,12 @@ test.describe('problem snapshots', () => {
   });
 
   test('assigning a problem to an event creates an independent snapshot', async () => {
-    const original = await world.problem({ title: 'Snapshot e2e original', tests: SUM_TESTS });
+    const original = await world.problem({
+      title: 'Snapshot e2e original',
+      tests: SUM_TESTS,
+      maxCpuTime: 1.5,
+      maxMemory: 64,
+    });
     const eventId = await world.event({
       title: 'snapshot',
       start: Date.now() - 3600_000,
@@ -54,6 +59,7 @@ test.describe('problem snapshots', () => {
     expect(snapshot.isSnapshot).toBe(true);
     expect(snapshot.snapshotSource?.documentId).toBe(original);
     expect(snapshot.title).toBe('Snapshot e2e original');
+    expect([snapshot.maxCpuTime, snapshot.maxMemory]).toEqual([1.5, 64]);
     expect(snapshot.testCases).toHaveLength(SUM_TESTS.length);
     // test roles and weights are copied as well
     const byInput = Object.fromEntries(snapshot.testCases.map((t: TestCaseRow) => [t.input, t]));

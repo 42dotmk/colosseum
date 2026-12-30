@@ -12,6 +12,7 @@ import {
 import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
 import { findParticipantPage } from '../../../utils/participant-query';
 import { executionViews, submissionView } from '../../../utils/participant-view';
+import { executionLimits } from '../../../utils/limits';
 import { calculateSubmissionScore } from '../../../utils/scoring';
 
 let queueClientPromise: Promise<Awaited<ReturnType<typeof connect>>> | null = null;
@@ -549,14 +550,7 @@ export default factories.createCoreController('api::submission.submission', ({ s
         options: {
           language: submission.language.codeName,
           entrypointFile: submission.language.entrypoint,
-          // Requested limits; the executioner caps them to what its server can offer
-          // Always concrete, so every executioner applies the same limits (defaults from the platform, not the server)
-          maxCpuTime:
-            submission.language.defaultMaxCpuTime ??
-            Number(process.env.DEFAULT_EXECUTION_TIME ?? 10),
-          maxMemory:
-            submission.language.defaultMaxMemory ??
-            Number(process.env.DEFAULT_EXECUTION_MEMORY ?? 256),
+          ...executionLimits(problem, submission.language),
           ...(isInteractiveProblem(problem)
             ? {
                 interactive: '1',
