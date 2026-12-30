@@ -135,7 +135,9 @@ test.describe('participant experience in the browser', () => {
     await expect(page.getByText('SECRET-STATEMENT-MARKER')).toHaveCount(0);
   });
 
-  test('C++ autocomplete: clangd connects and flags a syntax error', async ({ page }) => {
+  test('C++ autocomplete: clangd connects, flags a syntax error and completes code', async ({
+    page,
+  }) => {
     test.skip(!(await portOpen(3030)), 'lsp-proxy is not running on :3030');
     await login(page, 'student');
     await page.goto(`/compete/${problemId}`);
@@ -150,6 +152,11 @@ test.describe('participant experience in the browser', () => {
     });
     await setEditorCode(page, '#include <iostream>\nint main() { int x = "oops"; return 0 }\n');
     await expect(page.locator('.squiggly-error, .cdr.squiggly-error').first()).toBeVisible({
+      timeout: 20_000,
+    });
+    await setEditorCode(page, '#include <vector>\nint main() { std::vec');
+    await page.keyboard.press('Control+Space');
+    await expect(page.locator('.suggest-widget').getByText('vector').first()).toBeVisible({
       timeout: 20_000,
     });
   });

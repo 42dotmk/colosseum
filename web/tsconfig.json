@@ -20,9 +20,7 @@
     "paths": {
       "@/*": ["./src/*"],
       // @monaco-editor/react imports its types from here without the extension that monaco-editor's exports now require
-      "monaco-editor/esm/vs/editor/editor.api": [
-        "./node_modules/monaco-editor/esm/vs/editor/editor.main.d.ts"
-      ]
+      "monaco-editor/esm/vs/editor/editor.api": ["./node_modules/monaco-editor/esm/vs/index.d.ts"]
     }
   },
   "include": ["src"],
