@@ -7,7 +7,7 @@ import { isApiTokenRequest } from '../../../utils/current-user';
 import { findParticipantPage } from '../../../utils/participant-query';
 import { tutorialView } from '../../../utils/participant-view';
 
-const POPULATE = { thumbnail: true, relatedProblem: true };
+const POPULATE = { thumbnail: true, relatedProblem: { populate: { event: true } } };
 
 export default factories.createCoreController('api::tutorial.tutorial', ({ strapi }) => ({
   async find(ctx) {

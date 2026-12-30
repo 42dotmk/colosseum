@@ -129,7 +129,12 @@ export const tutorialView = (tutorial: any) => ({
   thumbnail: tutorial.thumbnail
     ? pick(tutorial.thumbnail, ['documentId', 'url', 'alternativeText', 'width', 'height'])
     : null,
-  relatedProblem: tutorial.relatedProblem
-    ? pick(tutorial.relatedProblem, ['documentId', 'title'])
-    : null,
+  // Without an event that has started, nobody can open the problem
+  relatedProblem:
+    tutorial.relatedProblem?.event && new Date(tutorial.relatedProblem.event.start) <= new Date()
+      ? {
+          ...pick(tutorial.relatedProblem, ['documentId', 'title']),
+          event: pick(tutorial.relatedProblem.event, ['end']),
+        }
+      : null,
 });

@@ -11,5 +11,6 @@ export interface TutorialDetail {
   relatedProblem?: {
     documentId: string;
     title?: string;
+    event: { end: string };
   };
 }

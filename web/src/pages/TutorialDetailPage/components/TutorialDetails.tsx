@@ -1,15 +1,13 @@
 import ReadTime from './ReadTime';
 import TutorialSummary from './TutorialSummary';
 import RelatedProblem from './RelatedProblem';
+import type { TutorialDetail } from '../types/TutorialDetail';
 
 interface TutorialDetailsProps {
   title: string;
   readTimeMinutes: number;
   summary?: string;
-  relatedProblem?: {
-    documentId: string;
-    title?: string;
-  };
+  relatedProblem?: TutorialDetail['relatedProblem'];
 }
 
 const TutorialDetails = ({
@@ -23,7 +21,7 @@ const TutorialDetails = ({
       <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground mt-2">
         <ReadTime minutes={readTimeMinutes} />
-        <RelatedProblem documentId={relatedProblem?.documentId} title={relatedProblem?.title} />
+        {relatedProblem && <RelatedProblem problem={relatedProblem} />}
       </div>
       <TutorialSummary summary={summary} />
     </div>
