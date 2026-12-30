@@ -14,6 +14,7 @@ test.describe('two executioners with different capabilities', () => {
   let world: World;
   let dispose: () => Promise<void>;
   let student: Awaited<ReturnType<typeof loginUser>>;
+  let others: Awaited<ReturnType<typeof loginUser>>[];
   let weak: ChildProcess;
   let weakLog = '';
 
@@ -25,8 +26,21 @@ test.describe('two executioners with different capabilities', () => {
       eventId,
       tests: [{ input: '', output: 'ok\n' }],
     });
-    await world.register('student', eventId);
+    for (const name of ['student', 'alice', 'bob'] as const) await world.register(name, eventId);
     return problemId;
+  };
+
+  /** Everyone can have one submission per problem running, so jobs that run together need several users and problems. */
+  const slots = async (languageId: string, title: string) => {
+    const problems = [
+      await sampleProblem(languageId, `${title}-1`),
+      await sampleProblem(languageId, `${title}-2`),
+    ];
+    return problems.flatMap((problemId) =>
+      [student, ...others].map(
+        (user) => (code: string) => submitAndWait(user.api, problemId, languageId, code),
+      ),
+    );
   };
 
   test.beforeAll(async () => {
@@ -34,6 +48,7 @@ test.describe('two executioners with different capabilities', () => {
     dispose = admin.dispose;
     world = new World(admin.api);
     student = await loginUser('student');
+    others = [await loginUser('alice'), await loginUser('bob')];
 
     weak = spawn(EXECUTIONER, [], {
       env: {
@@ -66,13 +81,9 @@ test.describe('two executioners with different capabilities', () => {
       maxCpuTime: 5,
       maxMemory: 256,
     });
-    const problemId = await sampleProblem(languageId, 'fleet-big');
+    const submits = await slots(languageId, 'fleet-big');
 
-    const runs = await Promise.all(
-      Array.from({ length: 6 }, () =>
-        submitAndWait(student.api, problemId, languageId, PROGRAMS.busyFor(3000)),
-      ),
-    );
+    const runs = await Promise.all(submits.map((submit) => submit(PROGRAMS.busyFor(3000))));
     for (const [i, r] of runs.entries()) {
       expect(r.executions[0].passed, `run ${i}: ${r.executions[0].stderr}`).toBe(true);
     }
@@ -86,7 +97,7 @@ test.describe('two executioners with different capabilities', () => {
       maxCpuTime: 2,
       maxMemory: 32,
     });
-    const problemId = await sampleProblem(languageId, 'fleet-small');
+    const submits = await slots(languageId, 'fleet-small');
 
     // Wall-clock limits need spare CPU: run a realistic load (4 jobs at a time, two rounds) instead of a burst.
     // Round-robin delivery sends the same program to different servers in different rounds.
@@ -98,11 +109,7 @@ test.describe('two executioners with different capabilities', () => {
     ];
     const rounds: Awaited<ReturnType<typeof submitAndWait>>[][] = [];
     for (let round = 0; round < 3; round++) {
-      rounds.push(
-        await Promise.all(
-          programs.map((code) => submitAndWait(student.api, problemId, languageId, code)),
-        ),
-      );
+      rounds.push(await Promise.all(programs.map((code, i) => submits[i](code))));
     }
     for (const [round, results] of rounds.entries()) {
       const [quick, slow, small, big] = results.map((r) => r.executions[0]);

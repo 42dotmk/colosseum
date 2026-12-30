@@ -80,6 +80,9 @@ function createController() {
         if (name.endsWith('/current-user')) {
           return { getCurrentUser: async () => ({ id: 1, documentId: 'user-document' }) };
         }
+        if (name.endsWith('/submission-limits')) {
+          return { getWaitReason: async () => null, isSourceTooLong: () => false };
+        }
         if (name.startsWith('../../../utils/') || name === '@colosseum/queue') return {};
         throw new Error(`Unexpected import: ${name}`);
       },
