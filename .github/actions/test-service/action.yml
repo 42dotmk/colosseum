@@ -1,0 +1,20 @@
+name: Test service image
+description: Starts a service image that was just built on this machine, with what it needs, and checks that it works
+
+inputs:
+  service:
+    description: Name of the service in docker-compose.yml (senatus, web or executioner)
+    required: true
+  image:
+    description: The image that must be running
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Start and check
+      shell: bash
+      env:
+        SERVICE: ${{ inputs.service }}
+        IMAGE: ${{ inputs.image }}
+      run: bash .github/actions/test-service/check.sh

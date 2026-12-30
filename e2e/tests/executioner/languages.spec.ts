@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getScaffold } from '../../../web/src/pages/CompetePage/starterTemplates';
 import { createAdminSession, loginUser } from '../../helpers/api';
-import { LANGUAGES, execute, executeMany } from '../../helpers/executioner';
+import { IMAGE_BASE, LANGUAGES, execute, executeMany } from '../../helpers/executioner';
 import { World, submitAndWait } from '../../helpers/world';
 
 /**
@@ -118,8 +118,7 @@ pub fn main() !void {
 type Language = keyof typeof PROGRAMS;
 
 const LIMITS = { maxCpuTime: 1, maxMemory: 256 };
-const imageName = (language: Language) =>
-  `ghcr.io/42dotmk/colosseum-executioner-${LANGUAGES.runtimes[language]}:latest`;
+const imageName = (language: Language) => `${IMAGE_BASE}${LANGUAGES.runtimes[language]}:latest`;
 
 const skipWithoutImage = (language: Language) => {
   const runtime = LANGUAGES.runtimes[language];

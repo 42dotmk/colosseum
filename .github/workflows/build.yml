@@ -99,6 +99,7 @@ jobs:
       senatus: ${{ github.event_name != 'pull_request' || steps.changes.outputs.senatus }}
       executioner: ${{ github.event_name != 'pull_request' || steps.changes.outputs.executioner }}
       runtimes: ${{ steps.runtimes.outputs.outdated }}
+      current_runtimes: ${{ steps.runtimes.outputs.current }}
 
     steps:
       - name: Checkout repository
@@ -113,21 +114,39 @@ jobs:
           filters: |
             web:
               - 'web/**'
-              - '.github/workflows/**'
+              - 'docker-compose.yml'
+              - '.github/**'
             senatus:
               - 'senatus/**'
               - 'lib/**'
               - '.dockerignore'
+              - 'docker-compose.yml'
+              - '.github/**'
             executioner:
               - 'executioner/**'
               - '!executioner/runtimes/**'
+              - 'docker-compose.yml'
+              - '.github/**'
+            runtime_tests:
+              - 'executioner/**'
+              - '!executioner/runtimes/**'
+              - '.github/**'
+              - 'e2e/package*.json'
+              - 'e2e/playwright.runtimes.config.ts'
+              - 'e2e/helpers/**'
+              - 'e2e/tests/executioner/languages.spec.ts'
+              - 'scripts/build-executioner.js'
+              - 'senatus/seed/interactive/**'
+              - 'web/src/pages/CompetePage/starterTemplates.ts'
 
       - name: Find outdated runtimes
         id: runtimes
         env:
+          TEST_CURRENT: ${{ steps.changes.outputs.runtime_tests }}
           REBUILD_ALL: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
         run: |
           outdated=()
+          current=()
           for dir in executioner/runtimes/languages/*/; do
             runtime=$(basename "$dir")
             source=$(git rev-parse HEAD:executioner/runtimes/shared "HEAD:${dir%/}" HEAD:.github/workflows/build-push-docker-image.yml | sha256sum | cut -c1-16)
@@ -136,9 +155,12 @@ jobs:
             echo "$runtime: source $source, published $published"
             if [ "$REBUILD_ALL" = true ] || [ "$source" != "$published" ]; then
               outdated+=("{\"runtime\":\"$runtime\",\"source\":\"$source\"}")
+            elif [ "$TEST_CURRENT" = true ]; then
+              current+=("\"$runtime\"")
             fi
           done
           echo "outdated=[$(IFS=,; echo "${outdated[*]}")]" >> "$GITHUB_OUTPUT"
+          echo "current=[$(IFS=,; echo "${current[*]}")]" >> "$GITHUB_OUTPUT"
 
   senatus:
     name: Senatus
@@ -153,6 +175,7 @@ jobs:
       docker-file-path: ./senatus/Dockerfile
       image-name: ghcr.io/42dotmk/colosseum-senatus
       docker-tags: ghcr.io/42dotmk/colosseum-senatus:latest
+      service: senatus
 
   web:
     name: Web (Production)
@@ -167,6 +190,7 @@ jobs:
       docker-file-path: ./web/Dockerfile
       image-name: ghcr.io/42dotmk/colosseum-web
       docker-tags: ghcr.io/42dotmk/colosseum-web:latest
+      service: web
       docker-build-args: VITE_SENATUS_URL=https://senatus.colosseum.dev
 
   web_dev:
@@ -182,6 +206,7 @@ jobs:
       docker-file-path: ./web/Dockerfile
       image-name: ghcr.io/42dotmk/colosseum-web
       docker-tags: ghcr.io/42dotmk/colosseum-web:dev
+      service: web
       tag-suffix: -dev
       docker-build-args: VITE_SENATUS_URL=https://senatus-dev.colosseum.dev
 
@@ -198,6 +223,7 @@ jobs:
       docker-file-path: ./executioner/Dockerfile
       image-name: ghcr.io/42dotmk/colosseum-executioner
       docker-tags: ghcr.io/42dotmk/colosseum-executioner:latest
+      service: executioner
 
   runtime:
     name: Runtime (${{ matrix.runtime }})
@@ -218,3 +244,29 @@ jobs:
       docker-tags: ghcr.io/42dotmk/colosseum-executioner-${{ matrix.runtime }}:latest
       docker-labels: colosseum.source=${{ matrix.source }}
       runtime: ${{ matrix.runtime }}
+
+  published_runtime:
+    name: Published runtime (${{ matrix.runtime }})
+    needs: [executioner_tests, find_modified_files]
+    if: needs.find_modified_files.outputs.current_runtimes != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: ${{ fromJSON(needs.find_modified_files.outputs.current_runtimes) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Pull runtime image
+        env:
+          IMAGE: ghcr.io/42dotmk/colosseum-executioner-${{ matrix.runtime }}:latest
+        run: docker pull --quiet "$IMAGE"
+
+      - name: Test runtime image
+        uses: ./.github/actions/test-runtime
+        with:
+          runtime: ${{ matrix.runtime }}
