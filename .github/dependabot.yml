@@ -1,0 +1,136 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /
+      - /e2e
+      - /lib/queue
+      - /lsp-proxy
+      - /web
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: build(deps)
+    groups:
+      eslint:
+        patterns:
+          - eslint
+          - '@eslint/*'
+      react:
+        patterns:
+          - react
+          - react-dom
+          - '@types/react'
+          - '@types/react-dom'
+      tailwind:
+        patterns:
+          - tailwindcss
+          - '@tailwindcss/postcss'
+      npm:
+        group-by: dependency-name
+        patterns:
+          - '*'
+    ignore:
+      - dependency-name: typescript
+        versions:
+          - '>=6.1.0'
+      - dependency-name: monaco-editor
+
+  - package-ecosystem: npm
+    directory: /senatus
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build(deps)
+    groups:
+      strapi:
+        patterns:
+          - '@strapi/*'
+    ignore:
+      - dependency-name: typescript
+        versions:
+          - '>=6.1.0'
+      - dependency-name: react
+        update-types:
+          - version-update:semver-major
+      - dependency-name: react-dom
+        update-types:
+          - version-update:semver-major
+      - dependency-name: react-router-dom
+        update-types:
+          - version-update:semver-major
+      - dependency-name: styled-components
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: npm
+    directory: /executioner/runtimes/languages/nodejs
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build(deps)
+
+  - package-ecosystem: gomod
+    directory: /executioner
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build(deps)
+
+  - package-ecosystem: docker
+    directories:
+      - /executioner
+      - /executioner/runtimes/languages/csharp
+      - /executioner/runtimes/languages/gcc
+      - /executioner/runtimes/languages/golang
+      - /executioner/runtimes/languages/java
+      - /executioner/runtimes/languages/nodejs
+      - /executioner/runtimes/languages/python
+      - /executioner/runtimes/languages/rust
+      - /executioner/runtimes/languages/zig
+      - /senatus
+      - /web
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: build(deps)
+    groups:
+      docker:
+        group-by: dependency-name
+        patterns:
+          - '*'
+    ignore:
+      - dependency-name: node
+        update-types:
+          - version-update:semver-major
+      - dependency-name: dotnet/sdk
+        update-types:
+          - version-update:semver-major
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build(deps)
+    ignore:
+      - dependency-name: postgres
+        update-types:
+          - version-update:semver-major
+      - dependency-name: 42dotmk/*
+
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/test-runtime
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci(deps)
+    groups:
+      actions:
+        group-by: dependency-name
+        patterns:
+          - '*'
