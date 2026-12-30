@@ -52,6 +52,10 @@
     "typescript": "~6.0.3",
     "vite": "^8.4.6"
   },
+  "overrides": {
+    "dompurify": "^3.5.2",
+    "postcss-selector-parser": "^6.1.6"
+  },
   "typeCoverage": {
     "atLeast": 100,
     "cache": true,
