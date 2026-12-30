@@ -153,7 +153,10 @@ test.describe('participant experience in the browser', () => {
     await expect(page.getByRole('button', { name: 'clangd', exact: true })).toBeVisible({
       timeout: 20_000,
     });
-    await setEditorCode(page, '#include <iostream>\nint main() { int x = "oops"; return 0 }\n');
+    await setEditorCode(
+      page,
+      '// Збир на два броја\n#include <iostream>\nint main() { int збир = "oops"; return 0 }\n',
+    );
     await expect(page.locator('.squiggly-error, .cdr.squiggly-error').first()).toBeVisible({
       timeout: 20_000,
     });
