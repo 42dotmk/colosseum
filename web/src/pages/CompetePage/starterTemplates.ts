@@ -491,7 +491,7 @@ const isCompleteProgram = (codeName: string | undefined, code: string): boolean 
       return !/\bsolve\b/.test(source) || /\bstdin\b|\breadline\b|\breadFileSync\b/.test(source);
     case 'csharp':
       return (
-        !/\bSolve\s*\(/.test(source) ||
+        !/\bstatic\b[^;{}()]*\bSolve\s*\(/.test(source) ||
         /\bstatic\b[^;{}()]*\bMain\s*\(|\bConsole\s*\.\s*(?:Read|In\b|OpenStandardInput)/.test(
           source,
         )

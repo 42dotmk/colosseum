@@ -33,7 +33,8 @@ const ALIASES: Record<string, Language> = {
 
 export const findLanguage = (codeName: string | undefined | null): Language | undefined => {
   const name = (codeName ?? '').trim().toLowerCase();
-  return Object.hasOwn(RUNTIMES, name) ? (name as Language) : ALIASES[name];
+  if (Object.hasOwn(RUNTIMES, name)) return name as Language;
+  return Object.hasOwn(ALIASES, name) ? ALIASES[name] : undefined;
 };
 
 export const imageOf = (language: Language) => RUNTIMES[language];

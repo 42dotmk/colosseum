@@ -181,10 +181,10 @@ test('java runs the class that has main, whatever it is called', async () => {
     `class Solution { ${main} }`,
     `// public class Old {\n/* public class Older { */ class Main { String s = "} public class X {"; ${main} }`,
     `class Program { public static class Node {} ${main} }`,
-    `class Helper { int x; } public final class Answer { ${main} }`,
+    `class Helper { static void main(int x) { } } public final class Answer { ${main} }`,
     `public record Point(int x) { ${main} }`,
     `package contest.day1; public class Main { ${main} }`,
-    'void main() { System.out.println("ok"); }',
+    'public void main() { System.out.println("ok"); } class Helper { }',
   ];
   const runs = await Promise.all(
     programs.map((code) => execute(code, { ...LIMITS, language: 'java' })),
@@ -241,6 +241,7 @@ test.describe('languages in the platform', () => {
         csharp: [
           PROGRAMS.csharp.sum,
           'Console.WriteLine(Solve(Console.ReadLine()!)); int Solve(string s) => s.Length;',
+          'Console.WriteLine(Solve()); int Solve() => 42;',
           'class P { static void Main() { } }',
         ],
         java: [PROGRAMS.java.sum, 'void main() { IO.println(solve()); } int solve() { return 1; }'],
