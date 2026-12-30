@@ -647,6 +647,20 @@ export interface ApiProblemProblem extends Struct.CollectionTypeSchema {
       Schema.Attribute.DefaultTo<'public_only_live'>;
     locale: Schema.Attribute.String;
     localizations: Schema.Attribute.Relation<'oneToMany', 'api::problem.problem'>;
+    maxCpuTime: Schema.Attribute.Float &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 0.1;
+        },
+        number
+      >;
+    maxMemory: Schema.Attribute.Integer &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 16;
+        },
+        number
+      >;
     points: Schema.Attribute.Integer &
       Schema.Attribute.SetMinMax<
         {

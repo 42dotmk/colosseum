@@ -99,6 +99,8 @@ export interface ProblemRow {
   points?: number;
   isInteractive?: boolean;
   isSnapshot?: boolean;
+  maxCpuTime?: number | null;
+  maxMemory?: number | null;
   snapshotSource?: { documentId: string };
   testCases: TestCaseRow[];
 }

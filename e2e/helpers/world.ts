@@ -80,12 +80,16 @@ export class World {
     tests?: TestCaseSpec[];
     interactive?: { interactorSource: string; checkerSource?: string };
     description?: string;
+    maxCpuTime?: number;
+    maxMemory?: number;
   }) {
     const res = await this.admin.post('/api/problems?status=published', {
       data: {
         title: opts.title,
         description: opts.description ?? `# ${opts.title}\n\nCreated by the e2e suite.`,
         points: opts.points ?? 100,
+        maxCpuTime: opts.maxCpuTime,
+        maxMemory: opts.maxMemory,
         ...(opts.eventId ? { event: opts.eventId } : {}),
         ...(opts.interactive
           ? {

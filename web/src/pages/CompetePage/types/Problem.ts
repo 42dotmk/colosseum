@@ -12,6 +12,9 @@ export interface Problem {
   description: string;
   slug: string;
   points: number;
+  /** seconds and MB for every test case; the defaults of the language apply when empty */
+  maxCpuTime?: number | null;
+  maxMemory?: number | null;
   isInteractive?: boolean;
   interactorSource?: string;
   checkerSource?: string;

@@ -7,6 +7,8 @@ type ProblemLike = {
   title?: string;
   description?: string;
   points?: number;
+  maxCpuTime?: number;
+  maxMemory?: number;
   leaderboardVisibilityMode?: 'public_only_live' | 'full_live';
   isInteractive?: boolean;
   interactorSource?: string;
@@ -135,6 +137,8 @@ const createProblemSnapshot = async (
       title: problem.title,
       description: problem.description,
       points: problem.points,
+      maxCpuTime: problem.maxCpuTime,
+      maxMemory: problem.maxMemory,
       leaderboardVisibilityMode: problem.leaderboardVisibilityMode,
       isInteractive: !!problem.isInteractive,
       interactorSource: problem.interactorSource,

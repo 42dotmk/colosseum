@@ -114,6 +114,8 @@ test('views: hidden and locked test data and judge sources never get out', () =>
   const problem = {
     documentId: 'p',
     title: 'Sum',
+    maxCpuTime: 0.5,
+    maxMemory: null,
     interactorSource: 'SECRET',
     checkerSource: 'SECRET',
     newAttribute: 'SECRET',
@@ -145,6 +147,7 @@ test('views: hidden and locked test data and judge sources never get out', () =>
     views[0].testCases.map((entry) => entry.documentId),
     ['visible', 'hidden'],
   );
+  assert.deepEqual([views[0].maxCpuTime, views[0].maxMemory], [0.5, null]);
   assert.equal(views[1].executions.length, 2);
   assert.equal(views[0].testCases[0].output, '2');
 });
