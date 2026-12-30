@@ -58,9 +58,21 @@ func (e *Executor) PrepareImages(ctx context.Context) error {
 	return nil
 }
 
+// PrepareImage does the same for one language.
+func (e *Executor) PrepareImage(ctx context.Context, name string) error {
+	language, ok := languages.Find(name)
+	if !ok {
+		return fmt.Errorf("Language %s is not supported", name)
+	}
+	return e.prepareImage(ctx, e.image(language))
+}
+
 func (e *Executor) prepareImage(ctx context.Context, image string) error {
 	version, err := e.imageVersion(ctx, image)
 	if err != nil {
+		if !errdefs.IsNotFound(err) {
+			return err
+		}
 		log.Printf("Pulling %s", image)
 		if err := e.pull(ctx, image); err != nil {
 			return fmt.Errorf("cannot pull %s (LANGUAGES sets which languages this server needs): %w", image, err)

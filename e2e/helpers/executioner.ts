@@ -9,6 +9,9 @@ export const EXECUTIONER_DIR = path.resolve(import.meta.dirname, '../../executio
 /** built by `npm run dev` or `npm run build:executioner` */
 export const EXECUTIONER = path.join(EXECUTIONER_DIR, 'bin/executioner');
 
+/** the same setting and default as in the executioner */
+export const IMAGE_BASE = process.env.IMAGE_BASE || 'ghcr.io/42dotmk/colosseum-executioner-';
+
 type Registry = { runtimes: Record<string, string>; aliases: Record<string, string> };
 export const LANGUAGES = JSON.parse(
   fs.readFileSync(path.join(EXECUTIONER_DIR, 'internal/languages/languages.json'), 'utf8'),

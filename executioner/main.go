@@ -61,6 +61,9 @@ func runFile(ctx context.Context, docker *executor.Executor, path string) error 
 	if err := json.Unmarshal(text, &job); err != nil {
 		return err
 	}
+	if err := docker.PrepareImage(ctx, job.Options.Language); err != nil {
+		return err
+	}
 	results, err := docker.Execute(ctx, job)
 	if err != nil {
 		return err
