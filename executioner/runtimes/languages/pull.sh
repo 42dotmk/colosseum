@@ -1,7 +1,7 @@
-dirs=($(find . -mindepth 1 -maxdepth 1 -type d))
-for dir in "${dirs[@]}"; do
-  image_name="${dir#./}"
-  echo "Pulling $dir";
-  echo docker pull ghcr.io/42dotmk/colosseum-executioner-${image_name}:latest;
-  docker pull ghcr.io/42dotmk/colosseum-executioner-${image_name}:latest;
+#!/bin/bash
+# Downloads the runtime images. Usage: pull.sh [runtime...], all of them by default
+cd "$(dirname "$0")" || exit 1
+[ $# -gt 0 ] || set -- $(ls -d */ | tr -d /)
+for runtime in "$@"; do
+  docker pull "ghcr.io/42dotmk/colosseum-executioner-$runtime:latest" || exit 1
 done

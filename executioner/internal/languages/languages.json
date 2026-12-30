@@ -1,0 +1,22 @@
+{
+  "runtimes": {
+    "c": "gcc",
+    "cpp": "gcc",
+    "csharp": "csharp",
+    "go": "golang",
+    "java": "java",
+    "javascript": "nodejs",
+    "python": "python",
+    "rust": "rust",
+    "typescript": "nodejs",
+    "zig": "zig"
+  },
+  "aliases": {
+    "c++": "cpp",
+    "cxx": "cpp",
+    "gcc": "cpp",
+    "c#": "csharp",
+    "golang": "go",
+    "nodejs": "javascript"
+  }
+}

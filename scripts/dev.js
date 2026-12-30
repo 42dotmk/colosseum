@@ -5,7 +5,8 @@
  * Starts RabbitMQ + Postgres (docker), then senatus (Strapi), executioner,
  * lsp-proxy (clangd) and the web frontend, with prefixed logs. Ctrl+C stops all.
  *
- * Env overrides: SEED_FIRST_EVENT_START, SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD.
+ * Env overrides: SEED_FIRST_EVENT_START, SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD,
+ * LANGUAGES (default cpp; for example cpp,python or all, see executioner/internal/languages/languages.json).
  */
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -108,36 +109,53 @@ if (!fs.existsSync(path.join(root, 'lib/queue/node_modules')))
   run(npm, ['install'], path.join(root, 'lib/queue'));
 if (!fs.existsSync(path.join(root, 'lib/queue/dist')))
   run(npm, ['run', 'build'], path.join(root, 'lib/queue'));
-for (const d of ['senatus', 'executioner', 'lsp-proxy', 'web']) {
+for (const d of ['senatus', 'lsp-proxy', 'web']) {
   if (!fs.existsSync(path.join(root, d, 'node_modules'))) {
     say(`npm install in ${d}`);
     run(npm, ['install'], path.join(root, d));
   }
 }
 
-// ---------------------------------------------------------------- executioner image
-// The entrypoint is baked into the image, so rebuild whenever the runtime files change.
-const image = 'ghcr.io/42dotmk/colosseum-executioner-gcc:latest';
-const gccDir = path.join(root, 'executioner/runtimes/languages/gcc');
-const runtimeHash = crypto.createHash('sha256');
-for (const f of fs.readdirSync(gccDir).sort()) {
-  runtimeHash
-    .update(f)
-    .update(fs.readFileSync(path.join(gccDir, f)).toString().replace(/\r\n/g, '\n'));
-}
-const wantedHash = runtimeHash.digest('hex').slice(0, 16);
-const currentHash = spawnSync(
-  'docker',
-  ['image', 'inspect', image, '--format', '{{ index .Config.Labels "colosseum.runtime-hash" }}'],
-  { encoding: 'utf8' },
-).stdout?.trim();
-if (currentHash !== wantedHash) {
-  say('building C++ runtime image (first run or runtime files changed)');
-  run(
+// ---------------------------------------------------------------- executioner and its images
+if (run(process.execPath, ['scripts/build-executioner.js']).status !== 0)
+  die('building the executioner failed');
+// The scripts are baked into the images, so rebuild whenever the runtime files change.
+const { runtimes, aliases } = JSON.parse(
+  fs.readFileSync(path.join(root, 'executioner/internal/languages/languages.json'), 'utf8'),
+);
+const names = (process.env.LANGUAGES || 'cpp').split(',').map((name) => name.trim().toLowerCase());
+// The seeded course is in C++, so that is always one of them
+const languages = names.includes('all')
+  ? Object.keys(runtimes)
+  : [...new Set(['cpp', ...names.filter(Boolean).map((name) => aliases[name] ?? name)])];
+const unknown = languages.filter((name) => !Object.hasOwn(runtimes, name));
+if (unknown.length > 0) die(`LANGUAGES contains an unknown language: ${unknown.join()}`);
+const LANGUAGES = languages.join();
+const runtimesDir = path.join(root, 'executioner/runtimes');
+for (const runtime of new Set(languages.map((name) => runtimes[name]))) {
+  const image = `ghcr.io/42dotmk/colosseum-executioner-${runtime}:latest`;
+  const runtimeHash = crypto.createHash('sha256');
+  for (const dir of ['shared', `languages/${runtime}`]) {
+    const entries = fs.readdirSync(path.join(runtimesDir, dir), { withFileTypes: true });
+    const files = entries.filter((entry) => entry.isFile()).map((entry) => entry.name);
+    for (const f of files.sort()) {
+      runtimeHash
+        .update(f)
+        .update(fs.readFileSync(path.join(runtimesDir, dir, f), 'utf8').replace(/\r\n/g, '\n'));
+    }
+  }
+  const wantedHash = runtimeHash.digest('hex').slice(0, 16);
+  const currentHash = spawnSync(
     'docker',
-    ['build', '-t', image, '--label', `colosseum.runtime-hash=${wantedHash}`, '.'],
-    gccDir,
-  );
+    ['image', 'inspect', image, '--format', '{{ index .Config.Labels "colosseum.runtime-hash" }}'],
+    { encoding: 'utf8' },
+  ).stdout?.trim();
+  if (currentHash !== wantedHash) {
+    say(`building the ${runtime} runtime image (first run or runtime files changed)`);
+    const label = `colosseum.runtime-hash=${wantedHash}`;
+    const dockerfile = `languages/${runtime}/Dockerfile`;
+    run('docker', ['build', '-t', image, '--label', label, '-f', dockerfile, '.'], runtimesDir);
+  }
 }
 
 // ---------------------------------------------------------------- clangd check
@@ -175,8 +193,9 @@ const start = (name, cmd, args, cwd, env = {}) => {
 start('senatus', npm, ['run', 'develop'], 'senatus', {
   SEED_DEV_DATA: process.env.SEED_DEV_DATA ?? 'true',
   AUTH_ENABLED: process.env.AUTH_ENABLED ?? 'true',
+  LANGUAGES,
 });
-start('executioner', npm, ['start'], 'executioner');
+start('executioner', path.join('bin', 'executioner'), [], 'executioner', { LANGUAGES });
 if (lspAvailable) start('lsp', npm, ['start'], 'lsp-proxy');
 start('web', npm, ['run', 'dev'], 'web');
 

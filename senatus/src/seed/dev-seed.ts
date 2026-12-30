@@ -3,7 +3,7 @@ import type { StrapiInstance } from '../utils/types';
  * Local development seed. Enabled with SEED_DEV_DATA=true (see senatus/.env.example).
  * Idempotent: safe to run on every bootstrap.
  *
- * Seeds: Strapi admin, participant users, the C++ language and the
+ * Seeds: Strapi admin, participant users, the judged languages (LANGUAGES, default C++) and the
  * C++ course homework as one event per lecture (first event starts at
  * SEED_FIRST_EVENT_START, default 2027-01-12 21:00 CET, each next one 14 days later).
  */
@@ -83,23 +83,39 @@ const seedUsers = async (strapi: StrapiInstance) => {
   return users;
 };
 
-const seedLanguage = async (strapi: StrapiInstance) => {
-  const existing = await strapi
-    .documents('api::language.language')
-    .findMany({ filters: { codeName: 'cpp' } });
-  if (existing.length) return existing[0];
-  const language = await strapi.documents('api::language.language').create({
-    data: {
-      name: 'C++ (GCC)',
-      codeName: 'cpp',
-      entrypoint: 'main.cpp',
-      defaultMaxCpuTime: 5,
-      defaultMaxMemory: 256,
-    },
-    status: 'published',
-  });
-  log('created language C++');
-  return language;
+// codeName as in executioner/internal/languages/languages.json
+const LANGUAGES = [
+  { codeName: 'cpp', name: 'C++ (GCC)', entrypoint: 'main.cpp' },
+  { codeName: 'c', name: 'C (GCC)', entrypoint: 'main.c' },
+  { codeName: 'python', name: 'Python', entrypoint: 'main.py' },
+  { codeName: 'javascript', name: 'JavaScript (Node.js)', entrypoint: 'main.js' },
+  { codeName: 'typescript', name: 'TypeScript (Node.js)', entrypoint: 'main.ts' },
+  { codeName: 'java', name: 'Java', entrypoint: 'Program.java' },
+  { codeName: 'csharp', name: 'C# (.NET)', entrypoint: 'Program.cs' },
+  { codeName: 'go', name: 'Go', entrypoint: 'main.go' },
+  { codeName: 'rust', name: 'Rust', entrypoint: 'main.rs' },
+  { codeName: 'zig', name: 'Zig', entrypoint: 'main.zig' },
+];
+
+/** Creates the languages in LANGUAGES (always C++, which the course uses) and returns C++. */
+const seedLanguages = async (strapi: StrapiInstance) => {
+  const wanted = (process.env.LANGUAGES || 'cpp').split(',').map((name) => name.trim());
+  let cpp: any;
+  for (const language of LANGUAGES) {
+    const { codeName } = language;
+    if (codeName !== 'cpp' && !wanted.includes(codeName) && !wanted.includes('all')) continue;
+    const documents = strapi.documents('api::language.language');
+    let document = await documents.findFirst({ filters: { codeName } });
+    if (!document) {
+      document = await documents.create({
+        data: { ...language, defaultMaxCpuTime: 5, defaultMaxMemory: 256 },
+        status: 'published',
+      });
+      log(`created language ${language.name}`);
+    }
+    if (codeName === 'cpp') cpp = document;
+  }
+  return cpp;
 };
 
 const STARTER = `#include <iostream>
@@ -254,7 +270,7 @@ export const runDevSeed = async (strapi: StrapiInstance) => {
   log('seeding development data');
   await seedAdmin(strapi);
   const users = await seedUsers(strapi);
-  const language = await seedLanguage(strapi);
+  const language = await seedLanguages(strapi);
   await seedCourse(strapi, language, users);
   log('done');
 };

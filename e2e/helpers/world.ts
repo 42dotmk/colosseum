@@ -21,12 +21,20 @@ export class World {
     return id;
   }
 
-  async language(opts: { name?: string; maxCpuTime?: number; maxMemory?: number } = {}) {
+  async language(
+    opts: {
+      name?: string;
+      codeName?: string;
+      entrypoint?: string;
+      maxCpuTime?: number;
+      maxMemory?: number;
+    } = {},
+  ) {
     const res = await this.admin.post('/api/languages?status=published', {
       data: {
         name: opts.name ?? 'C++ (e2e)',
-        codeName: 'cpp',
-        entrypoint: 'main.cpp',
+        codeName: opts.codeName ?? 'cpp',
+        entrypoint: opts.entrypoint ?? 'main.cpp',
         defaultMaxCpuTime: opts.maxCpuTime ?? 5,
         defaultMaxMemory: opts.maxMemory ?? 256,
       },

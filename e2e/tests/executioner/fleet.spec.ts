@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createAdminSession, loginUser, sleep } from '../../helpers/api';
-import { EXECUTIONER_DIR, PROGRAMS, TSX } from '../../helpers/executioner';
+import { EXECUTIONER, PROGRAMS } from '../../helpers/executioner';
 import { World, submitAndWait } from '../../helpers/world';
 
 /**
@@ -35,16 +35,15 @@ test.describe('two executioners with different capabilities', () => {
     world = new World(admin.api);
     student = await loginUser('student');
 
-    weak = spawn(process.execPath, [TSX, 'index.ts'], {
-      cwd: EXECUTIONER_DIR,
+    weak = spawn(EXECUTIONER, [], {
       env: {
         ...process.env,
+        LANGUAGES: 'cpp',
         EXECUTOR_NAME: 'weak',
         MAX_EXECUTION_TIME: '2',
         MEMORY_LIMIT_PER_EXECUTION: '64m',
         MAX_JOB_WAIT_SECONDS: '25',
         PREFETCH_COUNT: '2',
-        WORKDIR: '_work-weak',
       },
     });
     weak.stdout!.on('data', (d) => (weakLog += d.toString()));
@@ -132,7 +131,7 @@ test.describe('two executioners with different capabilities', () => {
     });
     expect(r.executions[0].passed).toBe(false);
     expect(r.executions[0].stderr).toContain(
-      'No execution server can satisfy the limits of this problem (30s, 256MB)',
+      'No execution server can satisfy the limits of this problem (cpp, 30s, 256MB)',
     );
     expect(Date.now() - started).toBeLessThan(120_000);
   });

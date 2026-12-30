@@ -7,8 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const EXEC = path.resolve(import.meta.dirname, '../../executioner');
-const TSX = path.join(EXEC, 'node_modules/tsx/dist/cli.mjs');
+const EXECUTIONER = path.resolve(import.meta.dirname, '../../executioner/bin/executioner');
 
 const run = (code, request, env = {}) => {
   const job = {
@@ -19,14 +18,12 @@ const run = (code, request, env = {}) => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'probe-')), 'job.json');
   fs.writeFileSync(file, JSON.stringify(job));
   const t0 = Date.now();
-  const out = execFileSync(process.execPath, [TSX, 'tools/exec-cli.ts', file], {
-    cwd: EXEC,
+  const out = execFileSync(EXECUTIONER, ['run', file], {
     env: { ...process.env, MAX_EXECUTION_TIME: '60', MEMORY_LIMIT_PER_EXECUTION: '2G', ...env },
     encoding: 'utf8',
     maxBuffer: 1e7,
   });
-  const line = out.split('\n').find((l) => l.startsWith('RESULT_JSON:'));
-  const [r] = JSON.parse(line.slice(12));
+  const [r] = JSON.parse(out);
   return { ...r, wall: Date.now() - t0 };
 };
 

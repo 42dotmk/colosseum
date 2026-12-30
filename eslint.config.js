@@ -113,7 +113,6 @@ export default defineConfig([
   {
     files: [
       'senatus/**/*.{js,ts}',
-      'executioner/**/*.{js,ts}',
       'lib/queue/**/*.{js,ts}',
       'lsp-proxy/**/*.{js,ts}',
       'e2e/**/*.{js,ts}',
