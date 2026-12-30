@@ -8,10 +8,13 @@ if (RUNTIME && !Object.values(LANGUAGES.runtimes).includes(RUNTIME)) {
 }
 
 // Tests of images that are not there are skipped, so without any image nothing would be tested
-const images = execFileSync('docker', ['images', '--format', '{{.Repository}}'], {
+const images = execFileSync('docker', ['images', '--format', '{{.Repository}}:{{.Tag}}'], {
   encoding: 'utf8',
 });
-if (!images.split(/\r?\n/).some((image) => image.startsWith(IMAGE_BASE))) {
+const present = images.split(/\r?\n/);
+if (
+  !Object.values(LANGUAGES.runtimes).some((name) => present.includes(`${IMAGE_BASE}${name}:latest`))
+) {
   throw new Error(
     'There are no runtime images: run npm run runtimes:pull or npm run runtimes:build',
   );

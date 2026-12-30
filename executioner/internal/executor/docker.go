@@ -70,6 +70,9 @@ func (e *Executor) PrepareImage(ctx context.Context, name string) error {
 func (e *Executor) prepareImage(ctx context.Context, image string) error {
 	version, err := e.imageVersion(ctx, image)
 	if err != nil {
+		if !errdefs.IsNotFound(err) {
+			return err
+		}
 		log.Printf("Pulling %s", image)
 		if err := e.pull(ctx, image); err != nil {
 			return fmt.Errorf("cannot pull %s (LANGUAGES sets which languages this server needs): %w", image, err)

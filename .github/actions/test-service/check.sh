@@ -47,25 +47,36 @@ start_rabbitmq() {
   wait_for 90 RabbitMQ logged rabbitmq 'Server startup complete'
 }
 
-# Without this Compose would pull the published image and that would be tested instead
-docker image inspect "$IMAGE" >/dev/null
+# Never pulls: the published image would be tested instead
+start_service() { docker compose up -d --no-deps --pull never "$SERVICE"; }
+
+# usage: consumed <queue...>
+consumed() {
+  local queues queue
+  queues=$(docker compose exec -T rabbitmq rabbitmqctl -q list_queues name consumers)
+  for queue in "$@"; do
+    grep -qE "^$queue[[:space:]]+[1-9]" <<< "$queues" || return 1
+  done
+}
+
+built=$(docker image inspect --format '{{.Id}}' "$IMAGE")
 
 case "$SERVICE" in
   senatus)
     docker compose up -d --quiet-pull db
     start_rabbitmq
     wait_for 60 database docker compose exec -T db pg_isready -h 127.0.0.1 -U strapi
-    docker compose up -d --no-deps senatus
+    start_service
     wait_for 120 Senatus curl -fsS --max-time 5 http://localhost:1337/_health
-    wait_for 10 'Senatus on the queue' logged "$SERVICE" 'Connected to RabbitMQ'
+    wait_for 20 'Senatus on the queue' consumed results
     page http://localhost:1337/admin '<div id="strapi"'
     page http://localhost:1337/api/tutorials "What's Colosseum"
     ;;
   web)
-    docker compose up -d --no-deps web
+    start_service
     wait_for 30 web curl -fsS --max-time 5 http://localhost:3333/
     page http://localhost:3333/events/any '<div id="root"'
-    script=$(curl -fsS http://localhost:3333/ | grep -oE '/assets/[^"]+\.js' | head -1)
+    script=$(curl -fsS http://localhost:3333/ | grep -oE '/assets/[^"]+\.js' | sed -n 1p)
     [ -n "$script" ]
     curl -fsSI "http://localhost:3333$script" | grep -i '^content-type:.*javascript'
     ;;
@@ -75,8 +86,8 @@ case "$SERVICE" in
     docker buildx build --quiet --load --cache-from "type=registry,ref=$python" --tag "$python" \
       --file executioner/runtimes/languages/python/Dockerfile executioner/runtimes
     start_rabbitmq
-    docker compose up -d --no-deps executioner
-    wait_for 60 'executioner on the queue' logged "$SERVICE" 'Connected to RabbitMQ'
+    start_service
+    wait_for 60 'executioner on the queue' consumed execution executioner.python
     ;;
   *)
     echo "Unknown service: $SERVICE"
@@ -85,4 +96,4 @@ case "$SERVICE" in
 esac
 
 container=$(docker compose ps --quiet "$SERVICE")
-[ "$(docker inspect --format '{{.Config.Image}} {{.State.Running}} {{.RestartCount}}' "$container")" = "$IMAGE true 0" ]
+[ "$(docker inspect --format '{{.Image}} {{.State.Running}} {{.RestartCount}}' "$container")" = "$built true 0" ]
