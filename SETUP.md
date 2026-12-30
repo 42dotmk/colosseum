@@ -68,8 +68,8 @@ sets are described in `runtimes/shared/entrypoint.sh`), and add it to `execution
 
 Every problem can have its own time (`maxCpuTime`, seconds, fractions allowed) and memory (`maxMemory`, MB) limit in Strapi. They
 hold for every test case on its own and for all languages. A problem without them uses the defaults of the language
-(`defaultMaxCpuTime`, `defaultMaxMemory`), and a language without defaults uses `DEFAULT_EXECUTION_TIME` /
-`DEFAULT_EXECUTION_MEMORY` on Senatus. Senatus sends the limits with every job.
+(`defaultMaxCpuTime`, `defaultMaxMemory`), and a language without defaults uses `DEFAULT_EXECUTION_TIME`
+(5 seconds) and `DEFAULT_EXECUTION_MEMORY` (256 MB) on Senatus. Senatus sends the limits with every job.
 
 You can run several executioners on the same queue with different capabilities. An executioner only runs a job whose limits it
 can fully give; otherwise it passes the job on to another one (so a weak server never silently shortens a limit), and a job that

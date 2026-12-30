@@ -9,7 +9,7 @@ export const executionLimits = (problem: Limits, language: LanguageDefaults) => 
   maxCpuTime:
     problem.maxCpuTime ??
     language.defaultMaxCpuTime ??
-    Number(process.env.DEFAULT_EXECUTION_TIME ?? 10),
+    Number(process.env.DEFAULT_EXECUTION_TIME ?? 5),
   maxMemory:
     problem.maxMemory ??
     language.defaultMaxMemory ??
