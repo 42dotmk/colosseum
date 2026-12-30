@@ -381,9 +381,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
           setCode(restoredCode ?? restoredScaffold.visible);
         }
 
-        if (!isViewMode) {
-          await fetchSubmissions(true);
-        }
+        await fetchSubmissions(true);
       } catch (err) {
         console.error('Failed to load problem:', err);
         setError('Failed to load problem');
@@ -393,7 +391,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
     };
 
     fetchData();
-  }, [problemId, isViewMode, isTrainingMode, draftStorageKey, getLastLanguage, getDraft]);
+  }, [problemId, isTrainingMode, draftStorageKey, getLastLanguage, getDraft]);
 
   useEffect(() => {
     if (starterAppliedRef.current || initialCodeLoadedRef.current || !selectedLanguageObject) {
@@ -477,14 +475,6 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
   }, [isTrainingMode, previousProblem, nextProblem, navigate]);
 
   useEffect(() => {
-    if (isViewMode) {
-      if (pollingIntervalRef.current) {
-        clearInterval(pollingIntervalRef.current);
-        pollingIntervalRef.current = null;
-      }
-      return;
-    }
-
     if (submissions.length === 0) {
       if (pollingIntervalRef.current) {
         clearInterval(pollingIntervalRef.current);
@@ -546,7 +536,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
         pollingIntervalRef.current = null;
       }
     };
-  }, [submissions, executionIdsBySubmission, executionOverrides, toast, isViewMode]);
+  }, [submissions, executionIdsBySubmission, executionOverrides, toast]);
 
   const handleLanguageChange = (nextLanguageId: string) => {
     if (!nextLanguageId || nextLanguageId === currentLanguage) {
@@ -730,7 +720,6 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
 
       <div className="flex-1 grid grid-cols-1 auto-rows-[70vh] gap-3 min-h-0 md:grid-cols-2 md:auto-rows-auto">
         <LeftPanel
-          isViewMode={isViewMode}
           problemDescription={problem.description}
           isInteractiveProblem={isInteractiveProblem}
           limits={limits}
