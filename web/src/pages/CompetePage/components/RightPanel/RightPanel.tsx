@@ -48,7 +48,7 @@ const LSP_BADGE_META: Record<LspBadgeStatus, LspBadgeMeta> = {
   },
   connecting: {
     label: 'clangd…',
-    badgeClass: 'bg-warning/15 text-warning hover:bg-warning/25',
+    badgeClass: 'bg-warning/10 text-warning hover:bg-warning/15',
     dotClass: 'bg-warning animate-pulse',
     proxyText: 'Connecting…',
     proxyTone: 'pending',
@@ -58,7 +58,7 @@ const LSP_BADGE_META: Record<LspBadgeStatus, LspBadgeMeta> = {
   },
   initializing: {
     label: 'clangd…',
-    badgeClass: 'bg-warning/15 text-warning hover:bg-warning/25',
+    badgeClass: 'bg-warning/10 text-warning hover:bg-warning/15',
     dotClass: 'bg-warning animate-pulse',
     proxyText: 'Connected',
     proxyTone: 'ready',
@@ -68,7 +68,7 @@ const LSP_BADGE_META: Record<LspBadgeStatus, LspBadgeMeta> = {
   },
   ready: {
     label: 'clangd',
-    badgeClass: 'bg-primary/15 text-primary hover:bg-primary/25',
+    badgeClass: 'bg-primary/10 text-primary hover:bg-primary/15',
     dotClass: 'bg-primary',
     proxyText: 'Connected',
     proxyTone: 'ready',
@@ -78,13 +78,13 @@ const LSP_BADGE_META: Record<LspBadgeStatus, LspBadgeMeta> = {
   },
   error: {
     label: 'clangd error',
-    badgeClass: 'bg-destructive/15 text-destructive hover:bg-destructive/25',
+    badgeClass: 'bg-destructive/10 text-destructive hover:bg-destructive/15',
     dotClass: 'bg-destructive',
     proxyText: 'Unavailable',
     proxyTone: 'error',
     clangdText: 'Unavailable',
     clangdTone: 'error',
-    hint: 'Click to retry',
+    hint: 'Click to turn off, click again to retry',
   },
 };
 
@@ -131,7 +131,9 @@ export default function RightPanel({
   const monacoRef = useRef<typeof Monaco | null>(null);
   // The editor registers its shortcut once, so it has to reach the current handler through a ref
   const handleSubmitRef = useRef(handleSubmit);
+  const resetToastRef = useRef<{ dismiss: () => void } | null>(null);
 
+  const languageId = selectedLanguageObject?.documentId;
   const isCpp = selectedLanguageObject?.codeName === 'cpp';
   const { theme } = useTheme();
   const { toast } = useToast();
@@ -152,63 +154,44 @@ export default function RightPanel({
     }
   }, [isCpp, lspEnabled, attachLsp, detachLsp]);
 
-  const handleLspClick = () => {
-    switch (lspStatus) {
-      case 'off':
-        setLspEnabled(true);
-        return;
-      case 'error':
-        if (editorRef.current && monacoRef.current) {
-          void attachLsp(editorRef.current, monacoRef.current);
-        }
-        return;
-      case 'connecting':
-      case 'initializing':
-      case 'ready':
-        setLspEnabled(false);
-        return;
-    }
-  };
+  // Undo must not write into another language or problem
+  useEffect(() => {
+    return () => {
+      resetToastRef.current?.dismiss();
+      resetToastRef.current = null;
+    };
+  }, [languageId]);
 
-  const handleReset = () => {
+  const replaceCode = (nextCode: string) => {
     const editor = editorRef.current;
     const model = editor?.getModel();
 
     if (!editor || !model) {
-      const previousCode = code;
-      setCode(defaultCode);
-      toast({
-        title: 'Code reset',
-        description: 'Restored starter template.',
-        action: (
-          <ToastAction altText="Undo code reset" onClick={() => setCode(previousCode)}>
-            Undo
-          </ToastAction>
-        ),
-      });
+      setCode(nextCode);
       return;
     }
 
     editor.pushUndoStop();
-    editor.executeEdits('reset-code', [
-      {
-        range: model.getFullModelRange(),
-        text: defaultCode,
-        forceMoveMarkers: true,
-      },
+    editor.executeEdits('replace-code', [
+      { range: model.getFullModelRange(), text: nextCode, forceMoveMarkers: true },
     ]);
     editor.pushUndoStop();
+  };
 
-    toast({
+  const handleReset = () => {
+    if (code === defaultCode) {
+      return;
+    }
+
+    const previousCode = code;
+    replaceCode(defaultCode);
+
+    resetToastRef.current?.dismiss();
+    resetToastRef.current = toast({
       title: 'Code reset',
       description: 'Restored starter template.',
       action: (
-        <ToastAction
-          altText="Undo code reset"
-          onClick={() => {
-            editor.trigger('reset-undo', 'undo', null);
-          }}
-        >
+        <ToastAction altText="Undo code reset" onClick={() => replaceCode(previousCode)}>
           Undo
         </ToastAction>
       ),
@@ -224,7 +207,7 @@ export default function RightPanel({
           <div className="relative group">
             <button
               type="button"
-              onClick={handleLspClick}
+              onClick={() => setLspEnabled((prev) => !prev)}
               aria-pressed={lspEnabled}
               aria-describedby="clangd-lsp-tooltip"
               className={cn(

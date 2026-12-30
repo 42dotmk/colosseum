@@ -96,8 +96,8 @@ export default function EventDetailPage() {
       }
     };
 
-    fetchRegistrationStatus();
-  }, [eventId]);
+    void fetchRegistrationStatus();
+  }, [eventId, reloadKey]);
 
   const handleRegister = async () => {
     if (!eventId || !registrationStatus?.canRegister) {

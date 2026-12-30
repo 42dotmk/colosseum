@@ -4,6 +4,7 @@ import { ChevronDown, LogOut, Menu, Moon, Sun, User, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import AmbientBackdrop from '@/components/AmbientBackdrop';
+import PageBoundary from '@/components/PageBoundary';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -80,7 +81,11 @@ export default function Layout({ children }: LayoutProps) {
           )}
         >
           <div className="flex items-center gap-8">
-            <Link to="/" className="group flex items-center gap-2.5">
+            <Link
+              to="/"
+              onClick={() => setMenuOpenPath(null)}
+              className="group flex items-center gap-2.5"
+            >
               <span className="flex h-7 w-7 items-center justify-center rounded border border-primary/40 bg-primary/10 font-mono text-xs font-semibold tracking-tighter text-primary transition-colors duration-140 group-hover:border-primary/70 group-hover:bg-primary/15">
                 &gt;_
               </span>
@@ -152,6 +157,7 @@ export default function Layout({ children }: LayoutProps) {
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
+                    aria-label={`Account menu for ${user.username}`}
                     className="group inline-flex h-9 items-center gap-2 rounded-full border border-border bg-card/85 pl-1 pr-2.5 text-sm font-medium text-foreground transition-colors duration-140 hover:border-primary/40 hover:bg-elevated focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[state=open]:border-primary/50 data-[state=open]:bg-elevated"
                   >
                     <Avatar className="h-7 w-7 border border-border/80">
@@ -236,7 +242,7 @@ export default function Layout({ children }: LayoutProps) {
           key={isCompeteRoute ? 'compete' : location.pathname}
           className={isCompeteRoute ? undefined : 'colosseum-page-enter'}
         >
-          {children}
+          <PageBoundary key={location.pathname}>{children}</PageBoundary>
         </div>
       </main>
     </div>

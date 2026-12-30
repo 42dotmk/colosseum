@@ -26,36 +26,13 @@ interface SubmissionStats {
 
 interface EventItem {
   documentId: string;
-  title: string;
+  title?: string | null;
   end: string;
   eventId: string;
-  eventTitle: string;
+  eventTitle?: string | null;
   difficulty?: string;
   points: number;
   bestSubmission?: SubmissionStats | null;
-}
-
-interface SubmissionExecution {
-  processed: boolean;
-  passed?: boolean;
-  stdout?: string;
-  testCase?: {
-    output?: string;
-    hidden?: boolean;
-    locked?: boolean;
-  };
-}
-
-interface TrainingSubmission {
-  documentId: string;
-  createdAt: string;
-  metadata?: {
-    mode?: string;
-  };
-  problem?: {
-    documentId: string;
-  };
-  executions?: SubmissionExecution[];
 }
 
 type DifficultyFilter = 'all' | 'easy' | 'medium' | 'hard';
@@ -67,28 +44,25 @@ const DIFFICULTY_BADGE_CLASSES: Record<string, string> = {
   hard: 'border-destructive/30 text-destructive',
 };
 
+function getProblemStatus({ bestSubmission }: EventItem): ProblemStatus {
+  if (!bestSubmission) {
+    return 'not_tried';
+  }
+  if (bestSubmission.score <= 0) {
+    return 'zero';
+  }
+  return bestSubmission.score >= bestSubmission.maxScore ? 'full' : 'partial';
+}
+
 export default function TrainingPage() {
   const navigate = useNavigate();
   const [problems, setProblems] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [problemStatusById, setProblemStatusById] = useState<Record<string, ProblemStatus>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState<DifficultyFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [reloadKey, setReloadKey] = useState(0);
-
-  const isExecutionPassed = (execution: SubmissionExecution) => {
-    if (!execution?.processed) {
-      return false;
-    }
-
-    if (typeof execution.passed === 'boolean') {
-      return execution.passed;
-    }
-
-    return (execution.stdout ?? '').trim() === (execution.testCase?.output ?? '').trim();
-  };
 
   const retryTrainingProblems = useCallback(() => {
     setLoading(true);
@@ -133,109 +107,17 @@ export default function TrainingPage() {
     };
   }, [reloadKey]);
 
-  useEffect(() => {
-    const fetchStatuses = async () => {
-      const uniqueProblemIds = problems.map((problem) => problem.documentId);
-      if (uniqueProblemIds.length === 0) {
-        setProblemStatusById({});
-        return;
-      }
-
-      try {
-        const token = localStorage.getItem('jwt');
-        const params = new URLSearchParams();
-
-        uniqueProblemIds.forEach((id, index) => {
-          params.append(`filters[problem][documentId][$in][${index}]`, id);
-        });
-
-        params.append('populate[problem][fields][0]', 'documentId');
-        params.append('populate[executions][fields][0]', 'processed');
-        params.append('populate[executions][fields][1]', 'passed');
-        params.append('populate[executions][fields][2]', 'stdout');
-        params.append('populate[executions][populate][testCase][fields][0]', 'output');
-        params.append('populate[executions][populate][testCase][fields][1]', 'hidden');
-        params.append('populate[executions][populate][testCase][fields][2]', 'locked');
-        params.append('sort', 'createdAt:desc');
-        params.append('pagination[pageSize]', '100');
-
-        const response = await fetch(`${REST_URL}/submissions?${params.toString()}`, {
-          headers: {
-            Authorization: token ? `Bearer ${token}` : '',
-          },
-        });
-
-        if (!response.ok) {
-          setProblemStatusById({});
-          return;
-        }
-
-        const data = await readJson<{ data?: TrainingSubmission[] } | TrainingSubmission[]>(
-          response,
-        );
-        const submissions = unwrapList(data);
-        const practiceSubmissions = submissions.filter(
-          (submission) => submission?.metadata?.mode === 'practice',
-        );
-
-        const latestByProblem = new Map<string, TrainingSubmission>();
-        for (const submission of practiceSubmissions) {
-          const problemId = submission.problem?.documentId;
-          if (!problemId || latestByProblem.has(problemId)) {
-            continue;
-          }
-
-          latestByProblem.set(problemId, submission);
-        }
-
-        const nextStatuses: Record<string, ProblemStatus> = {};
-        uniqueProblemIds.forEach((problemId) => {
-          const latest = latestByProblem.get(problemId);
-          if (!latest) {
-            nextStatuses[problemId] = 'not_tried';
-            return;
-          }
-
-          const visibleExecutions = (latest.executions || []).filter(
-            (execution) =>
-              execution.testCase && !execution.testCase.hidden && !execution.testCase.locked,
-          );
-
-          const visibleCount = visibleExecutions.length;
-          const passedCount = visibleExecutions.filter((execution) =>
-            isExecutionPassed(execution),
-          ).length;
-
-          if (visibleCount <= 0 || passedCount <= 0) {
-            nextStatuses[problemId] = 'zero';
-          } else if (passedCount >= visibleCount) {
-            nextStatuses[problemId] = 'full';
-          } else {
-            nextStatuses[problemId] = 'partial';
-          }
-        });
-
-        setProblemStatusById(nextStatuses);
-      } catch (err) {
-        console.error('Failed to load training statuses:', err);
-        setProblemStatusById({});
-      }
-    };
-
-    void fetchStatuses();
-  }, [problems]);
-
   const solvedCount = useMemo(
-    () => problems.filter((item) => problemStatusById[item.documentId] === 'full').length,
-    [problems, problemStatusById],
+    () => problems.filter((item) => getProblemStatus(item) === 'full').length,
+    [problems],
   );
 
   const filteredProblems = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLowerCase();
     return problems.filter((item) => {
       if (normalizedQuery) {
-        const matchesTitle = item.title.toLowerCase().includes(normalizedQuery);
-        const matchesEvent = item.eventTitle.toLowerCase().includes(normalizedQuery);
+        const matchesTitle = (item.title ?? '').toLowerCase().includes(normalizedQuery);
+        const matchesEvent = (item.eventTitle ?? '').toLowerCase().includes(normalizedQuery);
         if (!matchesTitle && !matchesEvent) {
           return false;
         }
@@ -248,7 +130,7 @@ export default function TrainingPage() {
       }
 
       if (statusFilter !== 'all') {
-        const status = problemStatusById[item.documentId] ?? 'not_tried';
+        const status = getProblemStatus(item);
         if (statusFilter === 'solved' && status !== 'full') {
           return false;
         }
@@ -259,7 +141,7 @@ export default function TrainingPage() {
 
       return true;
     });
-  }, [problems, searchQuery, difficultyFilter, statusFilter, problemStatusById]);
+  }, [problems, searchQuery, difficultyFilter, statusFilter]);
 
   const hasActiveFilters =
     searchQuery.trim().length > 0 || difficultyFilter !== 'all' || statusFilter !== 'all';
@@ -300,6 +182,7 @@ export default function TrainingPage() {
     );
   }
 
+  const hasDifficulties = problems.some((item) => item.difficulty);
   const progressPercent =
     problems.length > 0 ? Math.min(100, Math.round((solvedCount / problems.length) * 100)) : 0;
 
@@ -387,24 +270,26 @@ export default function TrainingPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex flex-wrap items-center gap-1 rounded-md border border-border bg-card p-1">
-                  {(['all', 'easy', 'medium', 'hard'] as const).map((level) => (
-                    <button
-                      key={level}
-                      type="button"
-                      aria-pressed={difficultyFilter === level}
-                      onClick={() => setDifficultyFilter(level)}
-                      className={cn(
-                        'rounded px-2.5 py-1 text-xs font-medium capitalize transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
-                        difficultyFilter === level
-                          ? 'bg-primary text-primary-foreground'
-                          : 'text-muted-foreground hover:bg-elevated hover:text-foreground',
-                      )}
-                    >
-                      {level === 'all' ? 'All levels' : level}
-                    </button>
-                  ))}
-                </div>
+                {hasDifficulties && (
+                  <div className="flex flex-wrap items-center gap-1 rounded-md border border-border bg-card p-1">
+                    {(['all', 'easy', 'medium', 'hard'] as const).map((level) => (
+                      <button
+                        key={level}
+                        type="button"
+                        aria-pressed={difficultyFilter === level}
+                        onClick={() => setDifficultyFilter(level)}
+                        className={cn(
+                          'rounded px-2.5 py-1 text-xs font-medium capitalize transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
+                          difficultyFilter === level
+                            ? 'bg-primary text-primary-foreground'
+                            : 'text-muted-foreground hover:bg-elevated hover:text-foreground',
+                        )}
+                      >
+                        {level === 'all' ? 'All levels' : level}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 <div className="flex flex-wrap items-center gap-1 rounded-md border border-border bg-card p-1">
                   {(['all', 'unsolved', 'solved'] as const).map((state) => (
@@ -473,7 +358,7 @@ export default function TrainingPage() {
                               onClick={(e) => e.stopPropagation()}
                               className="font-medium text-foreground transition-colors duration-140 hover:text-primary group-hover:text-primary focus-visible:text-primary focus-visible:underline focus-visible:outline-hidden"
                             >
-                              {item.title}
+                              {item.title ?? 'Untitled problem'}
                             </Link>
                           </TableCell>
                           <TableCell className="text-muted-foreground">{item.eventTitle}</TableCell>
@@ -496,7 +381,7 @@ export default function TrainingPage() {
                             )}
                           </TableCell>
                           <TableCell className="text-center">
-                            <ProblemStatusIndicator status={problemStatusById[item.documentId]} />
+                            <ProblemStatusIndicator status={getProblemStatus(item)} />
                           </TableCell>
                           <TableCell>
                             <ChevronRight

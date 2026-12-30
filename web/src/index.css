@@ -116,7 +116,7 @@
     --foreground: 150 14% 11%;
     --card-foreground: 150 14% 11%;
     --popover-foreground: 150 14% 11%;
-    --primary: 160 84% 27%;
+    --primary: 160 84% 23%;
     --primary-foreground: 0 0% 100%;
     --secondary: 140 10% 90%;
     --secondary-foreground: 150 14% 12%;
@@ -124,14 +124,14 @@
     --muted-foreground: 150 8% 38%;
     --accent: 140 12% 93%;
     --accent-foreground: 150 14% 11%;
-    --destructive: 0 72% 45%;
+    --destructive: 0 72% 42%;
     --destructive-foreground: 0 0% 100%;
     --border: 145 10% 82%;
     --input: 145 10% 82%;
-    --ring: 160 84% 27%;
+    --ring: 160 84% 23%;
     --radius: 0.375rem;
-    --success: 158 78% 26%;
-    --warning: 32 92% 31%;
+    --success: 158 78% 24%;
+    --warning: 32 92% 29%;
     --glow-a: rgba(14, 143, 99, 0.09);
     --glow-b: rgba(16, 185, 129, 0.06);
     --arch-stroke: rgba(14, 143, 99, 0.09);
@@ -155,7 +155,7 @@
     --muted-foreground: 145 6% 64%;
     --accent: 150 7% 17%;
     --accent-foreground: 60 12% 94%;
-    --destructive: 0 85% 68%;
+    --destructive: 0 85% 70%;
     --destructive-foreground: 150 16% 7%;
     --border: 145 10% 21%;
     --input: 145 10% 21%;

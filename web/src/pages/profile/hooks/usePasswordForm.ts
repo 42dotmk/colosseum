@@ -26,10 +26,6 @@ export function validatePasswordChange({
     return 'New password must be different from your current password.';
   }
 
-  if (newPassword !== confirmPassword) {
-    return 'New password and confirmation do not match.';
-  }
-
   return null;
 }
 
@@ -94,6 +90,11 @@ export const usePasswordForm = () => {
     }
 
     setError(null);
+    if (newPassword !== confirmPassword) {
+      setConfirmError('New password and confirmation do not match.');
+      return;
+    }
+
     setIsUpdating(true);
 
     try {

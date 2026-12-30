@@ -1,15 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 import net from 'node:net';
-import { createAdminSession, USERS, type UserName } from '../../helpers/api';
+import { createAdminSession } from '../../helpers/api';
+import { login } from '../../helpers/browser';
 import { DAY, SOLUTIONS, SUM_TESTS, World } from '../../helpers/world';
-
-const login = async (page: Page, name: UserName) => {
-  await page.goto('/login');
-  await page.locator('input').nth(0).fill(USERS[name].email);
-  await page.locator('input[type=password]').fill(USERS[name].password);
-  await page.getByRole('button', { name: /log ?in|sign ?in/i }).click();
-  await page.waitForURL((url) => url.pathname === '/', { timeout: 20_000 });
-};
 
 const setEditorCode = async (page: Page, code: string) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -128,8 +121,8 @@ test.describe('participant experience in the browser', () => {
     await page.goto(`/event/${eventId}`);
     await page.getByRole('tab', { name: 'Leaderboard' }).click();
     await expect(page.getByRole('columnheader', { name: 'Participant' })).toBeVisible();
-    await expect(page.getByText('student', { exact: true })).toBeVisible();
-    await expect(page.getByText('alice', { exact: true })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'student', exact: true })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'alice', exact: true })).toBeVisible();
     const html = await page.content();
     expect(html).not.toContain('student@colosseum.local');
     expect(html).not.toContain('bob@colosseum.local');
@@ -152,7 +145,9 @@ test.describe('participant experience in the browser', () => {
       .getByText(/clangd/)
       .first()
       .click();
-    await expect(page.getByText('clangd on')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'clangd', exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
     await setEditorCode(page, '#include <iostream>\nint main() { int x = "oops"; return 0 }\n');
     await expect(page.locator('.squiggly-error, .cdr.squiggly-error').first()).toBeVisible({
       timeout: 20_000,

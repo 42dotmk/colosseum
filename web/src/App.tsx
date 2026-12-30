@@ -1,11 +1,11 @@
-import { lazy, Suspense } from 'react';
+import { lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { Toaster } from '@/components/ui/toaster';
 import Layout from '@/components/Layout';
 import ProtectedRoute from '@/components/ProtectedRoute';
-import { PageSpinner } from '@/components/PageState';
+import PageBoundary from '@/components/PageBoundary';
 
 const RegisterPage = lazy(() => import('@/pages/register/RegisterPage'));
 const LoginPage = lazy(() => import('@/pages/login/LoginPage'));
@@ -23,7 +23,7 @@ function App() {
     <ThemeProvider>
       <AuthProvider>
         <BrowserRouter>
-          <Suspense fallback={<PageSpinner className="min-h-dvh" label="Loading page" />}>
+          <PageBoundary className="min-h-dvh">
             <Routes>
               {/* Public routes */}
               <Route path="/login" element={<LoginPage />} />
@@ -114,7 +114,7 @@ function App() {
               {/* Catch all */}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
-          </Suspense>
+          </PageBoundary>
           <Toaster />
         </BrowserRouter>
       </AuthProvider>

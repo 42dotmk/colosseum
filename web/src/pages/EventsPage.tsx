@@ -218,11 +218,22 @@ export default function EventsPage() {
   }, [reloadKey]);
 
   useEffect(() => {
+    let lastTick = Date.now();
     const timer = window.setInterval(() => {
-      setNow(new Date());
+      const next = new Date();
+      // The server only sends the problems of a contest once it has started
+      const hasStarted = events.some(({ start }) => {
+        const startsAt = new Date(start).getTime();
+        return startsAt > lastTick && startsAt <= next.getTime();
+      });
+      if (hasStarted) {
+        setReloadKey((prev) => prev + 1);
+      }
+      lastTick = next.getTime();
+      setNow(next);
     }, 30_000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [events]);
 
   if (loading) {
     return (
@@ -244,7 +255,8 @@ export default function EventsPage() {
     );
   }
 
-  if (error) {
+  // A failed refresh in the background keeps the list that is already shown
+  if (error && events.length === 0) {
     return (
       <PageContainer>
         <PageErrorState message={error} onRetry={retryEvents} />

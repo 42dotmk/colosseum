@@ -16,7 +16,7 @@ export default function TutorialsPage() {
       return tutorials;
     }
     return tutorials.filter((tutorial) => {
-      const matchesTitle = tutorial.title.toLowerCase().includes(normalized);
+      const matchesTitle = (tutorial.title ?? '').toLowerCase().includes(normalized);
       const matchesSummary = (tutorial.summary ?? '').toLowerCase().includes(normalized);
       const matchesProblem = (tutorial.relatedProblem?.title ?? '')
         .toLowerCase()

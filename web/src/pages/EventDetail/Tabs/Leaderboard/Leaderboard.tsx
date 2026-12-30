@@ -15,7 +15,7 @@ type LeaderboardProps = {
 };
 
 export default function Leaderboard({ activeTab, eventId }: LeaderboardProps) {
-  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(true);
   const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -48,6 +48,7 @@ export default function Leaderboard({ activeTab, eventId }: LeaderboardProps) {
         const data = await readJson<LeaderboardResponse>(response);
         if (!cancelled) {
           setLeaderboard(data);
+          setLeaderboardError(null);
         }
       } catch (err) {
         console.error('Failed to load leaderboard:', err);

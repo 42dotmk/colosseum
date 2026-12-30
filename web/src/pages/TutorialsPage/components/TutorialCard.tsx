@@ -19,7 +19,7 @@ export default function TutorialCard({ tutorial }: { tutorial: TutorialListItem 
             {thumbnail ? (
               <img
                 src={thumbnail}
-                alt={tutorial.title}
+                alt={tutorial.title ?? ''}
                 className="h-44 w-full object-cover md:h-full"
                 loading="lazy"
               />

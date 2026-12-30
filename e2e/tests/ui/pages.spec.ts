@@ -1,0 +1,225 @@
+import { test, expect, type Page } from '@playwright/test';
+import { createAdminSession, USERS } from '../../helpers/api';
+import { login } from '../../helpers/browser';
+import { HOUR, SUM_TESTS, World } from '../../helpers/world';
+
+test.describe('pages and forms in the browser', () => {
+  test.setTimeout(90_000);
+  let world: World;
+  let dispose: () => Promise<void>;
+  let eventId: string, problemId: string;
+
+  test.beforeAll(async () => {
+    const admin = await createAdminSession();
+    dispose = admin.dispose;
+    world = new World(admin.api);
+    const cpp = await world.language();
+    const python = await world.language({
+      name: 'Python (e2e)',
+      codeName: 'python',
+      entrypoint: 'main.py',
+    });
+    eventId = await world.liveEvent('pages', cpp);
+    await world.admin.put(`/api/events/${eventId}?status=published`, {
+      data: { supportedLanguages: [cpp, python] },
+    });
+    problemId = await world.problem({ title: 'Sum (pages e2e)', eventId, tests: SUM_TESTS });
+    await world.register('student', eventId);
+  });
+
+  test.afterAll(async () => {
+    await world.dispose();
+    await dispose();
+  });
+
+  const lines = (page: Page) => page.locator('.monaco-editor .view-lines').first();
+
+  const openEditor = async (page: Page) => {
+    await login(page, 'student');
+    await page.goto(`/compete/${problemId}`);
+    await expect(lines(page)).toContainText('solve', { timeout: 30_000 });
+  };
+
+  const typeAndReset = async (page: Page) => {
+    await page.locator('.monaco-editor').first().click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.type('MYCODE');
+    await expect(lines(page)).toHaveText('MYCODE');
+    await page.getByRole('button', { name: 'Reset' }).click();
+    await expect(lines(page)).toContainText('solve');
+  };
+
+  const fakeTraining = (page: Page, problems: object[]) =>
+    page.route('**/api/training', (route) => route.fulfill({ json: problems }));
+
+  test('undo of a reset brings the code back, also after typing', async ({ page }) => {
+    await openEditor(page);
+    await typeAndReset(page);
+    await page.locator('.monaco-editor').first().click();
+    await page.keyboard.type('zz');
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(lines(page)).toHaveText('MYCODE');
+  });
+
+  test('undo of a reset is gone after switching the language', async ({ page }) => {
+    await openEditor(page);
+    await typeAndReset(page);
+    await page.getByRole('combobox').click();
+    await page.getByRole('option', { name: 'Python (e2e)' }).click();
+    await expect(lines(page)).toContainText('def');
+    await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+  });
+
+  test('clangd can be turned off after a failed connection', async ({ page }) => {
+    await page.routeWebSocket(/:3030/, (ws) => ws.close());
+    await openEditor(page);
+    const badge = page.getByRole('button', { name: /clangd/ });
+    await badge.click();
+    await expect(badge).toHaveText('clangd error');
+    await badge.click();
+    await expect(badge).toHaveText('clangd off');
+  });
+
+  test('signing out during a password change does not sign in again', async ({ page }) => {
+    await login(page, 'student');
+    await page.goto('/profile');
+    let respond = () => {};
+    const signedOut = new Promise<void>((resolve) => (respond = resolve));
+    await page.route('**/auth/change-password', async (route) => {
+      await signedOut;
+      await route.fulfill({ json: { jwt: 'late', user: { id: 1, username: 'student' } } });
+    });
+    await page.getByLabel('Current password', { exact: true }).fill(USERS.student.password);
+    await page.getByLabel('New password', { exact: true }).fill('Another123!');
+    await page.getByLabel('Confirm new password', { exact: true }).fill('Another123!');
+    await page.getByRole('button', { name: 'Update password' }).click();
+    await page.getByRole('button', { name: 'Account menu for student' }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    const response = page.waitForResponse('**/auth/change-password');
+    respond();
+    await response;
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => localStorage.getItem('jwt'))).toBeNull();
+  });
+
+  test('a new user can register and change the password', async ({ page }) => {
+    const name = `e2e${Date.now()}`;
+    await page.goto('/register');
+    const inputs = page.locator('form input');
+    for (const [i, value] of [name, `${name}@example.test`, 'First123!', 'First123!'].entries()) {
+      await inputs.nth(i).fill(value);
+    }
+    await inputs.nth(3).press('Enter');
+    await page.waitForURL((url) => url.pathname === '/');
+    try {
+      await page.goto('/profile');
+      await page.getByLabel('Current password', { exact: true }).fill('First123!');
+      await page.getByLabel('New password', { exact: true }).fill('Second123!');
+      await page.getByLabel('Confirm new password', { exact: true }).fill('Different123!');
+      await page.getByRole('button', { name: 'Update password' }).click();
+      await expect(page.getByRole('alert')).toHaveText(
+        'New password and confirmation do not match.',
+      );
+      await page.getByLabel('Confirm new password', { exact: true }).fill('Second123!');
+      await page.getByRole('button', { name: 'Update password' }).click();
+      await expect(page.getByText('Your password was changed.', { exact: true })).toBeVisible();
+      await page.reload();
+      await expect(page.getByRole('button', { name: `Account menu for ${name}` })).toBeVisible();
+    } finally {
+      const id = await page.evaluate(
+        () => (JSON.parse(localStorage.getItem('user') ?? '{}') as { id?: number }).id,
+      );
+      await world.admin.del(`/api/users/${id}`);
+    }
+  });
+
+  test('the leaderboard recovers after an error', async ({ page }) => {
+    await login(page, 'student');
+    let fail = true;
+    await page.route(`**/events/${eventId}/leaderboard`, (route) =>
+      fail ? route.fulfill({ status: 500, json: {} }) : route.continue(),
+    );
+    await page.goto(`/event/${eventId}`);
+    await page.getByRole('tab', { name: 'Leaderboard' }).click();
+    await expect(page.getByText('Failed to load leaderboard')).toBeVisible();
+    fail = false;
+    await page.getByRole('tab', { name: 'Problems' }).click();
+    await page.getByRole('tab', { name: 'Leaderboard' }).click();
+    await expect(page.getByText('Failed to load leaderboard')).toHaveCount(0);
+  });
+
+  test('a page that cannot be loaded shows a message and keeps the navigation', async ({
+    page,
+  }) => {
+    await login(page, 'student');
+    await page.route('**/pages/TrainingPage.tsx*', (route) => route.abort());
+    await page.getByRole('link', { name: 'Training' }).click();
+    await expect(page.getByText('This page could not be shown')).toBeVisible();
+    await page.getByRole('link', { name: 'Tutorials' }).click();
+    await expect(page.getByRole('heading', { name: 'Tutorials' })).toBeVisible();
+  });
+
+  test('training search works when a problem has no title', async ({ page }) => {
+    await fakeTraining(page, [
+      { documentId: 'a', title: null, eventId: 'e', eventTitle: null, points: 1 },
+      { documentId: 'b', title: 'Findable', eventId: 'e', eventTitle: 'Event', points: 1 },
+    ]);
+    await login(page, 'student');
+    await page.goto('/training');
+    await page.getByLabel('Search training problems').fill('find');
+    await expect(page.getByRole('link', { name: 'Findable' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Untitled problem' })).toHaveCount(0);
+  });
+
+  test('training counts a problem as solved by its best submission', async ({ page }) => {
+    const problem = { eventId: 'e', eventTitle: 'Event', points: 10 };
+    await fakeTraining(page, [
+      { ...problem, documentId: 'a', title: 'A', bestSubmission: { score: 10, maxScore: 10 } },
+      { ...problem, documentId: 'b', title: 'B', bestSubmission: { score: 5, maxScore: 10 } },
+      { ...problem, documentId: 'c', title: 'C', bestSubmission: null },
+    ]);
+    await login(page, 'student');
+    await page.goto('/training');
+    await expect(page.getByText('1 / 3', { exact: true })).toBeVisible();
+    await expect(page.getByRole('row', { name: /^B/ })).toContainText('Partial score');
+    await expect(page.getByRole('button', { name: 'easy' })).toHaveCount(0);
+  });
+
+  test('a contest that starts while the list is open gets its problems', async ({ page }) => {
+    const start = Date.now() + HOUR;
+    let requests = 0;
+    await page.clock.install();
+    await page.route('**/api/events?*', (route) => {
+      requests += 1;
+      return route.fulfill({
+        json: {
+          data: [
+            {
+              documentId: 'soon',
+              title: 'Starts soon',
+              start: new Date(start).toISOString(),
+              end: new Date(start + HOUR).toISOString(),
+              problems: requests > before ? [{}, {}] : [],
+            },
+          ],
+        },
+      });
+    });
+    let before = Infinity;
+    await login(page, 'student');
+    await expect(page.getByText('Problems unlock at start').first()).toBeVisible();
+    before = requests;
+    await page.clock.fastForward(HOUR + 60_000);
+    await expect(page.getByText('Live now')).toBeVisible();
+    await expect(page.getByText(/^2\s*problems$/).first()).toBeVisible();
+  });
+
+  test('the timer does not cover the contest title on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await login(page, 'student');
+    await page.goto(`/event/${eventId}`);
+    const title = await page.getByRole('heading', { level: 1 }).boundingBox();
+    const timer = await page.getByText('Time remaining').boundingBox();
+    expect(timer!.y).toBeGreaterThanOrEqual(title!.y + title!.height);
+  });
+});

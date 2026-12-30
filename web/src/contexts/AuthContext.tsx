@@ -207,6 +207,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const data = await readJson<AuthResponse>(response);
+    // Signed out or switched accounts in the meantime: this session must not come back
+    if (localStorage.getItem('jwt') !== token) {
+      return;
+    }
     const nextUser = withStoredProfilePrefs(data.user);
     localStorage.setItem('jwt', data.jwt);
     localStorage.setItem('user', JSON.stringify(nextUser));
