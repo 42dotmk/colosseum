@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
@@ -18,9 +18,10 @@ import Header from './components/Header/Header';
 import { getLimits } from './components/Header/utils';
 import ProblemMode from './components/ProblemMode/ProblemMode';
 import LeftPanel from './components/LeftPanel/LeftPanel';
-import RightPanel from './components/RightPanel/RightPanel';
 import { DEFAULT_CODE, getScaffold } from './starterTemplates';
 import { useCodeDrafts } from './hooks/useCodeDrafts';
+
+const RightPanel = lazy(() => import('./components/RightPanel/RightPanel'));
 
 interface RawTestCase {
   id?: string;
@@ -744,13 +745,15 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
           testCases={problem.testCases || []}
         />
 
-        <RightPanel
-          selectedLanguageObject={selectedLanguageObject}
-          code={code}
-          setCode={setCode}
-          defaultCode={scaffold.visible}
-          handleSubmit={handleSubmit}
-        />
+        <Suspense fallback={null}>
+          <RightPanel
+            selectedLanguageObject={selectedLanguageObject}
+            code={code}
+            setCode={setCode}
+            defaultCode={scaffold.visible}
+            handleSubmit={handleSubmit}
+          />
+        </Suspense>
       </div>
     </div>
   );

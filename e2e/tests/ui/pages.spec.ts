@@ -58,9 +58,11 @@ test.describe('pages and forms in the browser', () => {
     page.route('**/api/training', (route) => route.fulfill({ json: problems }));
 
   test('JavaScript gets suggestions from the editor itself', async ({ page }) => {
+    await page.route('**/cdn.jsdelivr.net/**', (route) => route.abort());
     await openEditor(page);
     await page.getByRole('combobox').click();
     await page.getByRole('option', { name: 'JavaScript (e2e)' }).click();
+    await expect(lines(page)).toContainText('function solve');
     await page.locator('.monaco-editor').first().click();
     await page.keyboard.press('Control+A');
     await page.keyboard.type('[1].flatM');
