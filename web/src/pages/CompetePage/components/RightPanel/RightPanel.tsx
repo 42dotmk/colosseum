@@ -2,7 +2,7 @@ import { Card } from '@/components/ui/card';
 import { ToastAction } from '@/components/ui/toast';
 import { useToast } from '@/components/ui/use-toast';
 import { cn } from '@/lib/utils';
-import { Editor } from '@monaco-editor/react';
+import { Editor } from '@/lib/monaco';
 import { RotateCcw } from 'lucide-react';
 import { useCppLsp } from '@/lib/lsp/useCppLsp';
 import type { LspClientState } from '@/lib/lsp/LspClient';

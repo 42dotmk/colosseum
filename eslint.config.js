@@ -131,7 +131,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['web/*.config.{js,ts}', 'web/codegen.ts', '*.config.{js,ts}'],
+    files: ['web/*.config.{js,ts}', '*.config.{js,ts}'],
 
     languageOptions: {
       globals: {

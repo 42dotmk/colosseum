@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import web from '../../../web/package.json' with { type: 'json' };
 import { createAdminSession, USERS } from '../../helpers/api';
 import { login } from '../../helpers/browser';
 import { HOUR, SUM_TESTS, World } from '../../helpers/world';
@@ -51,6 +52,17 @@ test.describe('pages and forms in the browser', () => {
 
   const fakeTraining = (page: Page, problems: object[]) =>
     page.route('**/api/training', (route) => route.fulfill({ json: problems }));
+
+  test('the editor is the version of monaco-editor in package.json', async ({ page }) => {
+    const versions = new Set<string | undefined>();
+    page.on('request', (request) => {
+      if (request.url().includes('monaco-editor@')) {
+        versions.add(/monaco-editor@([^/]+)/.exec(request.url())?.[1]);
+      }
+    });
+    await openEditor(page);
+    expect([...versions]).toEqual([web.devDependencies['monaco-editor']]);
+  });
 
   test('undo of a reset brings the code back, also after typing', async ({ page }) => {
     await openEditor(page);

@@ -135,7 +135,7 @@ The fleet tests start a second, weaker executioner next to the stack's own. The 
 The tests create their own events and problems through a temporary admin API token and remove them afterwards. Strapi
 rate-limits logins (5 per minute), so wait a minute between runs.
 
-GraphQL is disabled by default (it bypasses the REST sanitizers for hidden test cases); set `ENABLE_GRAPHQL=true` to opt in.
+GraphQL is not installed: its resolvers would bypass the REST sanitizers for hidden test cases.
 
 ## Prerequisites
 
