@@ -7,6 +7,7 @@ services:
       POSTGRES_DB: ${DATABASE_NAME}
     volumes:
       - postgres_data:/var/lib/postgresql
+    restart: unless-stopped
   senatus:
     image: ghcr.io/42dotmk/colosseum-senatus:${IMAGE_TAG:-latest}
     environment:
@@ -31,16 +32,19 @@ services:
       - db
       - rabbitmq
     volumes:
-      - strapi_uploads:/app/public/uploads
+      - strapi_uploads:/app/senatus/public/uploads
+    restart: unless-stopped
   web:
     image: ghcr.io/42dotmk/colosseum-web:${IMAGE_TAG:-latest}
     ports:
       - 3333:80
+    restart: unless-stopped
   rabbitmq:
     image: rabbitmq:4.4-management-alpine
     hostname: rabbitmq
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
+    restart: unless-stopped
   # Starts the containers that run submissions through the Docker of the host, so it can do anything on that host
   executioner:
     image: ghcr.io/42dotmk/colosseum-executioner:${IMAGE_TAG:-latest}
