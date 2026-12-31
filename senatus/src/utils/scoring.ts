@@ -1,22 +1,78 @@
-import {
-  isExecutionPassed,
-  shouldUseTestCaseInLiveScore,
-  getSafeWeight,
-  round2,
-} from '../api/event/controllers/event';
+export type LeaderboardVisibilityMode = 'public_only_live' | 'full_live';
+
+export type TestCaseLike = {
+  documentId: string;
+  hidden?: boolean;
+  locked?: boolean;
+  weight?: number;
+};
+
+export type ExecutionLike = {
+  processed?: boolean;
+  passed?: boolean;
+  stdout?: string;
+  executionTime?: number;
+  testCase?: {
+    documentId: string;
+    output?: string;
+  };
+};
+
+export type ProblemLike = {
+  documentId: string;
+  title?: string;
+  points?: number;
+  leaderboardVisibilityMode?: LeaderboardVisibilityMode;
+  testCases?: TestCaseLike[];
+};
+
 const DEFAULT_POINTS = 100;
 
 /** 0 is a valid number of points; only a problem without a value gets the default. */
 export const getProblemPoints = (problem: { points?: number | null }) =>
   typeof problem.points === 'number' && problem.points >= 0 ? problem.points : DEFAULT_POINTS;
 
-type ScoringProblem = Parameters<typeof shouldUseTestCaseInLiveScore>[0];
-type ScoringExecution = NonNullable<Parameters<typeof isExecutionPassed>[0]>;
+const getSafeWeight = (value?: number) => (typeof value === 'number' && value > 0 ? value : 1);
+
+export const round2 = (value: number) => Math.round(value * 100) / 100;
+
+export const isExecutionPassed = (execution?: ExecutionLike) => {
+  if (!execution?.processed) {
+    return false;
+  }
+
+  if (typeof execution.passed === 'boolean') {
+    return execution.passed;
+  }
+
+  const stdout = (execution.stdout || '').trim();
+  const expected = (execution.testCase?.output || '').trim();
+  return stdout.length > 0 && stdout === expected;
+};
+
+export const shouldUseTestCaseInLiveScore = (
+  problem: ProblemLike,
+  testCase: TestCaseLike,
+  eventEnded: boolean,
+) => {
+  const mode: LeaderboardVisibilityMode = problem.leaderboardVisibilityMode || 'public_only_live';
+
+  if (eventEnded) {
+    return true;
+  }
+
+  if (mode === 'full_live') {
+    return true;
+  }
+
+  return !testCase.hidden && !testCase.locked;
+};
+
 type ScoredSubmission = { score: number; maxScore: number };
 
 export const calculateSubmissionScore = (
-  problem: ScoringProblem,
-  executions: ScoringExecution[],
+  problem: ProblemLike,
+  executions: ExecutionLike[],
   eventEnded: boolean,
 ) => {
   const scopedCases = (problem.testCases || []).filter((testCase) =>
@@ -68,6 +124,7 @@ export const calculateSubmissionScore = (
     allProcessed,
   };
 };
+
 export const calculateProblemSubmissionStats = (submissions: ScoredSubmission[]) => {
   if (submissions.length === 0) {
     return {

@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { REST_URL } from '@/config';
-import { fetchAllPages } from '@/lib/http';
+import { authHeaders, fetchAllPages } from '@/lib/http';
 import {
   formatCountdown,
   formatDuration,
@@ -196,8 +196,7 @@ export default function EventsPage() {
     const requestedAt = Date.now();
     const fetchEvents = async () => {
       try {
-        const token = localStorage.getItem('jwt');
-        const headers = { Authorization: token ? `Bearer ${token}` : '' };
+        const headers = authHeaders();
         const data = await fetchAllPages<Event>(`${REST_URL}/events?populate=*`, { headers });
         if (!cancelled) {
           setEvents(data);

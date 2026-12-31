@@ -52,3 +52,9 @@ export async function fetchAllPages<T>(url: string, init?: RequestInit): Promise
   }
   return entries;
 }
+
+/** Headers that identify the signed-in participant; none when nobody is signed in. */
+export const authHeaders = (): Record<string, string> => {
+  const token = localStorage.getItem('jwt');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};

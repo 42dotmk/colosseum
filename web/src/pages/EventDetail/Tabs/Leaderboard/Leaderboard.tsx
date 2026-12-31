@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { LeaderboardResponse } from '../../types';
 import { REST_URL } from '@/config';
 import { Trophy } from 'lucide-react';
-import { readJson } from '@/lib/http';
+import { authHeaders, readJson } from '@/lib/http';
 
 type LeaderboardProps = {
   activeTab: string;
@@ -34,11 +34,8 @@ export default function Leaderboard({ activeTab, eventId }: LeaderboardProps) {
     let cancelled = false;
     const fetchLeaderboard = async () => {
       try {
-        const token = localStorage.getItem('jwt');
         const response = await fetch(`${REST_URL}/events/${eventId}/leaderboard`, {
-          headers: {
-            Authorization: token ? `Bearer ${token}` : '',
-          },
+          headers: authHeaders(),
         });
 
         if (!response.ok) {

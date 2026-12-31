@@ -16,8 +16,8 @@ RUN npm run build
 
 COPY senatus /app/senatus/
 WORKDIR /app/senatus
-RUN npm run build
-
+# Before the build, so that the admin leaves out the plugins that production does not have
 ENV NODE_ENV=production
+RUN npm run build
 
 CMD ["npm", "start"]

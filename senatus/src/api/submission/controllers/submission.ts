@@ -522,7 +522,6 @@ export default factories.createCoreController('api::submission.submission', ({ s
             submission: submission.id,
             processed: false,
             publishedAt: new Date(),
-            code: submission.code,
           },
           status: 'published',
         });

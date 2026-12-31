@@ -22,35 +22,14 @@ import {
   calculateSubmissionScore,
   calculateProblemSubmissionStats,
   getProblemPoints,
+  isExecutionPassed,
+  round2,
+  shouldUseTestCaseInLiveScore,
+  type ExecutionLike,
+  type LeaderboardVisibilityMode,
+  type ProblemLike,
+  type TestCaseLike,
 } from '../../../utils/scoring';
-
-type LeaderboardVisibilityMode = 'public_only_live' | 'full_live';
-
-type TestCaseLike = {
-  documentId: string;
-  hidden?: boolean;
-  locked?: boolean;
-  weight?: number;
-};
-
-type ExecutionLike = {
-  processed?: boolean;
-  passed?: boolean;
-  stdout?: string;
-  executionTime?: number;
-  testCase?: {
-    documentId: string;
-    output?: string;
-  };
-};
-
-type ProblemLike = {
-  documentId: string;
-  title?: string;
-  points?: number;
-  leaderboardVisibilityMode?: LeaderboardVisibilityMode;
-  testCases?: TestCaseLike[];
-};
 
 type SubmissionLike = {
   documentId: string;
@@ -95,61 +74,6 @@ type EventLike = {
   allowedRegistrationUsers?: string | null;
   allowPostStartRegistration?: boolean;
   problems?: ProblemLike[];
-};
-
-type EventQuestionLike = {
-  documentId: string;
-  question?: string;
-  answer?: string;
-  answeredAt?: string;
-  createdAt?: string;
-  user?: {
-    documentId?: string;
-    username?: string;
-    email?: string;
-  };
-  answeredBy?: {
-    documentId?: string;
-    username?: string;
-    email?: string;
-  };
-};
-
-export const getSafeWeight = (value?: number) =>
-  typeof value === 'number' && value > 0 ? value : 1;
-
-export const round2 = (value: number) => Math.round(value * 100) / 100;
-
-export const isExecutionPassed = (execution?: ExecutionLike) => {
-  if (!execution?.processed) {
-    return false;
-  }
-
-  if (typeof execution.passed === 'boolean') {
-    return execution.passed;
-  }
-
-  const stdout = (execution.stdout || '').trim();
-  const expected = (execution.testCase?.output || '').trim();
-  return stdout.length > 0 && stdout === expected;
-};
-
-export const shouldUseTestCaseInLiveScore = (
-  problem: ProblemLike,
-  testCase: TestCaseLike,
-  eventEnded: boolean,
-) => {
-  const mode: LeaderboardVisibilityMode = problem.leaderboardVisibilityMode || 'public_only_live';
-
-  if (eventEnded) {
-    return true;
-  }
-
-  if (mode === 'full_live') {
-    return true;
-  }
-
-  return !testCase.hidden && !testCase.locked;
 };
 
 const getEventRegistrations = async (strapi: StrapiInstance, eventDocumentId: string) =>
@@ -466,125 +390,6 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
     ctx.body = {
       ok: true,
       alreadyRegistered: false,
-    };
-  },
-
-  async questions(ctx) {
-    const eventId = ctx.params.id as string;
-    if (!eventId) {
-      return ctx.badRequest('Missing event id');
-    }
-
-    const user = await getCurrentUser(strapi, ctx);
-    if (!user) {
-      return ctx.unauthorized('Authentication required');
-    }
-
-    const event = (await strapi.documents('api::event.event').findOne({
-      documentId: eventId,
-      status: 'published',
-    })) as EventLike | null;
-
-    if (!event) {
-      return ctx.notFound('Event not found');
-    }
-
-    const visible = await ensureEventIsVisibleForUser(strapi, event, user);
-    if (!visible) {
-      return ctx.notFound('Event not found');
-    }
-
-    const records = (await strapi.documents('api::event-question.event-question').findMany({
-      filters: {
-        event: {
-          documentId: event.documentId,
-        },
-        answer: {
-          $notNull: true,
-        },
-      },
-      populate: ['user', 'answeredBy'],
-      sort: ['answeredAt:desc', 'createdAt:desc'],
-      pagination: {
-        page: 1,
-        pageSize: 10000,
-      },
-    })) as EventQuestionLike[];
-
-    ctx.body = {
-      data: (records || []).map((record) => ({
-        documentId: record.documentId,
-        question: record.question || '',
-        answer: record.answer || '',
-        answeredAt: record.answeredAt || record.createdAt,
-        askedBy: {
-          documentId: record.user?.documentId,
-          displayName: record.user?.username || 'participant',
-        },
-        answeredBy: {
-          documentId: record.answeredBy?.documentId,
-          displayName: record.answeredBy?.username || 'organizer',
-        },
-      })),
-    };
-  },
-
-  async askQuestion(ctx) {
-    const eventId = ctx.params.id as string;
-    if (!eventId) {
-      return ctx.badRequest('Missing event id');
-    }
-
-    const user = await getCurrentUser(strapi, ctx);
-    if (!user) {
-      return ctx.unauthorized('Authentication required');
-    }
-
-    const event = (await strapi.documents('api::event.event').findOne({
-      documentId: eventId,
-      status: 'published',
-    })) as EventLike | null;
-
-    if (!event) {
-      return ctx.notFound('Event not found');
-    }
-
-    const visible = await ensureEventIsVisibleForUser(strapi, event, user);
-    if (!visible) {
-      return ctx.notFound('Event not found');
-    }
-
-    const registrations = await getEventRegistrations(strapi, event.documentId);
-    if (!isUserRegisteredForEvent(registrations, user)) {
-      return ctx.forbidden('You must register for this event before posting questions');
-    }
-
-    const rawQuestion = ctx.request.body?.data?.question || ctx.request.body?.question || '';
-    const question = String(rawQuestion).trim();
-
-    if (!question) {
-      return ctx.badRequest('Question is required');
-    }
-
-    if (question.length > 2000) {
-      return ctx.badRequest('Question is too long');
-    }
-
-    const created = await strapi.documents('api::event-question.event-question').create({
-      data: {
-        question,
-        event: event.documentId,
-        user: user.documentId || user.id,
-      },
-    });
-
-    ctx.body = {
-      data: {
-        documentId: created.documentId,
-        question: created.question,
-        createdAt: created.createdAt,
-        status: 'pending_answer',
-      },
     };
   },
 

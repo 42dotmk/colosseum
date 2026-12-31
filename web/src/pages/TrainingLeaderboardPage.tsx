@@ -13,7 +13,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { REST_URL } from '@/config';
-import { readJson } from '@/lib/http';
+import { authHeaders, readJson } from '@/lib/http';
 import { cn } from '@/lib/utils';
 
 interface TrainingLeaderboardRow {
@@ -49,11 +49,8 @@ export default function TrainingLeaderboardPage() {
     let cancelled = false;
     const fetchLeaderboard = async () => {
       try {
-        const token = localStorage.getItem('jwt');
         const response = await fetch(`${REST_URL}/events/training-leaderboard`, {
-          headers: {
-            Authorization: token ? `Bearer ${token}` : '',
-          },
+          headers: authHeaders(),
         });
 
         if (!response.ok) {

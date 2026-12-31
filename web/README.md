@@ -15,10 +15,6 @@ Modern, dark-themed competitive programming platform built with React, Vite, sha
 ## 🚀 Quick Start
 
 ```bash
-# Run the setup script
-./setup.sh
-
-# Or manually:
 npm install
 npm run dev
 ```
