@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: SERVICE=<senatus|web|executioner> IMAGE=<image with tag> check.sh
+# Usage: SERVICE=<senatus|web|executioner|lsp-proxy> IMAGE=<image with tag> check.sh
 set -euo pipefail
 
 export COMPOSE_PROJECT_NAME="colosseum-check-$SERVICE"
@@ -88,6 +88,13 @@ case "$SERVICE" in
     start_rabbitmq
     start_service
     wait_for 60 'executioner on the queue' consumed execution executioner.python
+    ;;
+  lsp-proxy)
+    start_service
+    wait_for 30 'LSP proxy' logged lsp-proxy 'Listening on'
+    logged lsp-proxy 'Using C++ stdlib'
+    # clangd answers a request for suggestions after "v." on a vector
+    docker compose exec -T lsp-proxy node --input-type=module < lsp-proxy/check.js
     ;;
   *)
     echo "Unknown service: $SERVICE"

@@ -3,7 +3,7 @@ description: Starts a service image that was just built on this machine, with wh
 
 inputs:
   service:
-    description: Name of the service in docker-compose.yml (senatus, web or executioner)
+    description: Name of the service in docker-compose.yml (senatus, web, executioner or lsp-proxy)
     required: true
   image:
     description: The image that must be running

@@ -8,6 +8,8 @@ RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 
 ARG VITE_SENATUS_URL=https://senatus.colosseum.dev
 ENV VITE_SENATUS_URL=$VITE_SENATUS_URL
+ARG VITE_LSP_URL
+ENV VITE_LSP_URL=$VITE_LSP_URL
 
 COPY . .
 

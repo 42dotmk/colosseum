@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type * as MonacoType from 'monaco-editor';
+import { LSP_URL } from '../../config';
 import { LspClient, type LspClientState } from './LspClient';
 import {
   registerCompletion,
@@ -8,7 +9,6 @@ import {
   registerDiagnostics,
 } from './monacoProviders';
 
-const LSP_WS_URL = 'ws://localhost:3030';
 const CPP_FILE_URI = 'file:///workspace/main.cpp';
 
 export function useCppLsp(enabled: boolean) {
@@ -70,11 +70,15 @@ export function useCppLsp(enabled: boolean) {
       monacoRef.current = monacoInstance;
 
       setLspState('connecting');
-      const lsp = new LspClient(LSP_WS_URL);
+      const lsp = new LspClient(LSP_URL);
       clientRef.current = lsp;
       lsp.onStateChange((nextState) => {
         if (clientRef.current === lsp) {
           setLspState(nextState);
+          // Closed while in use, for example after a long break: stop collecting changes for it
+          if (nextState === 'closed' && disposablesRef.current.length > 0) {
+            cleanup();
+          }
         }
       });
 
