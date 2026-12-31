@@ -127,7 +127,7 @@ export default function SubmissionResult({
 
             {showCode && (
               <SyntaxHighlighter
-                language={submission.language.name.toLowerCase()}
+                language={submission.language?.name.toLowerCase()}
                 style={theme === 'dark' ? oneDark : oneLight}
                 customStyle={{
                   margin: 0,

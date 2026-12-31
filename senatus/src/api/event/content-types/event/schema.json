@@ -39,7 +39,8 @@
         "i18n": {
           "localized": true
         }
-      }
+      },
+      "required": true
     },
     "supportedLanguages": {
       "type": "relation",
