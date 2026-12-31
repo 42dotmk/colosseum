@@ -13,7 +13,9 @@ import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
 import { findParticipantPage } from '../../../utils/participant-query';
 import { executionViews, submissionView } from '../../../utils/participant-view';
 import { executionLimits } from '../../../utils/limits';
+import { withLock } from '../../../utils/lock';
 import { calculateSubmissionScore } from '../../../utils/scoring';
+import { getWaitReason, isSourceTooLong, MAX_SOURCE_KB } from '../../../utils/submission-limits';
 
 let queueClientPromise: Promise<Awaited<ReturnType<typeof connect>>> | null = null;
 
@@ -399,6 +401,21 @@ export default factories.createCoreController('api::submission.submission', ({ s
       return ctx.badRequest('This language is not available for this problem');
     }
 
+    if (typeof payload.code !== 'string') {
+      return ctx.badRequest('Source code is required');
+    }
+    if (isSourceTooLong(payload.code)) {
+      return ctx.badRequest(`Source code is longer than ${MAX_SOURCE_KB} KB`);
+    }
+
+    const waitReason = await getWaitReason(strapi, user, problemId);
+    if (waitReason) {
+      return ctx.tooManyRequests(waitReason);
+    }
+
+    // What the participant typed, without the code the editor adds around it
+    const userCode = payload.metadata?.userCode;
+
     const createdSubmission = await strapi.documents('api::submission.submission').create({
       data: {
         code: payload.code,
@@ -408,8 +425,8 @@ export default factories.createCoreController('api::submission.submission', ({ s
         user: user.documentId || user.id,
         event: isPracticeSubmission ? null : problem.event.documentId,
         metadata: {
-          ...(payload.metadata && typeof payload.metadata === 'object' ? payload.metadata : {}),
-          mode: isPracticeSubmission ? 'practice' : payload?.metadata?.mode || 'competition',
+          ...(typeof userCode === 'string' && !isSourceTooLong(userCode) ? { userCode } : {}),
+          mode: isPracticeSubmission ? 'practice' : 'competition',
           sourceEvent: problem.event.documentId,
         },
         publishedAt: new Date(),
@@ -487,6 +504,10 @@ export default factories.createCoreController('api::submission.submission', ({ s
       },
     });
 
+    if (testCases.length === 0) {
+      return ctx.badRequest('This problem has no test cases');
+    }
+
     const submissionMode = (submission?.metadata as any)?.mode;
     const isPracticeSubmission = submissionMode === 'practice';
     if (!isPracticeSubmission) {
@@ -497,7 +518,20 @@ export default factories.createCoreController('api::submission.submission', ({ s
       }
     }
 
-    if (!(await claimSubmission(strapi, submission))) {
+    const { claimed, waitReason } = await withLock(strapi, `submissions:${user.id}`, async () => {
+      if (!(await claimSubmission(strapi, submission))) {
+        return { claimed: false, waitReason: null };
+      }
+      const reason = await getWaitReason(strapi, user, problem.documentId, submission.id);
+      if (reason) {
+        await releaseSubmission(strapi, submission);
+      }
+      return { claimed: !reason, waitReason: reason };
+    });
+    if (waitReason) {
+      return ctx.tooManyRequests(waitReason);
+    }
+    if (!claimed) {
       ctx.body = {
         state: 'Queued',
         executions: await findExecutionIds(strapi, submission.documentId),

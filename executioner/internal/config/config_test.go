@@ -61,6 +61,9 @@ func TestLoad(t *testing.T) {
 	if err != nil || config.Caps.MaxTimeSeconds != 10 || config.Caps.MaxMemoryMB != 1024 || config.CPUs != 1 {
 		t.Errorf("defaults: %+v, %v", config, err)
 	}
+	if config.Defaults != (Limits{TimeSeconds: 5, MemoryMB: 256}) {
+		t.Errorf("default limits: %+v", config.Defaults)
+	}
 	t.Setenv("MAX_EXECUTION_TIME", "3")
 	t.Setenv("MEMORY_LIMIT_PER_EXECUTION", "128m")
 	t.Setenv("CPU_LIMIT_PER_EXECUTION", "0")

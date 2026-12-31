@@ -61,7 +61,7 @@ func Load() (Config, error) {
 			TimeScale:      r.number("TIME_LIMIT_SCALE", 1),
 		},
 		Defaults: Limits{
-			TimeSeconds: r.number("DEFAULT_EXECUTION_TIME", 10),
+			TimeSeconds: r.number("DEFAULT_EXECUTION_TIME", 5),
 			MemoryMB:    r.memory("DEFAULT_EXECUTION_MEMORY", 256),
 		},
 		ImageBase:         r.text("IMAGE_BASE", "ghcr.io/42dotmk/colosseum-executioner-"),

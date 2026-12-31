@@ -16,6 +16,7 @@ import {
   getRegisteredEventIds,
   visibleEventScope,
 } from '../../../utils/event-access';
+import { withLock } from '../../../utils/lock';
 import { findParticipantPage } from '../../../utils/participant-query';
 import { eventView, problemSummaryView } from '../../../utils/participant-view';
 import {
@@ -446,27 +447,28 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       return ctx.forbidden('You are not allowed to register for this event');
     }
 
-    const registrations = await getEventRegistrations(strapi, event.documentId);
-    if (isUserRegisteredForEvent(registrations, user)) {
-      ctx.body = {
-        ok: true,
-        alreadyRegistered: true,
-      };
-      return;
-    }
+    const alreadyRegistered = await withLock(strapi, `registrations:${user.id}`, async () => {
+      const existing = await strapi
+        .documents('api::event-registration.event-registration')
+        .findFirst({
+          filters: { event: { documentId: event.documentId }, user: { id: user.id } },
+          fields: ['documentId'],
+        });
+      if (existing) {
+        return true;
+      }
 
-    await (strapi.documents as any)('api::event-registration.event-registration').create({
-      data: {
-        event: event.documentId,
-        user: user.documentId || user.id,
-        registeredAt: new Date(),
-      },
+      await (strapi.documents as any)('api::event-registration.event-registration').create({
+        data: {
+          event: event.documentId,
+          user: user.documentId || user.id,
+          registeredAt: new Date(),
+        },
+      });
+      return false;
     });
 
-    ctx.body = {
-      ok: true,
-      alreadyRegistered: false,
-    };
+    ctx.body = { ok: true, alreadyRegistered };
   },
 
   async questions(ctx) {

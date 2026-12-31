@@ -247,21 +247,22 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
   // ------------------------------------------------------------------
   // clangd stdout -> WebSocket  (strip Content-Length framing)
   // ------------------------------------------------------------------
-  let stdoutBuf = '';
+  // Bytes, not text: Content-Length counts bytes, and a chunk can end in the middle of a character
+  let stdoutBuf: Buffer = Buffer.alloc(0);
 
   clangd.stdout.on('data', (chunk: Buffer) => {
-    stdoutBuf += chunk.toString('utf8');
+    stdoutBuf = Buffer.concat([stdoutBuf, chunk]);
 
     while (true) {
       // Look for the header separator
       const headerEnd = stdoutBuf.indexOf('\r\n\r\n');
       if (headerEnd === -1) break;
 
-      const headers = stdoutBuf.slice(0, headerEnd);
+      const headers = stdoutBuf.subarray(0, headerEnd).toString('utf8');
       const match = headers.match(/Content-Length:\s*(\d+)/i);
       if (!match) {
         // Malformed — drop everything up to and including the separator
-        stdoutBuf = stdoutBuf.slice(headerEnd + 4);
+        stdoutBuf = stdoutBuf.subarray(headerEnd + 4);
         break;
       }
 
@@ -270,8 +271,8 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
 
       if (stdoutBuf.length < bodyStart + contentLength) break; // wait for more data
 
-      const body = stdoutBuf.slice(bodyStart, bodyStart + contentLength);
-      stdoutBuf = stdoutBuf.slice(bodyStart + contentLength);
+      const body = stdoutBuf.subarray(bodyStart, bodyStart + contentLength).toString('utf8');
+      stdoutBuf = stdoutBuf.subarray(bodyStart + contentLength);
 
       if (ws.readyState === WebSocket.OPEN) {
         ws.send(body);

@@ -80,6 +80,76 @@ test.describe('submission rules, zero-point problems and unpublished changes', (
     expect((await createSubmission(problemId, 'no-such-language')).status).toBe(400);
   });
 
+  test('one participant can only have a few submissions running, one per problem', async () => {
+    const { eventId, problemId: first } = await liveProblem('running');
+    const problems = [first];
+    for (let i = 1; i < 5; i++) {
+      problems.push(await world.problem({ title: `running ${i}`, eventId, tests: SUM_TESTS }));
+    }
+    await world.register('alice', eventId);
+    const submit = async (problemId: string) => {
+      const { body } = await student.api.post('/api/submissions', {
+        data: { problem: problemId, code: SOLUTIONS.infiniteLoop, language: languageId },
+      });
+      return body.data.documentId as string;
+    };
+    const judge = async (id: string) =>
+      (await student.api.post(`/api/submissions/submit?id=${id}`)).status;
+
+    // Created before any of them runs, then all sent to the judge at once
+    const same = [await submit(problems[0]), await submit(problems[0]), await submit(problems[0])];
+    const others = [];
+    for (const problemId of problems.slice(1)) others.push(await submit(problemId));
+
+    const sameProblem = await Promise.all(same.map(judge));
+    expect(sameProblem.sort()).toEqual([200, 429, 429]);
+    const otherProblems = await Promise.all(others.map(judge));
+    expect(otherProblems.sort()).toEqual([200, 200, 429, 429]);
+
+    const refused = await createSubmission(problems[0]);
+    expect(refused.status).toBe(429);
+    expect(refused.body.error.message).toContain('still running');
+
+    // Others are not affected, and it is possible again when the submissions are done
+    const alice = await loginUser('alice');
+    const other = await submitAndWait(alice.api, problems[0], languageId, SOLUTIONS.sum);
+    expect(other.executions.map((e) => e.passed)).toEqual([true, true]);
+    await expect
+      .poll(async () => (await createSubmission(problems[0])).status, { timeout: 90_000 })
+      .toBe(200);
+  });
+
+  test('source code that is too long or missing is refused', async () => {
+    const { problemId } = await liveProblem('source size');
+    const create = (code?: string) =>
+      student.api.post('/api/submissions', {
+        data: { problem: problemId, code, language: languageId },
+      });
+    expect((await create('x'.repeat(64 * 1024 + 1))).status).toBe(400);
+    expect((await create('ж'.repeat(40 * 1024))).status).toBe(400);
+    expect((await create()).status).toBe(400);
+    expect((await create('x'.repeat(64 * 1024))).status).toBe(200);
+  });
+
+  test('registering several times at once registers once', async () => {
+    const eventId = await world.event({
+      title: 'double registration',
+      start: Date.now() + HOUR,
+      end: Date.now() + DAY,
+    });
+    const answers = await Promise.all(
+      Array.from({ length: 10 }, () => student.api.post(`/api/events/${eventId}/register`)),
+    );
+    expect(answers.map((answer) => answer.status)).toEqual(Array(10).fill(200));
+    const { body } = await world.admin.get(
+      `/api/event-registrations?filters[event][documentId][$eq]=${eventId}`,
+    );
+    for (const { documentId } of body.data) {
+      await world.admin.del(`/api/event-registrations/${documentId}`);
+    }
+    expect(body.data).toHaveLength(1);
+  });
+
   test('only the languages of the event are accepted', async () => {
     const { problemId } = await liveProblem('event languages');
     const other = await world.language({ name: 'Another language (e2e)' });
