@@ -9,16 +9,15 @@ import { REST_URL } from '@/config';
 import { Trophy } from 'lucide-react';
 import { authHeaders, readJson } from '@/lib/http';
 
-/** How often an open leaderboard is loaded again during the contest. */
+/** How often an open leaderboard is loaded again until the server says that the contest has ended. */
 const REFRESH_INTERVAL_MS = 30_000;
 
 type LeaderboardProps = {
   activeTab: string;
   eventId: string | undefined;
-  isEnded: boolean;
 };
 
-export default function Leaderboard({ activeTab, eventId, isEnded }: LeaderboardProps) {
+export default function Leaderboard({ activeTab, eventId }: LeaderboardProps) {
   const [leaderboardLoading, setLeaderboardLoading] = useState(true);
   const [leaderboardError, setLeaderboardError] = useState<string | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(null);
@@ -50,6 +49,7 @@ export default function Leaderboard({ activeTab, eventId, isEnded }: Leaderboard
         if (!cancelled) {
           setLeaderboard(data);
           setLeaderboardError(null);
+          if (data.event.eventEnded) window.clearInterval(timer);
         }
       } catch (err) {
         console.error('Failed to load leaderboard:', err);
@@ -63,15 +63,13 @@ export default function Leaderboard({ activeTab, eventId, isEnded }: Leaderboard
       }
     };
 
+    const timer = window.setInterval(() => void fetchLeaderboard(), REFRESH_INTERVAL_MS);
     void fetchLeaderboard();
-    const timer = isEnded
-      ? undefined
-      : window.setInterval(() => void fetchLeaderboard(), REFRESH_INTERVAL_MS);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [eventId, activeTab, isEnded, reloadKey]);
+  }, [eventId, activeTab, reloadKey]);
 
   return (
     <TabsContent value="leaderboard" className="mt-0">

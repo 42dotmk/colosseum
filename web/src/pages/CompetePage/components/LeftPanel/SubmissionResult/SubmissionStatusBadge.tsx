@@ -9,7 +9,6 @@ type SubmissionStatusBadgeProps = {
   executionsLength: number;
   passedCount: number;
   hasUnprocessed: boolean;
-  hasQueueFailure: boolean;
 };
 
 export default function SubmissionStatusBadge({
@@ -18,7 +17,6 @@ export default function SubmissionStatusBadge({
   executionsLength,
   passedCount,
   hasUnprocessed,
-  hasQueueFailure,
 }: SubmissionStatusBadgeProps) {
   return (
     <>
@@ -27,7 +25,7 @@ export default function SubmissionStatusBadge({
           <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
           Running
         </Badge>
-      ) : !judged || hasQueueFailure ? (
+      ) : !judged ? (
         <>
           {onRetry && (
             <Button size="sm" variant="outline" className="h-7 text-xs" onClick={onRetry}>
@@ -35,7 +33,7 @@ export default function SubmissionStatusBadge({
             </Button>
           )}
           <Badge variant="destructive" className="whitespace-nowrap text-xs">
-            {judged ? 'Queue unavailable' : 'Not judged'}
+            Not judged
           </Badge>
         </>
       ) : executionsLength === 0 ? null : (

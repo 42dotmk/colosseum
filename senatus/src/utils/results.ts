@@ -38,6 +38,10 @@ export const parseResults = (message: string): ExecutionResult[] => {
   return [];
 };
 
+/** PostgreSQL refused the data itself (class 22) or its size (class 54), so saving the same again cannot work. */
+const isRefused = (error: unknown) =>
+  /^(22|54)/.test(String((error as { code?: unknown } | null)?.code));
+
 const saveResult = async (strapi: StrapiInstance, executionId: string, result: ExecutionResult) => {
   const executions = strapi.documents('api::execution.execution');
   // The published test case: changes that are only saved as a draft must not affect the verdict
@@ -67,7 +71,8 @@ const saveResult = async (strapi: StrapiInstance, executionId: string, result: E
   try {
     await save({ stdout: shorten(result.stdout), stderr: shorten(result.stderr) });
   } catch (error) {
-    // Output that the database refuses must not cost the verdict. If the database is down, this fails as well
+    // The message is delivered again when the database works
+    if (!isRefused(error)) throw error;
     console.error(`Could not save the output of execution ${executionId}`, error);
     await save({ stdout: '', stderr: 'The output could not be saved' });
   }

@@ -250,22 +250,36 @@ test.describe('pages and forms in the browser', () => {
   test('an open contest page follows the start and the end of the contest', async ({ page }) => {
     const start = Date.now() + HOUR;
     let now = Date.now();
+    let requests = 0;
     await page.clock.install();
-    await page.route('**/api/events/soon?*', (route) =>
-      route.fulfill({
+    await page.route('**/api/events/soon?*', (route) => {
+      requests++;
+      // The clock of the server is half a minute behind the one of the browser
+      const started = now - 30_000 >= start;
+      const ended = now - 30_000 >= start + HOUR;
+      return route.fulfill({
         json: {
           data: {
             documentId: 'soon',
             title: 'Starts soon',
             start: new Date(start).toISOString(),
             end: new Date(start + HOUR).toISOString(),
-            // The clock of the server is half a minute behind the one of the browser
-            problems:
-              now - 30_000 >= start ? [{ documentId: 'p', title: 'First', points: 10 }] : [],
+            started,
+            ended,
+            problems: started
+              ? [
+                  {
+                    documentId: 'p',
+                    title: 'First',
+                    points: 10,
+                    bestSubmission: { score: ended ? 4 : 10, maxScore: 10 },
+                  },
+                ]
+              : [],
           },
         },
-      }),
-    );
+      });
+    });
     await page.route('**/api/events/soon/registration-status', (route) =>
       route.fulfill({ json: { isRegistered: true } }),
     );
@@ -284,9 +298,16 @@ test.describe('pages and forms in the browser', () => {
     await expect(page.getByText('LIVE', { exact: true })).toBeVisible();
     await wait(40_000);
     await expect(page.getByRole('link', { name: 'First' })).toHaveAttribute('href', '/compete/p');
-    await page.clock.fastForward(HOUR);
-    await wait(20_000);
+    const duringContest = requests;
+    await wait(60_000);
+    expect(requests).toBe(duringContest);
+    await page.clock.fastForward(HOUR - 60_000);
+    now += HOUR - 60_000;
+    await wait(10_000);
     await expect(page.getByText('Ended', { exact: true })).toBeVisible();
+    await wait(40_000);
+    // The final score, with the hidden tests
+    await expect(page.getByText('4 / 10')).toBeVisible();
     await expect(page.getByRole('link', { name: 'First' })).toHaveAttribute('href', /mode=view/);
   });
 

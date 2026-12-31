@@ -3,7 +3,7 @@ import type { StrapiInstance, UserIdentity } from './types';
 /** So that one participant cannot fill the queue and keep everybody else waiting. */
 const MAX_RUNNING_SUBMISSIONS = 3;
 /** A submission whose result got lost does not block its owner for longer than this. */
-const LOST_AFTER_MS = 10 * 60 * 1000;
+export const LOST_AFTER_MS = 10 * 60 * 1000;
 
 export const MAX_SOURCE_KB = 64;
 

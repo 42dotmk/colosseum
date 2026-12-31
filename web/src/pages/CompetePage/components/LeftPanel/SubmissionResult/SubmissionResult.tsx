@@ -47,11 +47,6 @@ export default function SubmissionResult({
 
   const executions = sortExecutionsForDisplay(submission.executions);
 
-  const hasQueueFailure = executions.some(
-    (exec: Execution) =>
-      typeof exec.stderr === 'string' && exec.stderr.includes('Queue publish failed'),
-  );
-
   const passedCount = executions.filter((exec: Execution) => exec.passed).length;
 
   return (
@@ -89,7 +84,6 @@ export default function SubmissionResult({
             executionsLength={executions.length}
             passedCount={passedCount}
             hasUnprocessed={submission.running}
-            hasQueueFailure={hasQueueFailure}
           />
         </div>
       </div>

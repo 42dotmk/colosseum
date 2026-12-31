@@ -106,16 +106,12 @@ export default function EventDetailPage() {
 
     const start = new Date(event.start);
     const end = new Date(event.end);
-    let previous = new Date();
     const timer = window.setInterval(() => {
       const next = new Date();
-      const isReached = (date: Date) => date > previous && date <= next;
-      // The server sends the problems once the contest has started by its own clock, which may be behind this one
-      const isWaitingForProblems = start <= next && end > next && !event.problems?.length;
-      if (isReached(start) || isReached(end) || isWaitingForProblems) {
+      // The clock of the server may be behind this one: ask until it has reached the start or end as well
+      if ((start <= next && !event.started) || (end <= next && !event.ended)) {
         setReloadKey((prev) => prev + 1);
       }
-      previous = next;
       setNow(next);
     }, CHECK_INTERVAL_MS);
     return () => window.clearInterval(timer);
@@ -149,6 +145,9 @@ export default function EventDetailPage() {
           : prev,
       );
 
+      // Also replaces a request for the status that was sent before
+      setReloadKey((prev) => prev + 1);
+
       toast({
         title: 'Registered',
         description: 'You are now registered for this event.',
@@ -165,7 +164,8 @@ export default function EventDetailPage() {
     }
   };
 
-  if (loading) {
+  // Trying again keeps the page too, with what is typed into it
+  if (loading && !event) {
     return (
       <PageContainer>
         <TableSkeleton rows={4} columns={4} />
@@ -225,7 +225,6 @@ export default function EventDetailPage() {
           visibleProblems={visibleProblems}
           isViewOnlyEvent={isViewOnlyEvent}
           isUpcoming={isUpcoming}
-          isEnded={isEnded}
         />
       </PageContainer>
     </>
