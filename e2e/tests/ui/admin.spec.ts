@@ -19,6 +19,11 @@ test('an organizer corrects a test case and judges the submissions again', async
       SOLUTIONS.sum,
     );
     expect(executions.map((e) => e.passed)).toEqual([false]);
+    // Saved, but it never reached the judge
+    const unsent = await student.api.post('/api/submissions', {
+      data: { problem: problemId, code: SOLUTIONS.sum, language: languageId },
+    });
+    const ids = [id, unsent.body.data.documentId as string];
 
     const { body } = await admin.api.get(
       `/api/test-cases?filters[problem][documentId][$eq]=${problemId}`,
@@ -42,16 +47,18 @@ test('an organizer corrects a test case and judges the submissions again', async
     await page.getByRole('button', { name: 'More document actions' }).click();
     await page.getByRole('menuitem', { name: 'Judge submissions again' }).click();
     await page.getByRole('button', { name: 'Confirm' }).click();
-    await expect(page.getByText('Submissions being judged again: 1')).toBeVisible();
+    await expect(page.getByText('Submissions being judged again: 2')).toBeVisible();
 
-    await expect
-      .poll(async () => {
-        const result = await student.api.get(
-          `/api/executions?filters[submission][documentId][$eq]=${id}`,
-        );
-        return result.body.data.map((e: ExecutionRow) => [e.processed, e.passed]);
-      })
-      .toEqual([[true, true]]);
+    for (const submissionId of ids) {
+      await expect
+        .poll(async () => {
+          const result = await student.api.get(
+            `/api/executions?filters[submission][documentId][$eq]=${submissionId}`,
+          );
+          return result.body.data.map((e: ExecutionRow) => [e.processed, e.passed]);
+        })
+        .toEqual([[true, true]]);
+    }
   } finally {
     await world.dispose();
     await admin.dispose();

@@ -1,4 +1,4 @@
-import { findTestCases, judgeSubmission } from './judge';
+import { claimSubmission, findTestCases, judgeSubmission, releaseSubmission } from './judge';
 import type { RequestContext, StrapiInstance } from './types';
 
 const running = new Set<string>();
@@ -17,7 +17,16 @@ const judgeAll = async (
         populate: ['language'],
       });
       // Deleted meanwhile, or its language was
-      if (submission?.language) await judgeSubmission(strapi, submission, problem, testCases);
+      if (submission?.language) {
+        // One that never reached the queue counts as sent from now on
+        const claimed = await claimSubmission(strapi, submission);
+        try {
+          await judgeSubmission(strapi, submission, problem, testCases);
+        } catch (error) {
+          if (claimed) await releaseSubmission(strapi, submission);
+          throw error;
+        }
+      }
       done++;
     }
     strapi.log.info(`Judged ${done} submissions of "${problem.title}" again`);
@@ -47,7 +56,7 @@ const rejudgeProblem = async (strapi: StrapiInstance, ctx: RequestContext) => {
   running.add(problem.documentId);
   try {
     const submissions = await strapi.documents('api::submission.submission').findMany({
-      filters: { problem: { documentId: problem.documentId }, triggeredAt: { $notNull: true } },
+      filters: { problem: { documentId: problem.documentId } },
       fields: ['documentId'],
       sort: 'createdAt:asc',
     });

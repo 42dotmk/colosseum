@@ -175,11 +175,20 @@ test.describe('participant experience in the browser', () => {
     page.on('request', (request) => {
       if (request.url().includes('/api/submissions?')) lists.push(request.url());
     });
+    // The first look at the new submission fails: it is queued, so that is not a failed submission
+    let failed = false;
+    await page.route(/\/api\/submissions\/\w+$/, (route) => {
+      if (failed) return route.fallback();
+      failed = true;
+      return route.abort();
+    });
     await page.getByRole('button', { name: /^Run$/ }).click();
     await expect(page.getByText('Execution Complete', { exact: true })).toBeVisible({
       timeout: 90_000,
     });
     await expect(page.getByText('2/2 test cases passed', { exact: true })).toBeVisible();
+    await expect(page.getByText('Submission failed', { exact: true })).toHaveCount(0);
+    expect(failed).toBe(true);
     expect(lists).toEqual([]);
     await expect(page.getByText(/^Score: 100 \/ 100 pts$/).first()).toBeVisible();
   });
