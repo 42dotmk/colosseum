@@ -167,15 +167,21 @@ test.describe('participant experience in the browser', () => {
     });
   });
 
-  test('a finished run is announced', async ({ page }) => {
+  test('a finished run is announced, without loading all submissions again', async ({ page }) => {
     await login(page, 'student');
     await page.goto(`/compete/${problemId}`);
     await setEditorCode(page, SOLUTIONS.sum);
+    const lists: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/api/submissions?')) lists.push(request.url());
+    });
     await page.getByRole('button', { name: /^Run$/ }).click();
     await expect(page.getByText('Execution Complete', { exact: true })).toBeVisible({
       timeout: 90_000,
     });
     await expect(page.getByText('2/2 test cases passed', { exact: true })).toBeVisible();
+    expect(lists).toEqual([]);
+    await expect(page.getByText(/^Score: 100 \/ 100 pts$/).first()).toBeVisible();
   });
 
   test('a contest problem shows its event and leads back to it', async ({ page }) => {

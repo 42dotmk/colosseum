@@ -3,7 +3,6 @@ import { Tabs } from '@/components/ui/tabs';
 import TrainingNavigation from '../ProblemNavigationButtons/TrainingNavigation';
 
 import type { Submission } from '../../types/Submission';
-import type { Execution } from '../../types/Execution';
 import type { TestCase } from '../../types/TestCase';
 import type { EventProblem } from '../../types/EventProblem';
 import type { Limits } from '../Header/utils';
@@ -24,8 +23,6 @@ type LeftPanelProps = {
   setActiveTab: React.Dispatch<React.SetStateAction<'description' | 'testcases' | 'results'>>;
 
   submissions: Submission[];
-  executionOverrides: Record<string, Execution[]>;
-  isExecutionPassed: (exec: Execution) => boolean;
 
   isTrainingMode: boolean;
   previousProblem: EventProblem | null;
@@ -39,8 +36,6 @@ export default function LeftPanel({
   activeTab,
   setActiveTab,
   submissions,
-  executionOverrides,
-  isExecutionPassed,
   isTrainingMode,
   previousProblem,
   nextProblem,
@@ -91,8 +86,6 @@ export default function LeftPanel({
 
           <ProblemResultsTab
             submissions={submissions}
-            executionOverrides={executionOverrides}
-            isExecutionPassed={isExecutionPassed}
             isInteractiveProblem={isInteractiveProblem}
           />
         </div>

@@ -13,8 +13,6 @@ import CopyButton from '../../CopyButton';
 type SubmissionResultProps = {
   submission: Submission;
   subIndex: number;
-  executionOverrides: Record<string, Execution[]>;
-  isExecutionPassed: (exec: Execution) => boolean;
   submissionsLength: number;
   isInteractiveProblem: boolean;
 };
@@ -22,8 +20,6 @@ type SubmissionResultProps = {
 export default function SubmissionResult({
   submission,
   subIndex,
-  executionOverrides,
-  isExecutionPassed,
   submissionsLength,
   isInteractiveProblem,
 }: SubmissionResultProps) {
@@ -31,13 +27,7 @@ export default function SubmissionResult({
   const [showExecutionDetails, setShowExecutionDetails] = useState(subIndex === 0);
   const { theme } = useTheme();
 
-  const visibleCode =
-    (submission.metadata as { userCode?: string } | undefined)?.userCode ?? submission.code;
-
-  const getSubmissionExecutions = (submission: Submission) =>
-    executionOverrides[submission.documentId]?.length
-      ? (executionOverrides[submission.documentId] ?? [])
-      : (submission.executions ?? []);
+  const visibleCode = submission.metadata?.userCode ?? submission.code;
 
   const sortExecutionsForDisplay = (executions: Execution[]) => {
     const rank = (execution: Execution) => {
@@ -53,15 +43,14 @@ export default function SubmissionResult({
     return [...executions].sort((left, right) => rank(left) - rank(right));
   };
 
-  const executions = sortExecutionsForDisplay(getSubmissionExecutions(submission));
+  const executions = sortExecutionsForDisplay(submission.executions);
 
-  const hasUnprocessed = executions.some((exec: Execution) => !exec.processed);
   const hasQueueFailure = executions.some(
     (exec: Execution) =>
       typeof exec.stderr === 'string' && exec.stderr.includes('Queue publish failed'),
   );
 
-  const passedCount = executions.filter((exec: Execution) => isExecutionPassed(exec)).length;
+  const passedCount = executions.filter((exec: Execution) => exec.passed).length;
 
   return (
     <div className="space-y-2">
@@ -72,7 +61,7 @@ export default function SubmissionResult({
           submission={submission}
           score={submission.score}
           maxScore={submission.maxScore}
-          hasUnprocessed={hasUnprocessed}
+          hasUnprocessed={submission.running}
         />
 
         <div className="flex items-center gap-2">
@@ -95,7 +84,7 @@ export default function SubmissionResult({
           <SubmissionStatusBadge
             executionsLength={executions.length}
             passedCount={passedCount}
-            hasUnprocessed={hasUnprocessed}
+            hasUnprocessed={submission.running}
             hasQueueFailure={hasQueueFailure}
           />
         </div>
@@ -153,7 +142,6 @@ export default function SubmissionResult({
               execution={execution}
               index={index}
               isInteractiveProblem={isInteractiveProblem}
-              isExecutionPassed={isExecutionPassed}
             />
           ))}
         </div>

@@ -1,20 +1,15 @@
 import { TabsContent } from '@/components/ui/tabs';
 import { AlertCircle } from 'lucide-react';
-import { Execution } from '../../types/Execution';
 import { Submission } from '../../types/Submission';
 import SubmissionResult from './SubmissionResult/SubmissionResult';
 
 type ProblemResultsTabProps = {
   submissions: Submission[];
-  executionOverrides: Record<string, Execution[]>;
-  isExecutionPassed: (exec: Execution) => boolean;
   isInteractiveProblem: boolean;
 };
 
 export default function ProblemResultsTab({
   submissions,
-  executionOverrides,
-  isExecutionPassed,
   isInteractiveProblem,
 }: ProblemResultsTabProps) {
   return (
@@ -33,8 +28,6 @@ export default function ProblemResultsTab({
                 submission={submission}
                 subIndex={subIndex}
                 submissionsLength={submissions.length}
-                executionOverrides={executionOverrides}
-                isExecutionPassed={isExecutionPassed}
                 isInteractiveProblem={isInteractiveProblem}
               />
             ))

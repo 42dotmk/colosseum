@@ -7,12 +7,15 @@ export interface Submission {
   metadata?: {
     mode?: string;
     sourceEvent?: string;
+    userCode?: string;
   };
   language: {
     documentId: string;
     name: string;
     codeName: string;
   };
+  /** A result is still missing. It can be one that is not in `executions`: those of locked tests are not. */
+  running: boolean;
   executions: Execution[];
   score: number;
   maxScore: number;
