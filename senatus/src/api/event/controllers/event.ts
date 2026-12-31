@@ -618,33 +618,20 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 
     const trainingProblems = ((endedEvents || []) as any[])
       .flatMap((event) => event.problems || [])
-      .filter((problem: any) => !!problem?.documentId) as TrainingProblemLike[];
+      .filter((problem: any) => !!problem?.documentId) as ProblemLike[];
 
-    const uniqueProblems = Array.from(
-      new Map(trainingProblems.map((problem) => [problem.documentId, problem])).values(),
+    const problemById = new Map(
+      trainingProblems
+        .filter((problem) => problem.testCases?.length)
+        .map((problem) => [problem.documentId, problem]),
     );
 
-    const eligibleProblemIds = uniqueProblems
-      .filter((problem) =>
-        (problem.testCases || []).some((testCase) => !testCase.hidden && !testCase.locked),
-      )
-      .map((problem) => problem.documentId);
-
-    if (eligibleProblemIds.length === 0) {
-      ctx.body = {
-        totals: {
-          problems: 0,
-        },
-        leaderboard: [],
-      };
-      return;
-    }
-
     const submissions = (await strapi.documents('api::submission.submission').findMany({
+      status: 'published',
       filters: {
         problem: {
           documentId: {
-            $in: eligibleProblemIds,
+            $in: [...problemById.keys()],
           },
         },
       },
@@ -656,138 +643,37 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       sort: 'createdAt:asc',
     })) as SubmissionLike[];
 
-    const practiceSubmissions = (submissions || []).filter(
-      (submission) => submission?.metadata?.mode === 'practice',
-    );
+    // Per user, the time of the fastest solution of each solved problem
+    const solvers = new Map<string, { username?: string; times: Map<string, number> }>();
 
-    const problemById = new Map(uniqueProblems.map((problem) => [problem.documentId, problem]));
-    const usersById = new Map<string, { documentId: string; username?: string }>();
-
-    const byUserProblem = new Map<
-      string,
-      {
-        solved: boolean;
-        time: number;
-        createdAtTs: number;
-      }
-    >();
-
-    for (const submission of practiceSubmissions) {
-      if (!submission.user?.documentId || !submission.problem?.documentId) {
+    for (const { metadata, user: solver, problem, executions } of submissions) {
+      const trainingProblem = problemById.get(problem?.documentId ?? '');
+      if (metadata?.mode !== 'practice' || !solver?.documentId || !trainingProblem) {
         continue;
       }
 
-      usersById.set(submission.user.documentId, submission.user);
-
-      const problem = problemById.get(submission.problem.documentId);
-      if (!problem) {
-        continue;
-      }
-
-      const scopedCases = (problem.testCases || []).filter(
-        (testCase) => !testCase.hidden && !testCase.locked,
-      );
-      if (scopedCases.length === 0) {
-        continue;
-      }
-
-      const executionMap = new Map(
-        (submission.executions || [])
-          .filter((execution) => execution.testCase?.documentId)
-          .map((execution) => [execution.testCase!.documentId, execution]),
-      );
-
-      let solved = true;
-      let totalTime = 0;
-
-      for (const testCase of scopedCases) {
-        const execution = executionMap.get(testCase.documentId);
-        if (!execution || !isExecutionPassed(execution)) {
-          solved = false;
-          break;
-        }
-
-        if (typeof execution.executionTime === 'number' && execution.executionTime >= 0) {
-          totalTime += execution.executionTime;
-        }
-      }
-
-      const createdAtTs = submission.createdAt
-        ? new Date(submission.createdAt).getTime()
-        : Number.MAX_SAFE_INTEGER;
-
-      const key = `${submission.user.documentId}::${submission.problem.documentId}`;
-      const existing = byUserProblem.get(key);
-
-      if (!existing) {
-        byUserProblem.set(key, {
-          solved,
-          time: totalTime,
-          createdAtTs,
-        });
-        continue;
-      }
-
-      if (solved && !existing.solved) {
-        byUserProblem.set(key, {
-          solved: true,
-          time: totalTime,
-          createdAtTs,
-        });
-        continue;
-      }
-
-      if (solved && existing.solved) {
-        const shouldReplace =
-          totalTime < existing.time ||
-          (totalTime === existing.time && createdAtTs < existing.createdAtTs);
-
-        if (shouldReplace) {
-          byUserProblem.set(key, {
-            solved: true,
-            time: totalTime,
-            createdAtTs,
-          });
-        }
-      }
-    }
-
-    const rows = new Map<
-      string,
-      {
-        user: { documentId: string; username?: string; displayName: string };
-        solvedCount: number;
-        totalTime: number;
-      }
-    >();
-
-    for (const [key, result] of byUserProblem.entries()) {
+      const result = calculateSubmissionScore(trainingProblem, executions || [], true);
       if (!result.solved) {
         continue;
       }
 
-      const [userId] = key.split('::');
-      const userRecord = usersById.get(userId);
-      const displayName = userRecord?.username || `user-${userId.slice(0, 8)}`;
-
-      if (!rows.has(userId)) {
-        rows.set(userId, {
-          user: {
-            documentId: userId,
-            username: userRecord?.username,
-            displayName,
-          },
-          solvedCount: 0,
-          totalTime: 0,
-        });
-      }
-
-      const row = rows.get(userId)!;
-      row.solvedCount += 1;
-      row.totalTime += result.time;
+      const { times } = solvers.get(solver.documentId) ?? { times: new Map<string, number>() };
+      const best = times.get(trainingProblem.documentId) ?? Infinity;
+      times.set(trainingProblem.documentId, Math.min(best, result.totalExecutionTime));
+      solvers.set(solver.documentId, { username: solver.username, times });
     }
 
-    const leaderboard = Array.from(rows.values())
+    const rows = Array.from(solvers, ([documentId, { username, times }]) => ({
+      user: {
+        documentId,
+        username,
+        displayName: username || `user-${documentId.slice(0, 8)}`,
+      },
+      solvedCount: times.size,
+      totalTime: [...times.values()].reduce((sum, time) => sum + time, 0),
+    }));
+
+    const leaderboard = rows
       .sort((a, b) => {
         if (b.solvedCount !== a.solvedCount) return b.solvedCount - a.solvedCount;
         if (a.totalTime !== b.totalTime) return a.totalTime - b.totalTime;
@@ -800,7 +686,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 
     ctx.body = {
       totals: {
-        problems: eligibleProblemIds.length,
+        problems: problemById.size,
       },
       leaderboard,
     };

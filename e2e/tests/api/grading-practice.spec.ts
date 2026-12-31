@@ -133,6 +133,38 @@ test.describe('grading, practice mode and leaderboards', () => {
     expect(bobTraining?.solvedCount ?? 0).toBeGreaterThanOrEqual(1);
   });
 
+  test('a training problem is solved when every test passes, on the training page and the leaderboard', async () => {
+    const eventId = await world.endedEvent('training-solved', languageId);
+    const problemId = await world.problem({
+      title: 'Sum (training)',
+      eventId,
+      tests: SUM_TESTS,
+    });
+    const solved = async () => {
+      const board = (await student.api.get('/api/events/training-leaderboard')).body;
+      const row = board.leaderboard.find((r: LeaderboardRow) => r.user.username === 'student');
+      const problems = (await student.api.get('/api/training')).body;
+      return {
+        page: problems.find((p: { documentId: string }) => p.documentId === problemId).solved,
+        leaderboard: row?.solvedCount ?? 0,
+      };
+    };
+    const { leaderboard } = await solved();
+
+    const sampleOnly = await submitAndWait(
+      student.api,
+      problemId,
+      languageId,
+      SOLUTIONS.hardcodedSample,
+      { practice: true },
+    );
+    expect(sampleOnly.executions.filter((e) => e.passed)).toHaveLength(1);
+    expect(await solved()).toEqual({ page: false, leaderboard });
+
+    await submitAndWait(student.api, problemId, languageId, SOLUTIONS.sum, { practice: true });
+    expect(await solved()).toEqual({ page: true, leaderboard: leaderboard + 1 });
+  });
+
   test('a competition submission is not a practice submission: it does not appear on the training leaderboard', async () => {
     const trainingBefore = (await alice.api.get('/api/events/training-leaderboard')).body;
     const aliceBefore =
