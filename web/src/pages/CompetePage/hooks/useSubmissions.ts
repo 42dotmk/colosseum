@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { REST_URL } from '@/config';
 import { authHeaders, fetchAllPages, readJson, unwrapData } from '@/lib/http';
 import type { Submission } from '../types/Submission';
@@ -7,7 +7,8 @@ const POLL_INTERVAL_MS = 1000;
 
 /**
  * The participant's submissions for a problem, newest first. While one is running, only that one is loaded again, and
- * never before the previous answer has arrived. `onFinished` must be stable.
+ * never before the previous answer has arrived. `follow` does the same for one that was just sent to the judge, until it
+ * is loaded. `onFinished` must be stable.
  */
 export function useSubmissions(
   problemId: string | undefined,
@@ -15,6 +16,7 @@ export function useSubmissions(
   onFinished: (submission: Submission) => void,
 ) {
   const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [followedIds, setFollowedIds] = useState<string[]>([]);
 
   const loadSubmissions = useCallback(async () => {
     const all = await fetchAllPages<Submission>(
@@ -45,21 +47,31 @@ export function useSubmissions(
     return loaded;
   }, []);
 
+  const follow = useCallback((documentId: string) => {
+    setFollowedIds((current) => [...current, documentId]);
+  }, []);
+
   const runningIds = submissions
     .filter((submission) => submission.running)
-    .map((submission) => submission.documentId)
-    .join();
-
+    .map((submission) => submission.documentId);
+  const pollIds = [...new Set([...followedIds, ...runningIds])];
+  const pollIdsRef = useRef(pollIds);
   useEffect(() => {
-    if (!runningIds) return;
+    pollIdsRef.current = pollIds;
+  });
+
+  const isPolling = pollIds.length > 0;
+  useEffect(() => {
+    if (!isPolling) return;
 
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
-      for (const documentId of runningIds.split(',')) {
+      for (const documentId of pollIdsRef.current) {
         try {
           const submission = await refreshSubmission(documentId);
           if (stopped) return;
+          setFollowedIds((current) => current.filter((id) => id !== documentId));
           if (!submission.running) onFinished(submission);
         } catch (err) {
           // Tried again with the next poll
@@ -69,13 +81,13 @@ export function useSubmissions(
       }
       timer = setTimeout(poll, POLL_INTERVAL_MS);
     };
-    timer = setTimeout(poll, POLL_INTERVAL_MS);
+    void poll();
 
     return () => {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [runningIds, refreshSubmission, onFinished]);
+  }, [isPolling, refreshSubmission, onFinished]);
 
-  return { submissions, loadSubmissions, refreshSubmission };
+  return { submissions, loadSubmissions, refreshSubmission, follow };
 }

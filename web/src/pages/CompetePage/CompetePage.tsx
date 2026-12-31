@@ -118,17 +118,22 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
   ]);
 
   const showFinished = useCallback(
-    ({ executions }: Submission) => {
+    ({ executions, score, maxScore }: Submission) => {
       const passed = executions.filter((execution) => execution.passed).length;
+      // Locked test cases are not in the list, so it can be empty
+      const isListed = executions.length > 0;
+      const isSolved = isListed ? passed === executions.length : score === maxScore;
       toast({
         title: 'Execution Complete',
-        description: `${passed}/${executions.length} test cases passed`,
-        variant: passed === executions.length ? 'default' : 'destructive',
+        description: isListed
+          ? `${passed}/${executions.length} test cases passed`
+          : `Score: ${score} / ${maxScore} pts`,
+        variant: isSolved ? 'default' : 'destructive',
       });
     },
     [toast],
   );
-  const { submissions, loadSubmissions, refreshSubmission } = useSubmissions(
+  const { submissions, loadSubmissions, refreshSubmission, follow } = useSubmissions(
     problemId,
     isTrainingMode,
     showFinished,
@@ -381,7 +386,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
         throw new Error(message);
       }
 
-      await refreshSubmission(submissionId);
+      follow(submissionId);
       setActiveTab('results');
       toast({
         title: 'Submitted!',
