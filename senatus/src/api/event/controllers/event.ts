@@ -22,7 +22,6 @@ import {
   calculateSubmissionScore,
   calculateProblemSubmissionStats,
   getProblemPoints,
-  isExecutionPassed,
   round2,
   shouldUseTestCaseInLiveScore,
   type ExecutionLike,
