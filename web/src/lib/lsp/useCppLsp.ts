@@ -75,6 +75,10 @@ export function useCppLsp(enabled: boolean) {
       lsp.onStateChange((nextState) => {
         if (clientRef.current === lsp) {
           setLspState(nextState);
+          // Closed while in use, for example after a long break: stop collecting changes for it
+          if (nextState === 'closed' && disposablesRef.current.length > 0) {
+            cleanup();
+          }
         }
       });
 

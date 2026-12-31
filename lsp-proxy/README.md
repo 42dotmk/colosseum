@@ -59,7 +59,9 @@ Anyone who can open the site can open a connection, and each one starts a clangd
 
 The compose file also limits the memory of the container to 2 GB (`LSP_MEMORY_LIMIT`), so that suggestions cannot take
 it from the rest of the server. 20 editors with a small file used about 900 MB together; raise it along with
-`LSP_MAX_CONNECTIONS`.
+`LSP_MAX_CONNECTIONS`. It is on a network of its own, without access to the internet, the database or the queue.
+
+The limit of connections is for everyone together, not per visitor: participants in one room often share an address.
 
 ## Verify
 

@@ -38,6 +38,7 @@ services:
     image: ghcr.io/42dotmk/colosseum-web:${IMAGE_TAG:-latest}
     ports:
       - 3333:80
+    networks: [default, lsp]
     restart: unless-stopped
   # C++ suggestions in the editor. Web passes /lsp on to it; it starts one clangd for each open editor
   lsp-proxy:
@@ -53,6 +54,9 @@ services:
     security_opt: [no-new-privileges:true]
     pids_limit: 512
     mem_limit: ${LSP_MEMORY_LIMIT:-2g}
+    cpu_shares: 256 # a quarter of what other containers get when the CPU is busy
+    init: true
+    networks: [lsp]
     restart: unless-stopped
   rabbitmq:
     image: rabbitmq:4.4-management-alpine
@@ -72,6 +76,11 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     restart: unless-stopped
     stop_grace_period: 10m # running jobs are finished
+
+networks:
+  # Suggestions work on code from strangers: no access to the internet, the database or the queue
+  lsp:
+    internal: true
 
 volumes:
   rabbitmq_data:

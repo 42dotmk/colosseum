@@ -222,7 +222,10 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
     clangd = spawn(
       clangdExe,
       [
-        '--background-index',
+        // One small file per clangd: no index, few threads, and nothing left in /tmp when it is killed
+        '--background-index=false',
+        '-j=2',
+        '--pch-storage=memory',
         '--clang-tidy=false',
         '--completion-style=detailed',
         '--function-arg-placeholders=true',
@@ -300,7 +303,11 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
     restartIdleTimer();
     const body = raw.toString('utf8');
     const header = `Content-Length: ${Buffer.byteLength(body, 'utf8')}\r\n\r\n`;
-    clangd.stdin.write(header + body);
+    // Wait for a clangd that cannot keep up instead of collecting its messages in memory
+    if (!clangd.stdin.write(header + body)) {
+      ws.pause();
+      clangd.stdin.once('drain', () => ws.resume());
+    }
   });
 
   // ------------------------------------------------------------------
@@ -339,6 +346,12 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
 
   ws.on('error', (err) => {
     console.error('[lsp-proxy] WebSocket error:', err.message);
+  });
+
+  // For example when the container has no processes left
+  clangd.on('error', (err) => {
+    console.error('[lsp-proxy] clangd failed:', err.message);
+    ws.close(1011, 'clangd failed');
   });
 
   clangd.on('exit', (code, signal) => {
