@@ -448,8 +448,13 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
     }
 
     const alreadyRegistered = await withLock(strapi, `registrations:${user.id}`, async () => {
-      const registrations = await getEventRegistrations(strapi, event.documentId);
-      if (isUserRegisteredForEvent(registrations, user)) {
+      const existing = await strapi
+        .documents('api::event-registration.event-registration')
+        .findFirst({
+          filters: { event: { documentId: event.documentId }, user: { id: user.id } },
+          fields: ['documentId'],
+        });
+      if (existing) {
         return true;
       }
 

@@ -155,7 +155,7 @@ test.describe('participant experience in the browser', () => {
     });
     await setEditorCode(
       page,
-      '// Збир на два броја\n#include <iostream>\nint main() { int збир = "oops"; return 0 }\n',
+      '// Збир на два броја\n#include <iostream>\nint main() { return збир; }\n',
     );
     await expect(page.locator('.squiggly-error, .cdr.squiggly-error').first()).toBeVisible({
       timeout: 20_000,
