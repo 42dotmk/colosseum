@@ -12,12 +12,9 @@ stdin/stdout. This proxy adds and strips that framing, and gives every connectio
 workspace (temp dir with `compile_flags.txt`, a `bits/stdc++.h` shim, and a force-included
 `prefix.h` with `using namespace std;`).
 
-## Development: it is not in the development compose file
+## Development
 
-`npm run dev:infra` starts the database and RabbitMQ — **not this**. `lsp-proxy` runs
-on the host, in its own terminal, exactly like `executioner`. If nothing is listening on `3030`,
-the editor shows a red **LSP error** badge within a second (see `web/src/lib/lsp/LspClient.ts`:
-a refused socket fires `error`/`close`, which `RightPanel` renders as `LSP error`).
+`npm run dev` in the root folder starts it if `clangd` is installed. Without it, the editor shows a red **LSP error** badge.
 
 ## Requirements
 

@@ -9,6 +9,7 @@ import {
   normalizeComparableIdentifiers,
 } from '../../../utils/event-registration';
 import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
+import { isRegistered } from '../../../utils/event-access';
 import { findParticipantPage } from '../../../utils/participant-query';
 import { submissionView } from '../../../utils/participant-view';
 import {
@@ -21,20 +22,6 @@ import { withLock } from '../../../utils/lock';
 import { calculateSubmissionScore } from '../../../utils/scoring';
 import { getWaitReason, isSourceTooLong, MAX_SOURCE_KB } from '../../../utils/submission-limits';
 
-const getEventRegistrations = async (strapi: StrapiInstance, eventDocumentId: string) =>
-  await strapi.documents('api::event-registration.event-registration').findMany({
-    filters: {
-      event: {
-        documentId: eventDocumentId,
-      },
-    },
-    populate: ['user'],
-    pagination: {
-      page: 1,
-      pageSize: 10000,
-    },
-  });
-
 type CompetitionBlockReason = {
   code: 'EVENT_NOT_STARTED' | 'EVENT_ENDED' | 'EVENT_REGISTRATION_REQUIRED' | 'EVENT_NOT_ELIGIBLE';
   message: string;
@@ -44,9 +31,6 @@ type CompetitionBlockReason = {
 type CompetitionGuardOptions = {
   allowEndedPractice?: boolean;
 };
-
-const isUserRegisteredForEvent = (registrations: any[], user: UserIdentity | null | undefined) =>
-  registrations.some((registration) => isOwnedByUser(registration?.user, user));
 
 const getCompetitionBlockReason = async (
   strapi: StrapiInstance,
@@ -98,15 +82,13 @@ const getCompetitionBlockReason = async (
     }
   }
 
-  const registrations = await getEventRegistrations(strapi, event.documentId);
-  if (!isUserRegisteredForEvent(registrations, user)) {
+  if (!(await isRegistered(strapi, event.documentId, user))) {
     return {
       code: 'EVENT_REGISTRATION_REQUIRED',
       message: 'You must register for this event before submitting',
       details: {
         eventDocumentId: event.documentId,
         userIdentifiers: normalizeComparableIdentifiers(user),
-        registrationCount: registrations.length,
       },
     } as CompetitionBlockReason;
   }

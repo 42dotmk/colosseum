@@ -73,6 +73,20 @@ test('output that the database refuses does not cost the verdict', async (t) => 
   assert.match(saved[0].stderr, /could not be saved/);
 });
 
+test('long output is judged in full but stored shortened', async () => {
+  const output = 'x'.repeat(1024 * 1024);
+  const saved = [];
+  const strapi = {
+    documents: () => ({
+      findOne: async () => ({ testCase: { output } }),
+      update: async ({ data }) => saved.push(data),
+    }),
+  };
+  await saveResults(strapi, [{ ok: true, stdout: output, metadata: { executionId: 'a' } }]);
+  assert.equal(saved[0].passed, true);
+  assert.ok(saved[0].stdout.length < 300 * 1024);
+});
+
 test('a result is delivered again when the database is down', async (t) => {
   t.mock.method(console, 'error', () => {});
   let down = true;

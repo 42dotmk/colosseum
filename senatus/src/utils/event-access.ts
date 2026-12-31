@@ -1,6 +1,23 @@
 import type { StrapiInstance, UserIdentity } from './types';
 import { canUserRegisterForEvent, canUserSeeInviteOnlyEvent } from './event-registration';
 
+export const isRegistered = async (strapi: StrapiInstance, eventId: string, user: UserIdentity) => {
+  const registration = await strapi
+    .documents('api::event-registration.event-registration')
+    .findFirst({
+      filters: { event: { documentId: eventId }, user: { documentId: user.documentId } },
+      fields: ['documentId'],
+    });
+  return !!registration;
+};
+
+/** An invite-only event exists only for users who are registered or invited. */
+export const canSeeEvent = async (
+  strapi: StrapiInstance,
+  event: Parameters<typeof canUserSeeInviteOnlyEvent>[0],
+  user: UserIdentity,
+) => canUserSeeInviteOnlyEvent(event, user, await isRegistered(strapi, event.documentId, user));
+
 export const getRegisteredEventIds = async (strapi: StrapiInstance, user: UserIdentity) => {
   const registrations = (await strapi
     .documents('api::event-registration.event-registration')

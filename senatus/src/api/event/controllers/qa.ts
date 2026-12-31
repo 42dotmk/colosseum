@@ -1,77 +1,11 @@
-import type { StrapiInstance, RequestContext, UserIdentity } from '../../../utils/types';
+import type { RequestContext } from '../../../utils/types';
 import { getCurrentUser } from '../../../utils/current-user';
-import { canUserSeeInviteOnlyEvent } from '../../../utils/event-registration';
+import { canSeeEvent, isRegistered } from '../../../utils/event-access';
 
 type EventLike = {
   documentId: string;
   registrationMode?: 'open' | 'invite_only';
   allowedRegistrationUsers?: string | null;
-};
-
-type EventRegistrationLike = {
-  user?: {
-    documentId?: string;
-    id?: number;
-  };
-};
-
-const getEventRegistrations = async (strapi: StrapiInstance, eventDocumentId: string) =>
-  (await strapi.documents('api::event-registration.event-registration').findMany({
-    filters: {
-      event: {
-        documentId: eventDocumentId,
-      },
-    },
-    populate: ['user'],
-    pagination: {
-      page: 1,
-      pageSize: 10000,
-    },
-  })) as EventRegistrationLike[];
-
-const isUserRegisteredForEvent = (
-  registrations: EventRegistrationLike[],
-  user: UserIdentity | null | undefined,
-) => {
-  if (!user) {
-    return false;
-  }
-
-  return registrations.some((registration) => {
-    const registrationUser = registration.user;
-    if (!registrationUser) {
-      return false;
-    }
-
-    if (registrationUser.documentId && user.documentId) {
-      return registrationUser.documentId === user.documentId;
-    }
-
-    if (typeof registrationUser.id === 'number' && typeof user.id === 'number') {
-      return registrationUser.id === user.id;
-    }
-
-    return false;
-  });
-};
-
-const ensureEventIsVisibleForUser = async (
-  strapi: StrapiInstance,
-  event: EventLike,
-  user: UserIdentity | null | undefined,
-) => {
-  const registrations = await getEventRegistrations(strapi, event.documentId);
-  const isRegistered = isUserRegisteredForEvent(registrations, user);
-
-  return canUserSeeInviteOnlyEvent(
-    {
-      documentId: event.documentId,
-      registrationMode: event.registrationMode,
-      allowedRegistrationUsers: event.allowedRegistrationUsers,
-    },
-    user,
-    isRegistered,
-  );
 };
 
 export default {
@@ -95,7 +29,7 @@ export default {
       return ctx.notFound('Event not found');
     }
 
-    const visible = await ensureEventIsVisibleForUser(strapi, event, user);
+    const visible = await canSeeEvent(strapi, event, user);
     if (!visible) {
       return ctx.notFound('Event not found');
     }
@@ -151,13 +85,12 @@ export default {
       return ctx.notFound('Event not found');
     }
 
-    const visible = await ensureEventIsVisibleForUser(strapi, event, user);
+    const visible = await canSeeEvent(strapi, event, user);
     if (!visible) {
       return ctx.notFound('Event not found');
     }
 
-    const registrations = await getEventRegistrations(strapi, event.documentId);
-    if (!isUserRegisteredForEvent(registrations, user)) {
+    if (!(await isRegistered(strapi, event.documentId, user))) {
       return ctx.forbidden('You must register for this event before posting questions');
     }
 

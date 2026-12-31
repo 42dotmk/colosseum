@@ -45,7 +45,7 @@ An invalid value stops the executioner at the start.
 
 - Files are copied into and out of the containers, no folders are mounted. So the executioner can run in a container itself, with
   the Docker socket of the host (see `docker-compose.yml`). Whoever controls that socket controls the host.
-- Missing runtime images are pulled when it starts, without the login of the Docker CLI.
+- Missing and outdated runtime images are pulled when it starts, without the login of the Docker CLI.
 
 ## Troubleshooting
 

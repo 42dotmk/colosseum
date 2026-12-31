@@ -9,6 +9,14 @@ export type ExecutionResult = {
   metadata?: { executionId?: string };
 };
 
+// Enough to see what went wrong. Without a limit, one submission can store 4 MB for every test case
+const MAX_STORED_OUTPUT = 256 * 1024;
+
+const shorten = (output = '') =>
+  output.length > MAX_STORED_OUTPUT
+    ? `${output.slice(0, MAX_STORED_OUTPUT)}\n... (the rest is not shown)`
+    : output;
+
 const normalizeOutput = (value: unknown) =>
   String(value ?? '')
     .replace(/\r\n/g, '\n')
@@ -57,7 +65,7 @@ const saveResult = async (strapi: StrapiInstance, executionId: string, result: E
     });
 
   try {
-    await save({ stdout: result.stdout, stderr: result.stderr });
+    await save({ stdout: shorten(result.stdout), stderr: shorten(result.stderr) });
   } catch (error) {
     // Output that the database refuses must not cost the verdict. If the database is down, this fails as well
     console.error(`Could not save the output of execution ${executionId}`, error);

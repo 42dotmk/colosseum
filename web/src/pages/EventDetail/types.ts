@@ -3,7 +3,6 @@ export interface Problem {
   title: string;
   description: string;
   slug: string;
-  difficulty?: string;
   points: number;
   isInteractive?: boolean;
   interactorSource?: string;

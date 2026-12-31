@@ -5,7 +5,6 @@ import { PageBand, PageContainer } from '@/components/PageBand';
 import { PageErrorState, TableSkeleton } from '@/components/PageState';
 import { getProblemStatus, ProblemStatusIndicator } from '@/components/ProblemStatusIndicator';
 import { REST_URL } from '@/config';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -30,20 +29,12 @@ interface EventItem {
   end: string;
   eventId: string;
   eventTitle?: string | null;
-  difficulty?: string;
   points: number;
   bestSubmission?: SubmissionStats | null;
   solved?: boolean;
 }
 
-type DifficultyFilter = 'all' | 'easy' | 'medium' | 'hard';
 type StatusFilter = 'all' | 'unsolved' | 'solved';
-
-const DIFFICULTY_BADGE_CLASSES: Record<string, string> = {
-  easy: 'border-success/30 text-success',
-  medium: 'border-warning/30 text-warning',
-  hard: 'border-destructive/30 text-destructive',
-};
 
 export default function TrainingPage() {
   const navigate = useNavigate();
@@ -51,7 +42,6 @@ export default function TrainingPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [difficultyFilter, setDifficultyFilter] = useState<DifficultyFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -111,12 +101,6 @@ export default function TrainingPage() {
         }
       }
 
-      if (difficultyFilter !== 'all') {
-        if ((item.difficulty ?? '').toLowerCase() !== difficultyFilter) {
-          return false;
-        }
-      }
-
       if (statusFilter !== 'all') {
         const status = getProblemStatus(item);
         if (statusFilter === 'solved' && status !== 'full') {
@@ -129,14 +113,12 @@ export default function TrainingPage() {
 
       return true;
     });
-  }, [problems, searchQuery, difficultyFilter, statusFilter]);
+  }, [problems, searchQuery, statusFilter]);
 
-  const hasActiveFilters =
-    searchQuery.trim().length > 0 || difficultyFilter !== 'all' || statusFilter !== 'all';
+  const hasActiveFilters = searchQuery.trim().length > 0 || statusFilter !== 'all';
 
   const clearFilters = () => {
     setSearchQuery('');
-    setDifficultyFilter('all');
     setStatusFilter('all');
   };
 
@@ -156,7 +138,7 @@ export default function TrainingPage() {
           </div>
         </PageBand>
         <PageContainer>
-          <TableSkeleton rows={6} columns={5} />
+          <TableSkeleton rows={6} columns={4} />
         </PageContainer>
       </>
     );
@@ -170,7 +152,6 @@ export default function TrainingPage() {
     );
   }
 
-  const hasDifficulties = problems.some((item) => item.difficulty);
   const progressPercent =
     problems.length > 0 ? Math.min(100, Math.round((solvedCount / problems.length) * 100)) : 0;
 
@@ -258,27 +239,6 @@ export default function TrainingPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                {hasDifficulties && (
-                  <div className="flex flex-wrap items-center gap-1 rounded-md border border-border bg-card p-1">
-                    {(['all', 'easy', 'medium', 'hard'] as const).map((level) => (
-                      <button
-                        key={level}
-                        type="button"
-                        aria-pressed={difficultyFilter === level}
-                        onClick={() => setDifficultyFilter(level)}
-                        className={cn(
-                          'rounded px-2.5 py-1 text-xs font-medium capitalize transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
-                          difficultyFilter === level
-                            ? 'bg-primary text-primary-foreground'
-                            : 'text-muted-foreground hover:bg-elevated hover:text-foreground',
-                        )}
-                      >
-                        {level === 'all' ? 'All levels' : level}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
                 <div className="flex flex-wrap items-center gap-1 rounded-md border border-border bg-card p-1">
                   {(['all', 'unsolved', 'solved'] as const).map((state) => (
                     <button
@@ -324,16 +284,12 @@ export default function TrainingPage() {
                       <TableHead>Problem</TableHead>
                       <TableHead>Event</TableHead>
                       <TableHead className="w-32 text-center">Score</TableHead>
-                      <TableHead className="w-32">Difficulty</TableHead>
                       <TableHead className="w-20 text-center">Status</TableHead>
                       <TableHead className="w-12" />
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {filteredProblems.map((item) => {
-                      const difficultyKey = (item.difficulty ?? '').toLowerCase();
-                      const difficultyClass = DIFFICULTY_BADGE_CLASSES[difficultyKey] ?? '';
-
                       return (
                         <TableRow
                           key={`${item.eventId}-${item.documentId}`}
@@ -352,21 +308,6 @@ export default function TrainingPage() {
                           <TableCell className="text-muted-foreground">{item.eventTitle}</TableCell>
                           <TableCell className="text-center font-mono tabular-nums">
                             {item.bestSubmission?.score ?? '-'} / {item.points ?? '—'}
-                          </TableCell>
-                          <TableCell>
-                            {item.difficulty ? (
-                              <Badge
-                                variant="outline"
-                                className={cn(
-                                  'h-5 rounded px-1.5 text-[11px] font-medium capitalize',
-                                  difficultyClass,
-                                )}
-                              >
-                                {item.difficulty}
-                              </Badge>
-                            ) : (
-                              <span className="text-muted-foreground">—</span>
-                            )}
                           </TableCell>
                           <TableCell className="text-center">
                             <ProblemStatusIndicator status={getProblemStatus(item)} />

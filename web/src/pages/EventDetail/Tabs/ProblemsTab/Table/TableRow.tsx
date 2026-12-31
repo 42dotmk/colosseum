@@ -49,7 +49,6 @@ export default function TableRowComponent({
       />
       <ProblemStats
         points={problem.points}
-        difficulty={problem.difficulty}
         bestSubmission={problem.bestSubmission}
         solved={problem.solved}
       />

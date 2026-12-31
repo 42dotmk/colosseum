@@ -1,6 +1,6 @@
-# Colosseum Local Setup
+# Setup
 
-## Quickstart (everything for local testing)
+## Local development
 
 Requires Docker, Node 26 and, for C++ autocomplete, clangd (`winget install LLVM.LLVM`).
 
@@ -9,7 +9,7 @@ npm run dev
 ```
 
 This creates `.env` and `senatus/.env` with local defaults, starts RabbitMQ and Postgres, builds the C++ runtime image,
-then runs Senatus (Strapi), the Executioner, the LSP proxy and the web app. The first start also seeds the data
+then runs Senatus (Strapi), the Executioner, the LSP proxy (C++ autocomplete, only with clangd) and the web app. The first start also seeds the data
 (a few minutes, first time only).
 
 Databases created with an older PostgreSQL version do not start with the current one. Local data is only seed data, so reset it
@@ -20,6 +20,7 @@ once with `npm run dev:infra:reset`.
 | Frontend          | http://localhost:1338                                                                                                                              |
 | Strapi admin      | http://localhost:1337/admin, `admin@colosseum.local` / `Admin12345!`                                                                               |
 | Participants      | `student@colosseum.local` / `Student123!`, `alice@colosseum.local` / `Alice123!`, `bob@colosseum.local` / `Bob12345!` (registered for every event) |
+| RabbitMQ          | http://localhost:15672, `guest` / `guest`                                                                                                          |
 | Unregistered user | `mallory@colosseum.local` / `Mallory123!` (for testing the registration guard)                                                                     |
 
 ### Seed data
@@ -74,7 +75,7 @@ hold for every test case on its own and for all languages. A problem without the
 You can run several executioners on the same queue with different capabilities. An executioner only runs a job whose limits it
 can fully give; otherwise it passes the job on to another one (so a weak server never silently shortens a limit), and a job that
 no server can satisfy fails with "No execution server can satisfy the limits of this problem". Set the capabilities on each
-executioner process:
+executioner process (on a server: in `.env`, see below):
 
 | Variable                            | Default            | Meaning                                                                                                                                                                                      |
 | ----------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -132,145 +133,59 @@ npx playwright test --project=ui    # browser flows
 The fleet tests start a second, weaker executioner next to the stack's own. The arm64 tests are skipped unless the image exists:
 `docker build --platform linux/arm64 -t ghcr.io/42dotmk/colosseum-executioner-arm64-gcc:latest -f executioner/runtimes/languages/gcc/Dockerfile executioner/runtimes`.
 
-The tests create their own events and problems through a temporary admin API token and remove them afterwards. Strapi
-rate-limits logins (5 per minute), so wait a minute between runs.
+The tests create their own events and problems through a temporary admin API token and remove them afterwards. Strapi allows
+about 5 admin logins in 5 minutes and every run needs one, so wait a few minutes after several runs.
 
 GraphQL is not installed: its resolvers would bypass the REST sanitizers for hidden test cases.
 
-## Prerequisites
+### Other commands
 
-Install:
+| Command                            | What it does                                                  |
+| ---------------------------------- | ------------------------------------------------------------- |
+| `npm run dev:down`                 | Stops PostgreSQL and RabbitMQ                                 |
+| `npm run dev:infra:reset`          | Deletes the local database and queue, and starts empty ones   |
+| `npm run runtimes:pull`            | Downloads the images that run the programs                    |
+| `npm run runtimes:build -- python` | Builds them after a change to their files, all without a name |
 
-- Node.js 26
-- npm
-- Docker
-- Docker Compose
-- Git
+## Running it on a server
 
-Create the root environment file:
-
-```bash
-cp .env.example .env
-```
-
-Create and configure:
-
-```text
-senatus/.env
-```
-
-For Senatus running directly on the host:
-
-```env
-DATABASE_HOST=localhost
-DATABASE_PORT=15432
-```
-
-## First-Time Setup
-
-From the repository root:
+Requires Docker, `docker-compose.yml` and an `.env` next to it, made from `.env.example`.
 
 ```bash
-npm run setup
+docker compose up -d
 ```
 
-This will:
+The first start downloads the images of all languages (`LANGUAGES` in `.env` limits them). Senatus listens on port 1337 and the
+website on port 3333; put a reverse proxy with HTTPS in front of them.
 
-- install dependencies
-- start PostgreSQL and RabbitMQ
-- pull execution runtime images
-- build the project
-
-## Start Development
+**Back up** the database and the uploaded files, for example every night with cron:
 
 ```bash
-npm run dev
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > colosseum.dump
+docker compose cp senatus:/app/senatus/public/uploads ./uploads
 ```
 
-Main local services:
-
-```text
-Web:           http://localhost:1338
-Senatus:       http://localhost:1337
-Strapi Admin:  http://localhost:1337/admin
-RabbitMQ UI:   http://localhost:15672
-```
-
-## Execution Runtime Images
-
-Pull the available runtime images:
+**Restore** it:
 
 ```bash
-npm run runtimes:pull
+docker compose stop senatus
+docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < colosseum.dump
+docker compose up -d
+docker compose cp ./uploads/. senatus:/app/senatus/public/uploads
 ```
 
-Rebuild them when modifying runtime Dockerfiles:
+**Update**, after a backup and not during a contest:
 
 ```bash
-npm run runtimes:build            # all
-npm run runtimes:build python     # only the named ones
+docker compose pull
+docker compose up -d
 ```
 
-The executioner checks the version of these images when it starts and refuses to run with an outdated one.
+The executioner downloads the images of the languages again when it needs newer ones. To get the latest compilers and security
+fixes as well, run `bash executioner/runtimes/languages/pull.sh`. A new major version of PostgreSQL does not start with the data of the old
+one: make the backup before the update, delete the volume `postgres_data`, and restore.
 
-## Infrastructure
-
-Start:
-
-```bash
-npm run dev:infra
-```
-
-Check status:
-
-```bash
-npm run dev:infra:status
-```
-
-View logs:
-
-```bash
-npm run dev:infra:logs
-```
-
-Stop:
-
-```bash
-npm run dev:down
-```
-
-Reset local infrastructure and volumes:
-
-```bash
-npm run dev:infra:reset
-```
-
-## LSP Proxy (C++ IntelliSense)
-
-> Not part of the development compose file, so C++ IntelliSense shows a red **LSP error** badge in
-> the editor until you run this. In production it is the service `lsp-proxy` of
-> `docker-compose.yml`; see `lsp-proxy/README.md`.
-
-The competition editor's clangd IntelliSense goes browser → `ws://localhost:3030` → `lsp-proxy`.
-The proxy spawns `clangd` on demand and needs it on `PATH`:
-
-- Windows: `winget install LLVM.LLVM` (or `scoop install llvm`)
-- Debian/Ubuntu: `sudo apt install clangd`
-- macOS: `brew install llvm`
-
-Start it from its own terminal and leave it running:
-
-```bash
-cd lsp-proxy;
-npm install;
-npm start;        # or `npm run dev` to reload on change
-```
-
-It listens on port `3030` (`PORT` changes it). Check it with `curl http://localhost:3030` →
-`clangd LSP proxy running`. If the badge stays red after starting it, reload the problem page and
-toggle IntelliSense off/on — the client does not retry a failed socket. See `lsp-proxy/README.md`.
-
-## Development Checks
+## Development checks
 
 Before pushing:
 
