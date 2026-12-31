@@ -1,19 +1,19 @@
 import { test, expect, type Page } from '@playwright/test';
-import { createAdminSession, USERS } from '../../helpers/api';
+import { createAdminSession, loginUser, USERS } from '../../helpers/api';
 import { login } from '../../helpers/browser';
-import { HOUR, SUM_TESTS, World } from '../../helpers/world';
+import { DAY, HOUR, SOLUTIONS, submitAndWait, SUM_TESTS, World } from '../../helpers/world';
 
 test.describe('pages and forms in the browser', () => {
   test.setTimeout(90_000);
   let world: World;
   let dispose: () => Promise<void>;
-  let eventId: string, problemId: string;
+  let eventId: string, problemId: string, cpp: string;
 
   test.beforeAll(async () => {
     const admin = await createAdminSession();
     dispose = admin.dispose;
     world = new World(admin.api);
-    const cpp = await world.language();
+    cpp = await world.language();
     const python = await world.language({
       name: 'Python (e2e)',
       codeName: 'python',
@@ -254,5 +254,84 @@ test.describe('pages and forms in the browser', () => {
     const title = await page.getByRole('heading', { level: 1 }).boundingBox();
     const timer = await page.getByText('Time remaining').boundingBox();
     expect(timer!.y).toBeGreaterThanOrEqual(title!.y + title!.height);
+  });
+
+  test('after a contest, its problems show what was submitted and open for practice from a tutorial', async ({
+    page,
+  }) => {
+    const ended = await world.liveEvent('over', cpp);
+    const problem = await world.problem({ title: 'Over (e2e)', eventId: ended, tests: SUM_TESTS });
+    await world.register('student', ended);
+    const { api } = await loginUser('student');
+    await submitAndWait(api, problem, cpp, SOLUTIONS.sum);
+    await world.admin.put(`/api/events/${ended}?status=published`, {
+      data: { end: new Date(Date.now() - 1000).toISOString() },
+    });
+    const tutorial = await world.tutorial('E2E tutorial', problem);
+    const withoutEvent = await world.tutorial(
+      'E2E tutorial without event',
+      await world.problem({ title: 'Unassigned (e2e)' }),
+    );
+
+    await login(page, 'student');
+    await page.goto(`/event/${ended}`);
+    await page.getByRole('link', { name: 'Over (e2e)' }).click();
+    await expect(page).toHaveURL(/mode=view/);
+    await page.getByRole('tab', { name: /Results/ }).click();
+    await expect(page.getByText('std::cout').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'View only' })).toBeDisabled();
+
+    await page.goto(`/tutorials/${tutorial}`);
+    await page.getByRole('link', { name: 'Related problem: Over (e2e)' }).click();
+    await expect(page.getByText('Training mode:')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Run', exact: true })).toBeEnabled();
+
+    await page.goto(`/tutorials/${withoutEvent}`);
+    await expect(page.getByRole('heading', { name: 'E2E tutorial without event' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Related problem/ })).toHaveCount(0);
+  });
+
+  test('a tutorial does not tell about a problem that not everyone may see yet', async () => {
+    const { api } = await loginUser('student');
+    const eventId = await world.liveEvent('tutorial');
+    const problem = await world.problem({ title: 'Secret (e2e)', eventId });
+    const tutorial = await world.tutorial('E2E tutorial secret', problem);
+    const relatedAfter = async (data: Record<string, string>) => {
+      await world.admin.put(`/api/events/${eventId}?status=published`, { data });
+      return (await api.get(`/api/tutorials/${tutorial}`)).body.data.relatedProblem?.title ?? null;
+    };
+
+    const inAnHour = new Date(Date.now() + HOUR).toISOString();
+    const anHourAgo = new Date(Date.now() - HOUR).toISOString();
+    expect(await relatedAfter({ registrationMode: 'open' })).toBe('Secret (e2e)');
+    expect(await relatedAfter({ registrationMode: 'invite_only' })).toBeNull();
+    expect(await relatedAfter({ start: inAnHour, registrationMode: 'open' })).toBeNull();
+    expect(
+      await relatedAfter({
+        start: new Date(Date.now() - DAY).toISOString(),
+        end: anHourAgo,
+        registrationMode: 'invite_only',
+      }),
+    ).toBe('Secret (e2e)');
+  });
+
+  test('a contest shows when it ends, with the date once if it takes one day', async ({ page }) => {
+    const year = new Date().getFullYear() + 1;
+    const noon = new Date(year, 0, 15, 12).getTime();
+    const oneDay = await world.event({ title: 'one day', start: noon, end: noon + 2 * HOUR });
+    const long = await world.event({ title: 'long', start: noon, end: noon + 3 * DAY });
+
+    await login(page, 'student');
+    await page.goto(`/event/${oneDay}`);
+    await expect(
+      page.getByText(new RegExp(`^Jan 15, ${year}, 12:00\\s–\\s2:00\\sPM$`)),
+    ).toBeVisible();
+    await page.goto(`/event/${long}`);
+    await expect(
+      page.getByText(new RegExp(`^Jan 15, ${year}, 12:00\\sPM\\s–\\sJan 18, ${year}, 12:00\\sPM$`)),
+    ).toBeVisible();
+    await page.goto('/');
+    await page.getByRole('tab', { name: /upcoming/i }).click();
+    await expect(page.getByText(new RegExp(`^Jan 15\\s–\\s18, ${year}$`)).first()).toBeVisible();
   });
 });

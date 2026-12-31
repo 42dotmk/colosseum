@@ -126,4 +126,67 @@ test.describe('problem snapshots', () => {
     ).body.data.map((p: ProblemRow) => p.documentId);
     expect(afterIds).toEqual([firstId]);
   });
+
+  const problemsOf = async (eventId: string) =>
+    (await world.admin.get(`/api/events/${eventId}?populate=problems`)).body.data
+      .problems as ProblemRow[];
+
+  test('problems can be reordered without being copied', async () => {
+    const linkedOnProblem = await world.liveEvent('order-a');
+    const linkedOnEvent = await world.liveEvent('order-b');
+    const originals: string[] = [];
+    for (const name of ['A', 'B', 'C']) {
+      await world.problem({
+        title: `Snapshot e2e ${name}`,
+        eventId: linkedOnProblem,
+        tests: SUM_TESTS,
+      });
+      originals.push(await world.problem({ title: `Snapshot e2e ${name}`, tests: SUM_TESTS }));
+    }
+    await world.admin.put(`/api/events/${linkedOnEvent}?status=published`, {
+      data: { problems: originals },
+    });
+
+    for (const eventId of [linkedOnProblem, linkedOnEvent]) {
+      const before = (await problemsOf(eventId)).map((p) => p.documentId);
+      expect(before).toHaveLength(3);
+
+      // What dragging the last problem to the top sends
+      const moved = { documentId: before[2], position: { before: before[0] } };
+      const dragged = await world.admin.put(`/api/events/${eventId}?status=published`, {
+        data: { problems: { connect: [moved] } },
+      });
+      expect(dragged.status).toBe(200);
+      expect((await problemsOf(eventId)).map((p) => p.documentId)).toEqual([
+        before[2],
+        before[0],
+        before[1],
+      ]);
+
+      await world.admin.put(`/api/events/${eventId}?status=published`, {
+        data: { problems: before },
+      });
+      expect((await problemsOf(eventId)).map((p) => p.documentId)).toEqual(before);
+    }
+  });
+
+  test('a new event does not take a problem away from the event it is in', async () => {
+    const first = await world.liveEvent('owner');
+    const problem = await world.problem({
+      title: 'Snapshot e2e owned',
+      eventId: first,
+      tests: SUM_TESTS,
+    });
+    const second = await world.event({
+      title: 'borrower',
+      start: Date.now() + 86_400_000,
+      end: Date.now() + 2 * 86_400_000,
+      problems: [problem],
+    });
+
+    expect((await problemsOf(first)).map((p) => p.documentId)).toEqual([problem]);
+    const copies = await problemsOf(second);
+    expect(copies).toHaveLength(1);
+    expect(copies[0].documentId).not.toBe(problem);
+  });
 });

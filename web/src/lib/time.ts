@@ -24,6 +24,21 @@ export function getCountdownUrgency(target: Date, now: Date = new Date()): Count
   return 'normal';
 }
 
+const DATE_FORMAT = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+const DATE_TIME_FORMAT = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+
+/** Leaves out the parts that start and end share, for example the date of a contest on one day. */
+export function formatDateRange(
+  start: Date,
+  end: Date,
+  { withTime = false }: { withTime?: boolean } = {},
+): string {
+  return (withTime ? DATE_TIME_FORMAT : DATE_FORMAT).formatRange(start, end);
+}
+
 export function formatDuration(start: Date, end: Date): string {
   const diffMs = Math.max(0, end.getTime() - start.getTime());
   const days = Math.floor(diffMs / DAY_MS);

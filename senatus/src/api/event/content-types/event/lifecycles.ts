@@ -195,7 +195,16 @@ const snapshotAssignedProblems = async (strapi: StrapiInstance, event: any) => {
     return byDocumentId || byId;
   });
 
-  const originalsToClone = selectedProblems.filter((problem) => !problem.isSnapshot);
+  const previousEventByProblem = (event.state?.previousEventByProblem || {}) as Record<
+    string,
+    string
+  >;
+
+  // A problem that was already in this event is only being reordered
+  const originalsToClone = selectedProblems.filter(
+    (problem) =>
+      !problem.isSnapshot && previousEventByProblem[problem.documentId] !== eventDocumentId,
+  );
   if (originalsToClone.length === 0) {
     return;
   }
@@ -217,11 +226,6 @@ const snapshotAssignedProblems = async (strapi: StrapiInstance, event: any) => {
     },
   });
 
-  const previousEventByProblem = (event.state?.previousEventByProblem || {}) as Record<
-    string,
-    string
-  >;
-
   for (const original of originalsToClone) {
     const previousEventDocumentId = previousEventByProblem[original.documentId];
     await strapi.documents('api::problem.problem').update({
@@ -233,48 +237,34 @@ const snapshotAssignedProblems = async (strapi: StrapiInstance, event: any) => {
   }
 };
 
+/** Which event each selected problem is in now: assigning it moves it, and afterwards we cannot tell. */
+const rememberSelectedProblems = async (event: any) => {
+  const refs = extractProblemRefs(event.params?.data?.problems);
+  event.state = { ...event.state, selectedProblemRefs: refs };
+  if (refs.length === 0) {
+    return;
+  }
+
+  const problems = (await strapi.documents('api::problem.problem').findMany({
+    filters: {
+      $or: [
+        { documentId: { $in: refs } },
+        { id: { $in: refs.filter((ref) => /^\d+$/.test(ref)).map(Number) } },
+      ],
+    },
+    populate: ['event'],
+  })) as ProblemLike[];
+
+  event.state.previousEventByProblem = Object.fromEntries(
+    problems
+      .filter((problem) => problem.event?.documentId)
+      .map((problem) => [problem.documentId, problem.event!.documentId]),
+  );
+};
+
 export default {
-  async beforeCreate(event: any) {
-    event.state = event.state || {};
-    event.state.selectedProblemRefs = extractProblemRefs(event.params?.data?.problems);
-  },
-
-  async beforeUpdate(event: any) {
-    event.state = event.state || {};
-
-    const selectedProblemRefs = extractProblemRefs(event.params?.data?.problems);
-    event.state.selectedProblemRefs = selectedProblemRefs;
-
-    if (selectedProblemRefs.length === 0) {
-      return;
-    }
-
-    const allProblems = (await strapi.documents('api::problem.problem').findMany({
-      populate: ['event'],
-      pagination: {
-        page: 1,
-        pageSize: 10000,
-      },
-    })) as ProblemLike[];
-
-    const previousEventByProblem: Record<string, string> = {};
-
-    for (const problem of allProblems) {
-      const byDocumentId = selectedProblemRefs.includes(problem.documentId);
-      const byId =
-        typeof problem.id === 'number' ? selectedProblemRefs.includes(String(problem.id)) : false;
-
-      if (!byDocumentId && !byId) {
-        continue;
-      }
-
-      if (problem.event?.documentId) {
-        previousEventByProblem[problem.documentId] = problem.event.documentId;
-      }
-    }
-
-    event.state.previousEventByProblem = previousEventByProblem;
-  },
+  beforeCreate: rememberSelectedProblems,
+  beforeUpdate: rememberSelectedProblems,
 
   async afterCreate(event: any) {
     await snapshotAssignedProblems(strapi, event);

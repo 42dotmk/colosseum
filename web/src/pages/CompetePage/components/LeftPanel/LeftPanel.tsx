@@ -15,7 +15,6 @@ import TestCasesTab from './TestCasesTab';
 import ProblemResultsTab from './ProblemResultsTab';
 
 type LeftPanelProps = {
-  isViewMode: boolean;
   problemDescription: string;
   isInteractiveProblem: boolean;
   limits: Limits;
@@ -34,7 +33,6 @@ type LeftPanelProps = {
 };
 
 export default function LeftPanel({
-  isViewMode,
   problemDescription,
   isInteractiveProblem,
   limits,
@@ -61,10 +59,6 @@ export default function LeftPanel({
           '3': 'results',
         };
 
-        if (tabMap[e.key] === 'results' && isViewMode) {
-          return;
-        }
-
         const nextTab = tabMap[e.key];
         if (nextTab) {
           setActiveTab(nextTab);
@@ -74,7 +68,7 @@ export default function LeftPanel({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isViewMode, setActiveTab]);
+  }, [setActiveTab]);
 
   return (
     <Card className="flex flex-col overflow-hidden">
@@ -83,7 +77,7 @@ export default function LeftPanel({
         onValueChange={(value) => setActiveTab(value as 'description' | 'testcases' | 'results')}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <TabsListComponent isViewMode={isViewMode} submissions={submissions} />
+        <TabsListComponent submissions={submissions} />
 
         <div className="flex-1 overflow-auto p-4">
           <ProblemTab
@@ -95,14 +89,12 @@ export default function LeftPanel({
 
           <TestCasesTab publicTestCases={publicTestCases} />
 
-          {!isViewMode && (
-            <ProblemResultsTab
-              submissions={submissions}
-              executionOverrides={executionOverrides}
-              isExecutionPassed={isExecutionPassed}
-              isInteractiveProblem={isInteractiveProblem}
-            />
-          )}
+          <ProblemResultsTab
+            submissions={submissions}
+            executionOverrides={executionOverrides}
+            isExecutionPassed={isExecutionPassed}
+            isInteractiveProblem={isInteractiveProblem}
+          />
         </div>
       </Tabs>
 
