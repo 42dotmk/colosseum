@@ -18,12 +18,19 @@ const normalizeOutput = (value: unknown) =>
 export const isResultPassed = (result: ExecutionResult, expectedOutput: unknown) =>
   result.ok === true && normalizeOutput(result.stdout) === normalizeOutput(expectedOutput);
 
-const saveResult = async (strapi: StrapiInstance, result: ExecutionResult) => {
-  const executionId = result.metadata?.executionId;
-  if (!executionId) {
-    throw new Error('Result has no execution id');
+/** The results in a message. None for a message that is not from an executioner: there is nothing to save. */
+export const parseResults = (message: string): ExecutionResult[] => {
+  try {
+    const { result } = JSON.parse(message);
+    if (Array.isArray(result)) return result;
+  } catch {
+    // reported below
   }
+  console.error('Ignoring a message without results');
+  return [];
+};
 
+const saveResult = async (strapi: StrapiInstance, executionId: string, result: ExecutionResult) => {
   const executions = strapi.documents('api::execution.execution');
   // The published test case: changes that are only saved as a draft must not affect the verdict
   const existing = await executions.findOne({
@@ -31,43 +38,49 @@ const saveResult = async (strapi: StrapiInstance, result: ExecutionResult) => {
     status: 'published',
     populate: ['testCase'],
   });
-  if (!existing) {
-    throw new Error(`Execution ${executionId} was not found`);
-  }
+  // Deleted meanwhile, or replaced because the submission was judged again
+  if (!existing) return;
   // A job can run twice, for example when RabbitMQ restarts. The participant may have seen the first verdict
   if (existing.processed) return;
-  if (!existing.testCase) {
-    throw new Error(`Execution ${executionId} has no test case`);
-  }
 
-  await executions.update({
-    documentId: executionId,
-    data: {
-      stdout: result.stdout,
-      stderr: result.stderr,
-      executionTime: result.time,
-      processed: true,
-      passed: isResultPassed(result, existing.testCase.output),
-      processedAt: new Date(),
-      publishedAt: new Date(),
-    },
-    status: 'published',
-  });
+  const save = (output: Pick<ExecutionResult, 'stdout' | 'stderr'>) =>
+    executions.update({
+      documentId: executionId,
+      data: {
+        ...output,
+        executionTime: result.time,
+        processed: true,
+        // The test case is gone when an organizer deleted it
+        passed: !!existing.testCase && isResultPassed(result, existing.testCase.output),
+        processedAt: new Date(),
+        publishedAt: new Date(),
+      },
+      status: 'published',
+    });
+
+  try {
+    await save({ stdout: result.stdout, stderr: result.stderr });
+  } catch (error) {
+    // Output that the database refuses must not cost the verdict. If the database is down, this fails as well
+    console.error(`Could not save the output of execution ${executionId}`, error);
+    await save({ stdout: '', stderr: 'The output could not be saved' });
+  }
 };
 
 // Executions being saved, so that two results for the same one cannot pass the check on processed together
 const saving = new Set<string>();
 
-/** Saves the results of one job. A result that cannot be saved does not hold back the others. */
+/**
+ * Saves the results of one job. Throws when the database does not work: the message is then delivered again, and what is
+ * already saved is skipped.
+ */
 export const saveResults = async (strapi: StrapiInstance, results: ExecutionResult[]) => {
   for (const result of results) {
-    const executionId = result.metadata?.executionId ?? '';
-    if (saving.has(executionId)) continue;
+    const executionId = result?.metadata?.executionId;
+    if (!executionId || saving.has(executionId)) continue;
     saving.add(executionId);
     try {
-      await saveResult(strapi, result);
-    } catch (error) {
-      console.error('Could not save an execution result', error);
+      await saveResult(strapi, executionId, result);
     } finally {
       saving.delete(executionId);
     }

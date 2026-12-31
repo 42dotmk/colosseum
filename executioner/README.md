@@ -51,7 +51,8 @@ An invalid value stops the executioner at the start.
 
 ### Submission shows processed but stdout is empty
 
-Check execution records for stderr. Runtime launch failures are now surfaced there (for example: image pull failure, docker launch error, non-zero runtime exit).
+Check execution records for stderr, and the log of the executioner. When Docker does not work (not running, disk full, image cannot
+be pulled), the executioner tries the same job again for 10 minutes before it fails, and takes no other jobs with that slot.
 
 ### No worker activity
 

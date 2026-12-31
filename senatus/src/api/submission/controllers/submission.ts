@@ -3,7 +3,6 @@ import type { StrapiInstance, RequestContext, UserIdentity } from '../../../util
  * submission controller
  */
 
-import { connect } from '@colosseum/queue';
 import { factories } from '@strapi/strapi';
 import {
   canUserRegisterForEvent,
@@ -12,34 +11,15 @@ import {
 import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
 import { findParticipantPage } from '../../../utils/participant-query';
 import { executionViews, submissionView } from '../../../utils/participant-view';
-import { executionLimits } from '../../../utils/limits';
+import {
+  findExecutionIds,
+  findTestCases,
+  judgeSubmission,
+  QueueUnavailableError,
+} from '../../../utils/judge';
 import { withLock } from '../../../utils/lock';
 import { calculateSubmissionScore } from '../../../utils/scoring';
 import { getWaitReason, isSourceTooLong, MAX_SOURCE_KB } from '../../../utils/submission-limits';
-
-let queueClientPromise: Promise<Awaited<ReturnType<typeof connect>>> | null = null;
-
-const getQueueClient = async (strapi: StrapiInstance) => {
-  if (!queueClientPromise) {
-    // The participant is waiting: report a queue that is down after about 10 seconds. The client keeps reconnecting.
-    queueClientPromise = connect(strapi.config.get('server.app.rabbitUrl'), {
-      acquireTimeout: 5000,
-      publishAttempts: 2,
-    });
-  }
-
-  try {
-    return await queueClientPromise;
-  } catch (error) {
-    queueClientPromise = null;
-    throw error;
-  }
-};
-
-const publishExecutionJob = async (strapi: StrapiInstance, msg: string) => {
-  const queueClient = await getQueueClient(strapi);
-  await queueClient.publish('execution', msg);
-};
 
 const getEventRegistrations = async (strapi: StrapiInstance, eventDocumentId: string) =>
   await strapi.documents('api::event-registration.event-registration').findMany({
@@ -170,8 +150,6 @@ const respondForbiddenWithReason = (ctx: RequestContext, reason: CompetitionBloc
   };
 };
 
-const isInteractiveProblem = (problem: any) => !!(problem as any)?.isInteractive;
-
 const isOwnedByUser = (
   owner: UserIdentity | null | undefined,
   user: UserIdentity | null | undefined,
@@ -250,14 +228,6 @@ const releaseSubmission = async (strapi: StrapiInstance, submission: { id: numbe
     where: { id: submission.id },
     data: { triggeredAt: null },
   });
-};
-
-const findExecutionIds = async (strapi: StrapiInstance, submissionId: string) => {
-  const executions = await strapi.documents('api::execution.execution').findMany({
-    filters: { submission: { documentId: submissionId } },
-    fields: ['documentId'],
-  });
-  return executions.map((execution) => execution.documentId);
 };
 
 /**
@@ -497,12 +467,7 @@ export default factories.createCoreController('api::submission.submission', ({ s
       return ctx.badRequest('Submission has no source code');
     }
 
-    const testCases = await strapi.documents('api::test-case.test-case').findMany({
-      status: 'published',
-      filters: {
-        problem: { documentId: problem.documentId },
-      },
-    });
+    const testCases = await findTestCases(strapi, problem.documentId);
 
     if (testCases.length === 0) {
       return ctx.badRequest('This problem has no test cases');
@@ -539,92 +504,16 @@ export default factories.createCoreController('api::submission.submission', ({ s
       return;
     }
 
-    const executionsToQueue: { testCase: any; execution: any }[] = [];
     try {
-      // Left over from an attempt that did not reach the queue
-      for (const documentId of await findExecutionIds(strapi, submission.documentId)) {
-        await strapi.documents('api::execution.execution').delete({ documentId });
-      }
-
-      for (const testCase of testCases) {
-        const execution = await strapi.documents('api::execution.execution').create({
-          data: {
-            stdout: '',
-            stderr: '',
-            executionTime: -1,
-            testCase: testCase.id,
-            submission: submission.id,
-            processed: false,
-            publishedAt: new Date(),
-          },
-          status: 'published',
-        });
-        executionsToQueue.push({
-          testCase,
-          execution,
-        });
-      }
-
-      const qPayload = {
-        sources: [
-          {
-            filename: submission.language.entrypoint,
-            content: submission.code,
-          },
-        ],
-        input: executionsToQueue.map((pair) => ({
-          filename: pair.execution.documentId.toString(),
-          content: pair.testCase.input,
-          metadata: {
-            testCaseId: pair.testCase.documentId,
-            executionId: pair.execution.documentId,
-          },
-        })),
-        options: {
-          language: submission.language.codeName,
-          entrypointFile: submission.language.entrypoint,
-          ...executionLimits(problem, submission.language),
-          ...(isInteractiveProblem(problem)
-            ? {
-                interactive: '1',
-                interactorSource: (problem as any).interactorSource || '',
-                checkerSource: (problem as any).checkerSource || '',
-              }
-            : {}),
-        },
-        metadata: {
-          submissionId: submission.documentId,
-        },
-      };
-
-      const msg = JSON.stringify(qPayload);
-
-      try {
-        await publishExecutionJob(strapi, msg);
-      } catch (publishError: any) {
-        for (const pair of executionsToQueue) {
-          await strapi.documents('api::execution.execution').update({
-            documentId: pair.execution.documentId,
-            data: {
-              processed: true,
-              passed: false,
-              stderr: `Queue publish failed: ${publishError?.message || 'unknown error'}`,
-            },
-            // participants read the published version
-            status: 'published',
-          });
-        }
-        await releaseSubmission(strapi, submission);
-
-        return ctx.internalServerError('Execution queue is temporarily unavailable. Please retry.');
-      }
-
       ctx.body = {
         state: 'Queued',
-        executions: executionsToQueue.map((pair) => pair.execution.documentId),
+        executions: await judgeSubmission(strapi, submission, problem, testCases),
       };
     } catch (error) {
       await releaseSubmission(strapi, submission);
+      if (error instanceof QueueUnavailableError) {
+        return ctx.internalServerError(error.message);
+      }
       throw error;
     }
   },

@@ -1,7 +1,11 @@
+import { setTimeout } from 'node:timers/promises';
 import { Connection, Consumer, ConsumerStatus, Publisher } from 'rabbitmq-client';
 
+/** How long a message that could not be handled waits before it goes back to the queue. */
+const RETRY_DELAY_MS = 5000;
+
+/** After an error the message is delivered again, so it must not throw for a message that can never be handled. */
 type SubscriptionFn = (msg: string) => Promise<void>;
-type UnsubscribeFn = () => Promise<void>;
 
 type ConnectOptions = {
   /** How long one attempt to publish waits for a connection, in milliseconds. */
@@ -48,11 +52,7 @@ export const connect = async (
     await rabbit.close();
   };
 
-  const subscribe = async (
-    queue: string,
-    fn?: SubscriptionFn,
-    prefetchCount: number = 1,
-  ): Promise<UnsubscribeFn> => {
+  const subscribe = async (queue: string, fn?: SubscriptionFn, prefetchCount: number = 1) => {
     const sub = rabbit.createConsumer(
       {
         queue,
@@ -60,14 +60,14 @@ export const connect = async (
         qos: { prefetchCount },
       },
       async (msg) => {
-        console.log('received message (user-events)', msg);
         try {
           const str = msg.body.toString('utf8');
           await fn?.(str);
           return ConsumerStatus.ACK;
         } catch (e) {
           console.error('Error in subscription', e);
-          return ConsumerStatus.DROP;
+          await setTimeout(RETRY_DELAY_MS);
+          return ConsumerStatus.REQUEUE;
         }
       },
     );
@@ -79,13 +79,6 @@ export const connect = async (
     });
 
     consumers.push(sub);
-
-    return async () => {
-      if (consumers.indexOf(sub) === -1) {
-        consumers.splice(consumers.indexOf(sub), 1);
-      }
-      await sub.close();
-    };
   };
 
   const publish = async (queue: string, msg: string) => {
@@ -106,11 +99,8 @@ export const connect = async (
     await pub.send({ routingKey: queue, durable: true }, msg);
   };
 
-  const unsubscribe = async (_tag: string) => {};
-
   return {
     subscribe,
-    unsubscribe,
     publish,
     disconnect,
   };

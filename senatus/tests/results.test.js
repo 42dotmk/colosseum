@@ -13,7 +13,7 @@ const { outputText } = ts.transpileModule(source, {
 });
 const results = { exports: {} };
 new Function('module', 'exports', 'require', outputText)(results, results.exports, require);
-const { isResultPassed, saveResults } = results.exports;
+const { isResultPassed, parseResults, saveResults } = results.exports;
 
 test('only a clean run with the right output passes', () => {
   assert.equal(isResultPassed({ ok: true, stdout: '3\r\n' }, '3'), true);
@@ -37,19 +37,66 @@ test('a second result does not change the first', async () => {
   assert.equal(updates, 1);
 });
 
-test('a result that cannot be saved does not hold back the others', async (t) => {
-  t.mock.method(console, 'error', () => {});
+test('a result nobody waits for does not hold back the others', async () => {
   const saved = {};
   const strapi = {
     documents: () => ({
-      findOne: async ({ documentId }) =>
-        documentId === 'missing' ? null : { testCase: { output: '3' } },
+      findOne: async ({ documentId }) => {
+        if (documentId === 'deleted') return null;
+        return documentId === 'untested' ? {} : { testCase: { output: '3' } };
+      },
       update: async ({ documentId, data }) => {
         saved[documentId] = data.passed;
       },
     }),
   };
   const result = (executionId) => ({ ok: true, stdout: '3', metadata: { executionId } });
-  await saveResults(strapi, [result('missing'), {}, result('present')]);
-  assert.deepEqual(saved, { present: true });
+  await saveResults(strapi, [result('deleted'), {}, null, result('untested'), result('present')]);
+  assert.deepEqual(saved, { untested: false, present: true });
+});
+
+test('output that the database refuses does not cost the verdict', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const saved = [];
+  const strapi = {
+    documents: () => ({
+      findOne: async () => ({ testCase: { output: '3' } }),
+      update: async ({ data }) => {
+        if (data.stdout) throw new Error('invalid byte sequence');
+        saved.push(data);
+      },
+    }),
+  };
+  await saveResults(strapi, [{ ok: true, stdout: '3', metadata: { executionId: 'a' } }]);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].passed, true);
+  assert.match(saved[0].stderr, /could not be saved/);
+});
+
+test('a result is delivered again when the database is down', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  let down = true;
+  let updates = 0;
+  const strapi = {
+    documents: () => ({
+      findOne: async () => ({ testCase: { output: '3' } }),
+      update: async () => {
+        if (down) throw new Error('connection refused');
+        updates++;
+      },
+    }),
+  };
+  const result = { ok: true, stdout: '3', metadata: { executionId: 'a' } };
+  await assert.rejects(saveResults(strapi, [result]), /connection refused/);
+  down = false;
+  await saveResults(strapi, [result]);
+  assert.equal(updates, 1);
+});
+
+test('a message without results is ignored', (t) => {
+  t.mock.method(console, 'error', () => {});
+  assert.deepEqual(parseResults('{"result":[{"ok":true}]}'), [{ ok: true }]);
+  for (const message of ['nonsense', 'null', '{}', '{"result":1}']) {
+    assert.deepEqual(parseResults(message), []);
+  }
 });

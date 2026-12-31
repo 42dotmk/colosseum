@@ -20,8 +20,6 @@ export default defineConfig([
 
     'senatus/types/generated/**',
 
-    'senatus/src/admin/*.example.*',
-
     'senatus/src/extensions/documentation/documentation/**',
   ]),
 

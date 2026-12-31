@@ -1,5 +1,6 @@
 import type { StrapiInstance } from './utils/types';
-import { saveResults } from './utils/results';
+import { registerRejudgeRoute } from './utils/rejudge';
+import { parseResults, saveResults } from './utils/results';
 import { connect } from '@colosseum/queue';
 import type { Core } from '@strapi/strapi';
 import { runDevSeed } from './seed/dev-seed';
@@ -79,6 +80,7 @@ export default {
         'AUTH_ENABLED=false signs every visitor in and is for local development only',
       );
     }
+    registerRejudgeRoute(strapi);
   },
 
   /**
@@ -103,18 +105,7 @@ export default {
 
     console.log('Connected to RabbitMQ!');
 
-    await subscribe(
-      'results',
-      async (msg) => {
-        try {
-          await saveResults(strapi, JSON.parse(msg).result);
-        } catch (err) {
-          console.error('Error in processing result', err);
-          console.error(err);
-        }
-      },
-      prefetchCount,
-    );
+    await subscribe('results', (msg) => saveResults(strapi, parseResults(msg)), prefetchCount);
   },
   async destroy() {
     console.log('Destroying Senatus');

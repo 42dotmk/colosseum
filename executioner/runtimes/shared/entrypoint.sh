@@ -2,6 +2,7 @@
 
 TIMEOUT=${EXECUTION_TIMEOUT:-10}          # CPU seconds the program may use (judged by /exc/runner)
 WALL_TIMEOUT=${WALL_TIMEOUT:-60}          # safety net for programs that wait without using the CPU
+WALL_TIMEOUT_AFTER_WAITING=${WALL_TIMEOUT_AFTER_WAITING:-$WALL_TIMEOUT} # for the tests after one that hit the safety net
 COMPILE_TIMEOUT=${COMPILE_TIMEOUT:-60}    # compiling is not timed against the participant, but must end
 
 # The language of the image: see language.sh in its folder. It may use SOLUTION and heap_mb and sets
@@ -180,6 +181,10 @@ if [ "${INTERACTIVE}" = "1" ]; then
       echo "Wrong Answer" > "output/${filename}.stdout"
     fi
 
+    if [ "${SOL_EXIT}" -eq 125 ] || [ "${INT_EXIT}" -eq 124 ]; then
+      WALL_TIMEOUT="${WALL_TIMEOUT_AFTER_WAITING}"
+    fi
+
     if [ -n "${USER_OUT}" ]; then
       {
         echo ""
@@ -234,7 +239,7 @@ else
     echo "Running $inputFile"
     echo "output/$filename.stdout"
     if [ -n "$ERROR" ]; then
-      echo "Compilation error:\\n $ERROR" > "output/$filename.stderr"
+      printf 'Compilation error:\n%s\n' "$ERROR" > "output/$filename.stderr"
       continue
     fi
     cat "${inputFile}" | run_limited "output/${filename}.time" 1>"output/${filename}.stdout" 2>"output/${filename}.stderr"
@@ -248,6 +253,7 @@ else
       echo "Execution exceeded ${TIME_LIMIT_DISPLAY:-$TIMEOUT}s" > "output/${filename}.stderr"
     elif [ $EXIT_CODE -eq 125 ]; then
       echo "Execution exceeded ${TIME_LIMIT_DISPLAY:-$TIMEOUT}s (the program kept waiting without doing work)" > "output/${filename}.stderr"
+      WALL_TIMEOUT="${WALL_TIMEOUT_AFTER_WAITING}"
     elif [ $EXIT_CODE -eq 153 ]; then
       echo "Output limit exceeded (${OUTPUT_LIMIT_MB:-?}MB)" > "output/${filename}.stderr"
     elif out_of_memory $EXIT_CODE "output/${filename}.stderr"; then

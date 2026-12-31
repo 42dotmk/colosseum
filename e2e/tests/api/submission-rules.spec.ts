@@ -131,6 +131,19 @@ test.describe('submission rules, zero-point problems and unpublished changes', (
     expect((await create('x'.repeat(64 * 1024))).status).toBe(200);
   });
 
+  test('a program that prints a null byte gets a verdict', async () => {
+    const { problemId } = await liveProblem('null byte');
+    const { executions } = await submitAndWait(
+      student.api,
+      problemId,
+      languageId,
+      '#include <cstdio>\nint main(){std::putchar(0);std::puts("3");}',
+      { timeoutMs: 30_000 },
+    );
+    expect(executions.map((e) => e.passed)).toEqual([false, false]);
+    expect(executions[0].stdout).toContain('\uFFFD3');
+  });
+
   test('registering several times at once registers once', async () => {
     const eventId = await world.event({
       title: 'double registration',
