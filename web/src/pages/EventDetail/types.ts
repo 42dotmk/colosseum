@@ -24,6 +24,9 @@ export interface Event {
   description: string;
   start: string;
   end: string;
+  /** By the clock of the server, which decides about the problems and scores. */
+  started: boolean;
+  ended: boolean;
   problems?: Problem[];
   supportedLanguages?: SupportedLanguage[];
 }

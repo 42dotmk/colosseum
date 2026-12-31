@@ -21,7 +21,6 @@ type EventDetailTabsProps = {
   supportedLanguages: SupportedLanguage[] | undefined;
   description: string | undefined;
   visibleProblems: Problem[];
-  isEnded: boolean;
   isUpcoming: boolean;
 };
 
@@ -34,7 +33,6 @@ export default function EventDetailTabs({
   supportedLanguages,
   description,
   visibleProblems,
-  isEnded,
   isUpcoming,
 }: EventDetailTabsProps) {
   const [activeTab, setActiveTab] = useState('problems');
@@ -49,6 +47,7 @@ export default function EventDetailTabs({
       return;
     }
 
+    let cancelled = false;
     const fetchQuestions = async () => {
       try {
         const response = await fetch(`${REST_URL}/events/${eventId}/questions`, {
@@ -60,20 +59,26 @@ export default function EventDetailTabs({
         }
 
         const data = await readJson<{ data?: EventQuestion[] }>(response);
-        setQuestions(Array.isArray(data.data) ? data.data : []);
-        setQuestionsError(null);
+        if (!cancelled) {
+          setQuestions(Array.isArray(data.data) ? data.data : []);
+          setQuestionsError(null);
+        }
       } catch (err) {
         console.error('Failed to load event questions:', err);
-        setQuestionsError('Failed to load Q&A');
+        if (!cancelled) setQuestionsError('Failed to load Q&A');
       } finally {
-        setQuestionsLoading(false);
+        if (!cancelled) setQuestionsLoading(false);
       }
     };
 
     void fetchQuestions();
-    if (!isQnAOpen) return;
-    const timer = window.setInterval(() => void fetchQuestions(), QUESTIONS_INTERVAL_MS);
-    return () => window.clearInterval(timer);
+    const timer = isQnAOpen
+      ? window.setInterval(() => void fetchQuestions(), QUESTIONS_INTERVAL_MS)
+      : undefined;
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, [eventId, isQnAOpen]);
 
   return (
@@ -95,7 +100,7 @@ export default function EventDetailTabs({
         questionsError={questionsError}
         questions={questions}
       />
-      <Leaderboard activeTab={activeTab} eventId={eventId} isEnded={isEnded} />
+      <Leaderboard activeTab={activeTab} eventId={eventId} />
     </Tabs>
   );
 }
