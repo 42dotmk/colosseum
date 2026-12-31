@@ -7,7 +7,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { Event, RegistrationStatus } from './types';
 import EventDetailHeader from './Header/Header';
 import EventDetailTabs from './Tabs/EventDetailTabs';
-import { readJson, unwrapData } from '@/lib/http';
+import { authHeaders, readJson, unwrapData } from '@/lib/http';
 
 export default function EventDetailPage() {
   const { eventId } = useParams();
@@ -33,11 +33,8 @@ export default function EventDetailPage() {
     let cancelled = false;
     const fetchEvent = async () => {
       try {
-        const token = localStorage.getItem('jwt');
         const response = await fetch(`${REST_URL}/events/${eventId}?populate=*`, {
-          headers: {
-            Authorization: token ? `Bearer ${token}` : '',
-          },
+          headers: authHeaders(),
         });
 
         if (!response.ok) {
@@ -76,11 +73,8 @@ export default function EventDetailPage() {
       setRegistrationError(null);
 
       try {
-        const token = localStorage.getItem('jwt');
         const response = await fetch(`${REST_URL}/events/${eventId}/registration-status`, {
-          headers: {
-            Authorization: token ? `Bearer ${token}` : '',
-          },
+          headers: authHeaders(),
         });
 
         if (!response.ok) {
@@ -117,12 +111,9 @@ export default function EventDetailPage() {
     setIsRegistering(true);
 
     try {
-      const token = localStorage.getItem('jwt');
       const response = await fetch(`${REST_URL}/events/${eventId}/register`, {
         method: 'POST',
-        headers: {
-          Authorization: token ? `Bearer ${token}` : '',
-        },
+        headers: authHeaders(),
       });
 
       if (!response.ok) {

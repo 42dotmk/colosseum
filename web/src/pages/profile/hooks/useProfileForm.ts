@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/components/ui/use-toast';
 import { REST_URL } from '@/config';
-import { readJson, readJsonOr } from '@/lib/http';
+import { authHeaders, readJson, readJsonOr } from '@/lib/http';
 
 function validateUsernameValue(value: string): string | null {
   const trimmed = value.trim();
@@ -81,15 +81,13 @@ export const useProfileForm = () => {
 
     setIsSaving(true);
     try {
-      const token = localStorage.getItem('jwt');
-
       let savedUsername = user.username;
       if (username.trim() !== user.username && typeof user.id === 'number') {
         const response = await fetch(`${REST_URL}/users/${user.id}`, {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: token ? `Bearer ${token}` : '',
+            ...authHeaders(),
           },
           body: JSON.stringify({
             username: username.trim(),

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { REST_URL } from '@/config';
 import { TutorialDetail } from '../types/TutorialDetail';
-import { readJson, unwrapList } from '@/lib/http';
+import { authHeaders, readJson, unwrapList } from '@/lib/http';
 
 const useTutorialDetail = (tutorialId?: string) => {
   const [tutorial, setTutorial] = useState<TutorialDetail | null>(null);
@@ -27,7 +27,6 @@ const useTutorialDetail = (tutorialId?: string) => {
       }
 
       try {
-        const token = localStorage.getItem('jwt');
         const params = new URLSearchParams();
         params.append('filters[documentId][$eq]', tutorialId);
         params.append('fields[0]', 'documentId');
@@ -41,9 +40,7 @@ const useTutorialDetail = (tutorialId?: string) => {
         params.append('populate[relatedProblem][fields][1]', 'title');
 
         const response = await fetch(`${REST_URL}/tutorials?${params.toString()}`, {
-          headers: {
-            Authorization: token ? `Bearer ${token}` : '',
-          },
+          headers: authHeaders(),
         });
 
         if (!response.ok) {

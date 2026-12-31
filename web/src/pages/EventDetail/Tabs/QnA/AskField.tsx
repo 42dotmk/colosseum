@@ -3,7 +3,7 @@ import { Label } from '@/components/ui/label';
 import { toast } from '@/components/ui/use-toast';
 import { REST_URL } from '@/config';
 import { useState } from 'react';
-import { readJsonOr } from '@/lib/http';
+import { authHeaders, readJsonOr } from '@/lib/http';
 
 type AskFieldProps = {
   eventId: string | undefined;
@@ -22,12 +22,11 @@ export default function AskField({ eventId, isRegisteredForEvent }: AskFieldProp
     setIsSubmittingQuestion(true);
 
     try {
-      const token = localStorage.getItem('jwt');
       const response = await fetch(`${REST_URL}/events/${eventId}/questions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: token ? `Bearer ${token}` : '',
+          ...authHeaders(),
         },
         body: JSON.stringify({
           data: {

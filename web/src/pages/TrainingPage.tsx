@@ -17,7 +17,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import { readJson, unwrapList } from '@/lib/http';
+import { authHeaders, readJson, unwrapList } from '@/lib/http';
 
 interface SubmissionStats {
   score: number;
@@ -75,11 +75,8 @@ export default function TrainingPage() {
     let cancelled = false;
     const fetchTrainingProblems = async () => {
       try {
-        const token = localStorage.getItem('jwt');
         const response = await fetch(`${REST_URL}/training`, {
-          headers: {
-            Authorization: token ? `Bearer ${token}` : '',
-          },
+          headers: authHeaders(),
         });
 
         if (!response.ok) {

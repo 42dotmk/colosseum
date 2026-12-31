@@ -7,7 +7,7 @@ import Leaderboard from './Leaderboard/Leaderboard';
 import { useEffect, useState } from 'react';
 import { REST_URL } from '@/config';
 import { EventQuestion, Problem, SupportedLanguage } from '../types';
-import { readJson } from '@/lib/http';
+import { authHeaders, readJson } from '@/lib/http';
 
 type EventDetailTabsProps = {
   eventId: string | undefined;
@@ -45,11 +45,8 @@ export default function EventDetailTabs({
       setQuestionsError(null);
 
       try {
-        const token = localStorage.getItem('jwt');
         const response = await fetch(`${REST_URL}/events/${eventId}/questions`, {
-          headers: {
-            Authorization: token ? `Bearer ${token}` : '',
-          },
+          headers: authHeaders(),
         });
 
         if (!response.ok) {

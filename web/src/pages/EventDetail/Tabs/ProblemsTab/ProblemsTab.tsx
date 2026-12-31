@@ -7,7 +7,7 @@ import TableRowComponent from './Table/TableRow';
 import { Problem, ProblemStatus, ProblemSubmission, SubmissionExecution } from '../../types';
 import { useEffect, useState } from 'react';
 import { REST_URL } from '@/config';
-import { readJson, unwrapList } from '@/lib/http';
+import { authHeaders, readJson, unwrapList } from '@/lib/http';
 
 type ProblemsTabProps = {
   isRegisteredForEvent: boolean;
@@ -47,13 +47,10 @@ export default function ProblemsTab({
 
     const fetchProblemStatuses = async () => {
       try {
-        const token = localStorage.getItem('jwt');
         const response = await fetch(
           `${REST_URL}/submissions?filters[event][documentId][$eq]=${eventId}&populate[problem][fields][0]=documentId&populate[problem][fields][1]=leaderboardVisibilityMode&populate[executions][fields][0]=processed&populate[executions][fields][1]=passed&populate[executions][fields][2]=stdout&populate[executions][populate][testCase][fields][0]=output&populate[executions][populate][testCase][fields][1]=hidden&populate[executions][populate][testCase][fields][2]=locked&sort=createdAt:desc`,
           {
-            headers: {
-              Authorization: token ? `Bearer ${token}` : '',
-            },
+            headers: authHeaders(),
           },
         );
 

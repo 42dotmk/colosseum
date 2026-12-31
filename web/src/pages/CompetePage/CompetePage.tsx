@@ -3,7 +3,14 @@ import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { REST_URL } from '@/config';
-import { fetchAllPages, readJson, readJsonOr, unwrapData, unwrapList } from '@/lib/http';
+import {
+  authHeaders,
+  fetchAllPages,
+  readJson,
+  readJsonOr,
+  unwrapData,
+  unwrapList,
+} from '@/lib/http';
 
 import type { Problem } from './types/Problem';
 import type { Submission } from './types/Submission';
@@ -157,10 +164,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
     if (!ids.length) return [];
 
     try {
-      const token = localStorage.getItem('jwt');
-      const headers = {
-        Authorization: token ? `Bearer ${token}` : '',
-      };
+      const headers = authHeaders();
 
       const response = await fetch(`${REST_URL}/submissions/executions?ids=${ids.join(',')}`, {
         headers,
@@ -201,10 +205,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
     if (!submissionId) return [];
 
     try {
-      const token = localStorage.getItem('jwt');
-      const headers = {
-        Authorization: token ? `Bearer ${token}` : '',
-      };
+      const headers = authHeaders();
 
       const response = await fetch(
         `${REST_URL}/executions?filters[submission][documentId][$eq]=${submissionId}&populate[testCase]=true&sort=createdAt:asc`,
@@ -243,10 +244,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
 
   const fetchSubmissions = async (loadCodeFromSubmission = false): Promise<Submission[]> => {
     try {
-      const token = localStorage.getItem('jwt');
-      const headers = {
-        Authorization: token ? `Bearer ${token}` : '',
-      };
+      const headers = authHeaders();
 
       const submissionsRes = await fetch(
         `${REST_URL}/submissions?filters[problem][documentId][$eq]=${problemId}&populate[language]=*&populate[executions][populate][testCase][fields][0]=documentId&populate[executions][populate][testCase][fields][1]=input&populate[executions][populate][testCase][fields][2]=output&populate[executions][populate][testCase][fields][3]=hidden&populate[executions][populate][testCase][fields][4]=locked&sort=createdAt:desc&pagination[pageSize]=100`,
@@ -338,10 +336,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const token = localStorage.getItem('jwt');
-        const headers = {
-          Authorization: token ? `Bearer ${token}` : '',
-        };
+        const headers = authHeaders();
 
         const [problemRes, languagesRes] = await Promise.all([
           fetch(`${REST_URL}/problems/${problemId}?populate=*`, { headers }),
@@ -408,8 +403,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
 
     const fetchEvents = async () => {
       try {
-        const token = localStorage.getItem('jwt');
-        const headers = { Authorization: token ? `Bearer ${token}` : '' };
+        const headers = authHeaders();
         setEvents(await fetchAllPages<EventItem>(`${REST_URL}/events?sort=end:desc`, { headers }));
       } catch (err) {
         console.error('Failed to load problems:', err);
@@ -588,10 +582,9 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
     setIsSubmitting(true);
 
     try {
-      const token = localStorage.getItem('jwt');
       const headers = {
         'Content-Type': 'application/json',
-        Authorization: token ? `Bearer ${token}` : '',
+        ...authHeaders(),
       };
 
       const submissionRes = await fetch(`${REST_URL}/submissions`, {

@@ -6,7 +6,9 @@ Join us every Tuesday at 5:30 PM in Base42 as we embark on the journey of crafti
 
 - **Client (Front-end)**: Crafted with React, our frontend provides an intuitive and seamless user experience.
 - **Senatus (Back-end)**: Powered by Strapi, our backend handles the core functionalities of our platform.
-- **Caesar (Code Execution)**: Currently in the prototyping phase, Caesar will be the engine behind code testing and execution, ensuring accuracy and efficiency.
+- **Executioner (Code Execution)**: Written in Go, it compiles and runs submissions in isolated containers with time and memory limits.
+
+See [SETUP.md](SETUP.md) to run everything locally.
 
 ## Event Details:
 

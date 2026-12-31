@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TutorialListItem } from '../types/TutorialListItem';
 import { REST_URL } from '@/config';
-import { readJson, unwrapList } from '@/lib/http';
+import { authHeaders, readJson, unwrapList } from '@/lib/http';
 
 export default function useTutorials() {
   const [tutorials, setTutorials] = useState<TutorialListItem[]>([]);
@@ -19,7 +19,6 @@ export default function useTutorials() {
     let cancelled = false;
     const fetchTutorials = async () => {
       try {
-        const token = localStorage.getItem('jwt');
         const params = new URLSearchParams();
         params.append('fields[0]', 'documentId');
         params.append('fields[1]', 'title');
@@ -32,9 +31,7 @@ export default function useTutorials() {
         params.append('sort', 'publishedAt:desc');
 
         const response = await fetch(`${REST_URL}/tutorials?${params.toString()}`, {
-          headers: {
-            Authorization: token ? `Bearer ${token}` : '',
-          },
+          headers: authHeaders(),
         });
 
         if (!response.ok) {

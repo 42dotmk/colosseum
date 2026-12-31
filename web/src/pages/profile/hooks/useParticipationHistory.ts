@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { REST_URL } from '@/config';
 import { ParticipationRecord } from '../types/Profile';
-import { readJson, unwrapList } from '@/lib/http';
+import { authHeaders, readJson, unwrapList } from '@/lib/http';
 
 export const useParticipationHistory = () => {
   const { user } = useAuth();
@@ -15,13 +15,10 @@ export const useParticipationHistory = () => {
     const fetchHistory = async () => {
       setIsHistoryLoading(true);
       try {
-        const token = localStorage.getItem('jwt');
         const url = `${REST_URL}/event-registrations?populate[event][fields][0]=documentId&populate[event][fields][1]=title&populate[event][fields][2]=start&populate[event][fields][3]=end&sort=registeredAt:desc`;
 
         const response = await fetch(url, {
-          headers: {
-            Authorization: token ? `Bearer ${token}` : '',
-          },
+          headers: authHeaders(),
         });
 
         if (!response.ok) {
