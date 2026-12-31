@@ -167,6 +167,11 @@ const findScoredSubmissions = (
   return submissions;
 };
 
+/** What scores depend on, without the inputs and outputs: those can be megabytes. */
+const SCORED_TEST_CASE: { fields: ('documentId' | 'hidden' | 'locked' | 'weight')[] } = {
+  fields: ['documentId', 'hidden', 'locked', 'weight'],
+};
+
 const EVENT_POPULATE = { problems: true, supportedLanguages: true };
 
 export default factories.createCoreController('api::event.event', ({ strapi }) => ({
@@ -210,7 +215,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 
     const event = (await strapi.documents('api::event.event').findOne({
       documentId: ctx.params.id,
-      populate: { ...EVENT_POPULATE, problems: { populate: { testCases: true } } },
+      populate: { ...EVENT_POPULATE, problems: { populate: { testCases: SCORED_TEST_CASE } } },
       status: 'published',
     } as any)) as EventLike | null;
 
@@ -382,7 +387,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       populate: {
         problems: {
           populate: {
-            testCases: true,
+            testCases: SCORED_TEST_CASE,
           },
         },
       },
@@ -477,7 +482,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       populate: {
         problems: {
           populate: {
-            testCases: true,
+            testCases: SCORED_TEST_CASE,
           },
         },
       },

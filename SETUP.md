@@ -158,20 +158,40 @@ docker compose up -d
 The first start downloads the images of all languages (`LANGUAGES` in `.env` limits them). Senatus listens on port 1337 and the
 website on port 3333; put a reverse proxy with HTTPS in front of them.
 
-**Back up** the database and the uploaded files, for example every night with cron:
+The web image has the address of the API built in: `https://senatus.colosseum.dev`. On another domain, build it on the server
+with a `docker-compose.override.yml` next to `docker-compose.yml`:
 
-```bash
-docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > colosseum.dump
-docker compose cp senatus:/app/senatus/public/uploads ./uploads
+```yaml
+services:
+  web:
+    image: colosseum-web
+    pull_policy: build
+    build:
+      context: https://github.com/42dotmk/colosseum.git#development:web
+      args:
+        VITE_SENATUS_URL: https://senatus.example.com
 ```
 
-**Restore** it:
+**Back up** the database and the uploaded files, for example with a script that cron runs every night. Every backup gets its
+own folder, so one that fails does not damage the earlier ones:
 
 ```bash
+backup=backups/$(date +%F-%H%M)
+mkdir -p "$backup"
+docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$backup/colosseum.dump"
+docker compose cp senatus:/app/senatus/public/uploads/. "$backup/uploads"
+```
+
+**Restore** it. If `pg_restore` reports an error, the database is unchanged:
+
+```bash
+backup=backups/2027-01-01-0300
 docker compose stop senatus
-docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < colosseum.dump
+docker compose up -d db
+until docker compose exec -T db pg_isready -h localhost; do sleep 1; done
+docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --single-transaction' < "$backup/colosseum.dump"
 docker compose up -d
-docker compose cp ./uploads/. senatus:/app/senatus/public/uploads
+docker compose cp "$backup/uploads/." senatus:/app/senatus/public/uploads
 ```
 
 **Update**, after a backup and not during a contest:
@@ -182,8 +202,17 @@ docker compose up -d
 ```
 
 The executioner downloads the images of the languages again when it needs newer ones. To get the latest compilers and security
-fixes as well, run `bash executioner/runtimes/languages/pull.sh`. A new major version of PostgreSQL does not start with the data of the old
-one: make the backup before the update, delete the volume `postgres_data`, and restore.
+fixes as well, run `bash executioner/runtimes/languages/pull.sh` from a copy of the repository.
+
+A new major version of PostgreSQL does not start with the data of the old one. Before such an update, make a backup and check
+that `colosseum.dump` is not empty. Then delete the old database, and restore the backup as above:
+
+```bash
+docker compose down
+docker volume ls --filter name=postgres_data   # shows the full name, for example colosseum_postgres_data
+docker volume rm colosseum_postgres_data
+docker compose pull
+```
 
 ## Development checks
 

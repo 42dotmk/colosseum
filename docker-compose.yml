@@ -95,6 +95,8 @@ services:
       PIDS_LIMIT_PER_EXECUTION:
       OUTPUT_LIMIT_MB:
       MAX_JOB_WAIT_SECONDS:
+      EXECUTION_PLATFORM:
+      IMAGE_BASE:
     depends_on:
       - rabbitmq
     volumes:
