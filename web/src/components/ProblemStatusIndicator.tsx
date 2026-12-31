@@ -29,9 +29,20 @@ const STATUS_META: Record<
   },
 };
 
-export function ProblemStatusIndicator({ status }: { status?: ProblemStatus }) {
-  const resolved: ProblemStatus = status ?? 'not_tried';
-  const meta = STATUS_META[resolved];
+export function getProblemStatus({
+  bestSubmission,
+  solved,
+}: {
+  bestSubmission?: { score: number } | null;
+  solved?: boolean;
+}): ProblemStatus {
+  if (solved) return 'full';
+  if (!bestSubmission) return 'not_tried';
+  return bestSubmission.score > 0 ? 'partial' : 'zero';
+}
+
+export function ProblemStatusIndicator({ status }: { status: ProblemStatus }) {
+  const meta = STATUS_META[status];
   const Icon = meta.icon;
 
   return (

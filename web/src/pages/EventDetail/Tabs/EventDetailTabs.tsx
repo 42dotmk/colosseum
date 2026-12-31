@@ -6,12 +6,17 @@ import QnA from './QnA/QnA';
 import Leaderboard from './Leaderboard/Leaderboard';
 import { useEffect, useState } from 'react';
 import { REST_URL } from '@/config';
-import { EventQuestion, Problem, SupportedLanguage } from '../types';
+import { EventQuestion, Problem, RegistrationStatus, SupportedLanguage } from '../types';
 import { authHeaders, readJson } from '@/lib/http';
+
+/** How often an open Q&A tab looks for new answers. */
+const QUESTIONS_INTERVAL_MS = 30_000;
 
 type EventDetailTabsProps = {
   eventId: string | undefined;
-  isRegisteredForEvent: boolean;
+  registrationStatus: RegistrationStatus | null;
+  registrationError: string | null;
+  onRetry: () => void;
   isViewOnlyEvent: boolean;
   supportedLanguages: SupportedLanguage[] | undefined;
   description: string | undefined;
@@ -22,7 +27,9 @@ type EventDetailTabsProps = {
 
 export default function EventDetailTabs({
   eventId,
-  isRegisteredForEvent,
+  registrationStatus,
+  registrationError,
+  onRetry,
   isViewOnlyEvent,
   supportedLanguages,
   description,
@@ -31,9 +38,11 @@ export default function EventDetailTabs({
   isUpcoming,
 }: EventDetailTabsProps) {
   const [activeTab, setActiveTab] = useState('problems');
-  const [questionsLoading, setQuestionsLoading] = useState(false);
+  const [questionsLoading, setQuestionsLoading] = useState(true);
   const [questionsError, setQuestionsError] = useState<string | null>(null);
   const [questions, setQuestions] = useState<EventQuestion[]>([]);
+  const isRegisteredForEvent = !!registrationStatus?.isRegistered;
+  const isQnAOpen = activeTab === 'qa';
 
   useEffect(() => {
     if (!eventId) {
@@ -41,9 +50,6 @@ export default function EventDetailTabs({
     }
 
     const fetchQuestions = async () => {
-      setQuestionsLoading(true);
-      setQuestionsError(null);
-
       try {
         const response = await fetch(`${REST_URL}/events/${eventId}/questions`, {
           headers: authHeaders(),
@@ -55,6 +61,7 @@ export default function EventDetailTabs({
 
         const data = await readJson<{ data?: EventQuestion[] }>(response);
         setQuestions(Array.isArray(data.data) ? data.data : []);
+        setQuestionsError(null);
       } catch (err) {
         console.error('Failed to load event questions:', err);
         setQuestionsError('Failed to load Q&A');
@@ -63,18 +70,21 @@ export default function EventDetailTabs({
       }
     };
 
-    fetchQuestions();
-  }, [eventId]);
+    void fetchQuestions();
+    if (!isQnAOpen) return;
+    const timer = window.setInterval(() => void fetchQuestions(), QUESTIONS_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [eventId, isQnAOpen]);
 
   return (
     <Tabs value={activeTab} onValueChange={setActiveTab}>
       <TabsListComponent questionsLength={questions.length} />
       <ProblemsTab
         visibleProblems={visibleProblems}
-        isRegisteredForEvent={isRegisteredForEvent}
+        registrationStatus={registrationStatus}
+        registrationError={registrationError}
+        onRetry={onRetry}
         isViewOnlyEvent={isViewOnlyEvent}
-        isEnded={isEnded}
-        eventId={eventId}
         isUpcoming={isUpcoming}
       />
       <Overview supportedLanguages={supportedLanguages} description={description} />
@@ -85,7 +95,7 @@ export default function EventDetailTabs({
         questionsError={questionsError}
         questions={questions}
       />
-      <Leaderboard activeTab={activeTab} eventId={eventId} />
+      <Leaderboard activeTab={activeTab} eventId={eventId} isEnded={isEnded} />
     </Tabs>
   );
 }

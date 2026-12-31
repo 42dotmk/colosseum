@@ -21,7 +21,7 @@ export default function Answers({ questionsLoading, questionsError, questions }:
           />
           <span className="sr-only">Loading questions…</span>
         </div>
-      ) : questionsError ? (
+      ) : questionsError && questions.length === 0 ? (
         <p role="alert" className="text-sm text-destructive">
           {questionsError}
         </p>

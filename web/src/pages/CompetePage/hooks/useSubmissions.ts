@@ -15,17 +15,25 @@ export function useSubmissions(
   onFinished: (submission: Submission) => void,
 ) {
   const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const loadSubmissions = useCallback(async () => {
-    const all = await fetchAllPages<Submission>(
-      `${REST_URL}/submissions?filters[problem][documentId][$eq]=${problemId}&sort=createdAt:desc`,
-      { headers: authHeaders() },
-    );
-    const loaded = all.filter(
-      (submission) => (submission.metadata?.mode === 'practice') === isTrainingMode,
-    );
-    setSubmissions(loaded);
-    return loaded;
+    try {
+      const all = await fetchAllPages<Submission>(
+        `${REST_URL}/submissions?filters[problem][documentId][$eq]=${problemId}&sort=createdAt:desc`,
+        { headers: authHeaders() },
+      );
+      const loaded = all.filter(
+        (submission) => (submission.metadata?.mode === 'practice') === isTrainingMode,
+      );
+      setSubmissions(loaded);
+      setLoadFailed(false);
+      return loaded;
+    } catch (err) {
+      console.error('Failed to load submissions:', err);
+      setLoadFailed(true);
+      return [];
+    }
   }, [problemId, isTrainingMode]);
 
   /** Loads one submission, new or already in the list. */
@@ -77,5 +85,5 @@ export function useSubmissions(
     };
   }, [runningIds, refreshSubmission, onFinished]);
 
-  return { submissions, loadSubmissions, refreshSubmission };
+  return { submissions, loadFailed, loadSubmissions, refreshSubmission };
 }

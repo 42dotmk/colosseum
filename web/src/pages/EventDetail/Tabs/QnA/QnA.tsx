@@ -19,7 +19,8 @@ export default function QnA({
   questions,
 }: QnAProps) {
   return (
-    <TabsContent value="qa" className="mt-0">
+    // Stays in the page while another tab is open, so a question that is being written is not lost
+    <TabsContent value="qa" forceMount className="mt-0 data-[state=inactive]:hidden">
       <div className="space-y-6">
         <AskField eventId={eventId} isRegisteredForEvent={isRegisteredForEvent} />
         <Answers

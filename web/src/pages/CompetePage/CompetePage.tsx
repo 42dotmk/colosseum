@@ -35,6 +35,8 @@ type ApiResult<T> = T & { error?: { message?: string }; message?: string };
 const COMPETE_SHELL_CLASS =
   'max-w-[1440px] mx-auto w-full px-4 sm:px-6 py-4 md:h-[calc(100dvh-3.5rem)] flex flex-col';
 
+const LOAD_ERROR = 'Failed to load problem. Please try again later.';
+
 export default function CompetePage() {
   const { problemId } = useParams();
   // Each problem starts fresh: nothing of the previous one (an error, its code, its results) may stay behind
@@ -128,7 +130,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
     },
     [toast],
   );
-  const { submissions, loadSubmissions, refreshSubmission } = useSubmissions(
+  const { submissions, loadFailed, loadSubmissions, refreshSubmission } = useSubmissions(
     problemId,
     isTrainingMode,
     showFinished,
@@ -145,7 +147,10 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
         ]);
 
         if (!problemRes.ok || !languagesRes.ok) {
-          throw new Error('HTTP error fetching data');
+          // The server says why, for example that registration is required
+          const body = await readJsonOr<ApiResult<object>>(problemRes, {});
+          setError(body.error?.message ?? LOAD_ERROR);
+          return;
         }
 
         const problemData = await readJson<{ data?: Problem } | Problem>(problemRes);
@@ -176,11 +181,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
           setCode(restoredCode ?? restoredScaffold.visible);
         }
 
-        // The problem can be solved without the earlier submissions
-        const [latest] = await loadSubmissions().catch((err: unknown) => {
-          console.error('Failed to load submissions:', err);
-          return [];
-        });
+        const [latest] = await loadSubmissions();
         if (latest?.code && !initialCodeLoadedRef.current) {
           initialCodeLoadedRef.current = true;
           setCode(
@@ -193,7 +194,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
         }
       } catch (err) {
         console.error('Failed to load problem:', err);
-        setError('Failed to load problem');
+        setError(LOAD_ERROR);
       } finally {
         setLoading(false);
       }
@@ -306,6 +307,43 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
     setCurrentLanguage(nextLanguageId);
   };
 
+  const sendToJudge = async (submissionId: string) => {
+    const response = await fetch(`${REST_URL}/submissions/submit?id=${submissionId}`, {
+      method: 'POST',
+      headers: authHeaders(),
+    });
+    if (!response.ok) {
+      const body = await readJsonOr<ApiResult<object>>(response, {});
+      throw new Error(body.error?.message ?? body.message ?? 'Failed to submit for execution');
+    }
+
+    await refreshSubmission(submissionId);
+    setActiveTab('results');
+    toast({
+      title: 'Submitted!',
+      description: 'Your code is being executed...',
+    });
+  };
+
+  const showSubmitError = (err: unknown) =>
+    toast({
+      title: 'Submission failed',
+      description: err instanceof Error ? err.message : 'Please try again',
+      variant: 'destructive',
+    });
+
+  /** For a submission that was saved but could not be judged. */
+  const handleRetry = async (submissionId: string) => {
+    setIsSubmitting(true);
+    try {
+      await sendToJudge(submissionId);
+    } catch (err) {
+      showSubmitError(err);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleSubmit = async () => {
     // The keyboard shortcut works while the button is disabled
     if (isSubmitting) {
@@ -368,36 +406,14 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
         throw new Error(message);
       }
 
-      const submitRes = await fetch(`${REST_URL}/submissions/submit?id=${submissionId}`, {
-        headers,
-      });
-
-      const submitData = await readJsonOr<ApiResult<object>>(submitRes, {});
-
-      if (!submitRes.ok) {
-        const message =
-          submitData.error?.message ?? submitData.message ?? 'Failed to submit for execution';
-
-        throw new Error(message);
-      }
-
-      await refreshSubmission(submissionId);
-      setActiveTab('results');
-      toast({
-        title: 'Submitted!',
-        description: 'Your code is being executed...',
-      });
+      await sendToJudge(submissionId);
     } catch (err) {
       if (submissionId) {
         await refreshSubmission(submissionId).catch(console.error);
         setActiveTab('results');
       }
 
-      toast({
-        title: 'Submission failed',
-        description: err instanceof Error ? err.message : 'Please try again',
-        variant: 'destructive',
-      });
+      showSubmitError(err);
     } finally {
       setIsSubmitting(false);
     }
@@ -414,7 +430,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
   if (error || !problem) {
     return (
       <div className={COMPETE_SHELL_CLASS}>
-        <ErrorComponent onRetry={() => navigate(0)} />
+        <ErrorComponent message={error ?? LOAD_ERROR} onRetry={() => navigate(0)} />
       </div>
     );
   }
@@ -449,6 +465,9 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
           activeTab={activeTab}
           setActiveTab={setActiveTab}
           submissions={submissions}
+          loadFailed={loadFailed}
+          onReload={() => void loadSubmissions()}
+          onRetry={isViewMode || isSubmitting ? undefined : (id) => void handleRetry(id)}
           isTrainingMode={isTrainingMode}
           previousProblem={previousProblem}
           nextProblem={nextProblem}

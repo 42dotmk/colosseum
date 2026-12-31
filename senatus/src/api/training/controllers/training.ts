@@ -87,12 +87,7 @@ export default {
       const submissionsForProblem = submissionsWithScore.filter(
         (submission: any) => submission.problem.documentId === problem.documentId,
       );
-      const bestSubmission = calculateProblemSubmissionStats(submissionsForProblem);
-      return {
-        ...problem,
-        ...bestSubmission,
-        solved: submissionsForProblem.some((submission: any) => submission.solved),
-      };
+      return { ...problem, ...calculateProblemSubmissionStats(submissionsForProblem) };
     });
     ctx.body = problemsWithScores;
   },

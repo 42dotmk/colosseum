@@ -2,7 +2,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
 type EventRegistrationProps = {
-  registrationLoading: boolean;
   registrationStatus: {
     isRegistered: boolean;
     registrationOpen: boolean;
@@ -16,7 +15,6 @@ type EventRegistrationProps = {
 };
 
 export default function EventRegistration({
-  registrationLoading,
   registrationStatus,
   handleRegister,
   registrationError,
@@ -26,7 +24,7 @@ export default function EventRegistration({
 
   return (
     <>
-      {!registrationLoading && registrationStatus && (
+      {registrationStatus && (
         <div className="shrink-0 flex items-center gap-2">
           {registrationStatus.isRegistered ? (
             <Badge variant="secondary">Registered</Badge>
@@ -44,7 +42,7 @@ export default function EventRegistration({
         </div>
       )}
 
-      {!registrationLoading && !registrationStatus && registrationError && (
+      {!registrationStatus && registrationError && (
         <div className="shrink-0">
           <Badge variant="outline">Registration status unavailable</Badge>
         </div>

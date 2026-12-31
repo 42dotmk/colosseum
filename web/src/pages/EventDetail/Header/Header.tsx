@@ -5,7 +5,6 @@ import EventRegistration from './EventRegistration';
 import Title from './Title';
 
 type HeaderProps = {
-  registrationLoading: boolean;
   registrationStatus: {
     isRegistered: boolean;
     registrationOpen: boolean;
@@ -26,7 +25,6 @@ type HeaderProps = {
 };
 
 export default function EventDetailHeader({
-  registrationLoading,
   registrationStatus,
   handleRegister,
   registrationError,
@@ -58,7 +56,6 @@ export default function EventDetailHeader({
           {isActive && <TimeRemaining endDate={endDate} variant="event-detail" />}
 
           <EventRegistration
-            registrationLoading={registrationLoading}
             registrationError={registrationError}
             registrationStatus={registrationStatus}
             isRegistering={isRegistering}

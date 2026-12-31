@@ -12,6 +12,7 @@ import CopyButton from '../../CopyButton';
 
 type SubmissionResultProps = {
   submission: Submission;
+  onRetry: ((submissionId: string) => void) | undefined;
   subIndex: number;
   submissionsLength: number;
   isInteractiveProblem: boolean;
@@ -19,6 +20,7 @@ type SubmissionResultProps = {
 
 export default function SubmissionResult({
   submission,
+  onRetry,
   subIndex,
   submissionsLength,
   isInteractiveProblem,
@@ -82,6 +84,8 @@ export default function SubmissionResult({
           </button>
 
           <SubmissionStatusBadge
+            judged={submission.judged}
+            onRetry={onRetry && (() => onRetry(submission.documentId))}
             executionsLength={executions.length}
             passedCount={passedCount}
             hasUnprocessed={submission.running}

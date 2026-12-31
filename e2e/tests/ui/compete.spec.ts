@@ -134,7 +134,7 @@ test.describe('participant experience in the browser', () => {
   test('an unregistered user does not get the problem statement', async ({ page }) => {
     await login(page, 'mallory');
     await page.goto(`/compete/${problemId}`);
-    await page.waitForTimeout(3000);
+    await expect(page.getByText(/You must be registered for this event/)).toBeVisible();
     await expect(page.getByText('SECRET-STATEMENT-MARKER')).toHaveCount(0);
   });
 

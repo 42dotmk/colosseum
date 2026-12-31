@@ -10,10 +10,8 @@ export interface Problem {
   checkerSource?: string;
   leaderboardVisibilityMode?: 'public_only_live' | 'full_live';
   testCases?: Array<{ hidden?: boolean; locked?: boolean }>;
-  lastSubmission: {
-    score: number;
-    maxScore: number;
-  };
+  bestSubmission?: { score: number; maxScore: number } | null;
+  solved?: boolean;
 }
 
 export interface SupportedLanguage {
@@ -29,29 +27,6 @@ export interface Event {
   problems?: Problem[];
   supportedLanguages?: SupportedLanguage[];
 }
-
-export interface SubmissionExecution {
-  processed: boolean;
-  passed?: boolean;
-  stdout?: string;
-  testCase?: {
-    output?: string;
-    hidden?: boolean;
-    locked?: boolean;
-  };
-}
-
-export interface ProblemSubmission {
-  documentId: string;
-  createdAt: string;
-  problem?: {
-    documentId: string;
-    leaderboardVisibilityMode?: 'public_only_live' | 'full_live';
-  };
-  executions?: SubmissionExecution[];
-}
-
-export type ProblemStatus = 'not_tried' | 'zero' | 'partial' | 'full';
 
 export interface LeaderboardProblem {
   documentId: string;

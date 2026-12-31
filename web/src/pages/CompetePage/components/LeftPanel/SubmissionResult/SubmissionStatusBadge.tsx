@@ -1,8 +1,11 @@
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Loader2 } from 'lucide-react';
 
 type SubmissionStatusBadgeProps = {
+  judged: boolean;
+  onRetry: (() => void) | undefined;
   executionsLength: number;
   passedCount: number;
   hasUnprocessed: boolean;
@@ -10,6 +13,8 @@ type SubmissionStatusBadgeProps = {
 };
 
 export default function SubmissionStatusBadge({
+  judged,
+  onRetry,
   executionsLength,
   passedCount,
   hasUnprocessed,
@@ -22,11 +27,18 @@ export default function SubmissionStatusBadge({
           <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
           Running
         </Badge>
-      ) : hasQueueFailure ? (
-        <Badge variant="destructive" className="text-xs">
-          Queue unavailable
-        </Badge>
-      ) : (
+      ) : !judged || hasQueueFailure ? (
+        <>
+          {onRetry && (
+            <Button size="sm" variant="outline" className="h-7 text-xs" onClick={onRetry}>
+              Retry
+            </Button>
+          )}
+          <Badge variant="destructive" className="whitespace-nowrap text-xs">
+            {judged ? 'Queue unavailable' : 'Not judged'}
+          </Badge>
+        </>
+      ) : executionsLength === 0 ? null : (
         <Badge
           variant="outline"
           className={cn(

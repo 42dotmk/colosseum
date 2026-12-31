@@ -308,7 +308,11 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
             submission.executions || [],
             hasEventEnded(event),
           );
-          return { score: result.score, maxScore: result.problemMaxScore };
+          return {
+            score: result.score,
+            maxScore: result.problemMaxScore,
+            solved: result.solved,
+          };
         });
       return {
         ...problem,
