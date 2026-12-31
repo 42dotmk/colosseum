@@ -76,6 +76,38 @@ test.describe('grading, practice mode and leaderboards', () => {
     expect(ranks.indexOf('student')).toBeLessThan(ranks.indexOf('alice'));
   });
 
+  test('the best submission counts, and hidden tests count live when the problem says so', async () => {
+    const eventId = await world.liveEvent('best submission', languageId);
+    const [visibleOnly, allTests] = [
+      await world.problem({ title: 'visible tests', eventId, points: 60, tests: SUM_TESTS }),
+      await world.problem({ title: 'all tests', eventId, points: 60, tests: SUM_TESTS }),
+    ];
+    await world.admin.put(`/api/problems/${allTests}?status=published`, {
+      data: { leaderboardVisibilityMode: 'full_live' },
+    });
+    await world.register('student', eventId);
+    await world.register('alice', eventId);
+
+    // student: right, then worse. alice: only ever passes the sample, which is weight 1 of 1+2+3
+    for (const problemId of [visibleOnly, allTests]) {
+      await submitAndWait(student.api, problemId, languageId, SOLUTIONS.sum);
+      await submitAndWait(student.api, problemId, languageId, SOLUTIONS.compileError);
+      await submitAndWait(alice.api, problemId, languageId, SOLUTIONS.hardcodedSample);
+    }
+
+    // Opened by several participants at once: everyone gets the same complete answer
+    const boards = await Promise.all(
+      [student, alice, student, alice].map(
+        async ({ api }) => (await api.get(`/api/events/${eventId}/leaderboard`)).body,
+      ),
+    );
+    for (const board of boards) {
+      expect(board).toEqual(boards[0]);
+      expect(rowOf(board, 'student')).toMatchObject({ rank: 1, totalScore: 120, solvedCount: 2 });
+      expect(rowOf(board, 'alice')).toMatchObject({ rank: 2, totalScore: 70, solvedCount: 1 });
+    }
+  });
+
   test('practice submissions never touch an event leaderboard, and only count for the training leaderboard', async () => {
     const endedId = await world.endedEvent('practice', languageId);
     const problemId = await world.problem({

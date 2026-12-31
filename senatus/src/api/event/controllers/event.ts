@@ -173,6 +173,49 @@ const toEventResponse = (event: EventLike, isPlayable: boolean) => {
   };
 };
 
+/**
+ * Submissions with only what a leaderboard needs, oldest first. Leaving out source code, output and test data matters:
+ * a contest easily has 20,000 executions.
+ */
+const loadScoredSubmissions = async (
+  strapi: StrapiInstance,
+  filters: Record<string, unknown>,
+  status: 'draft' | 'published',
+) =>
+  (await strapi.documents('api::submission.submission').findMany({
+    status,
+    filters,
+    fields: ['createdAt', 'metadata'],
+    populate: {
+      user: { fields: ['username'] },
+      problem: { fields: ['documentId'] },
+      executions: {
+        fields: ['processed', 'passed', 'executionTime'],
+        populate: { testCase: { fields: ['documentId'] } },
+      },
+    },
+    sort: 'createdAt:asc',
+  })) as SubmissionLike[];
+
+const loading = new Map<string, Promise<SubmissionLike[]>>();
+
+/** Participants who open the same leaderboard at the same moment share one query. Nothing is kept afterwards. */
+const findScoredSubmissions = (
+  strapi: StrapiInstance,
+  filters: Record<string, unknown>,
+  status: 'draft' | 'published' = 'draft',
+) => {
+  const key = JSON.stringify([filters, status]);
+  const running = loading.get(key);
+  if (running) return running;
+
+  const submissions = loadScoredSubmissions(strapi, filters, status).finally(() =>
+    loading.delete(key),
+  );
+  loading.set(key, submissions);
+  return submissions;
+};
+
 const EVENT_POPULATE = { problems: true, supportedLanguages: true };
 
 export default factories.createCoreController('api::event.event', ({ strapi }) => ({
@@ -432,22 +475,11 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
         .map((problem) => [problem.documentId, problem]),
     );
 
-    const submissions = (await strapi.documents('api::submission.submission').findMany({
-      status: 'published',
-      filters: {
-        problem: {
-          documentId: {
-            $in: [...problemById.keys()],
-          },
-        },
-      },
-      populate: ['user', 'problem', 'executions', 'executions.testCase'],
-      pagination: {
-        page: 1,
-        pageSize: 10000,
-      },
-      sort: 'createdAt:asc',
-    })) as SubmissionLike[];
+    const submissions = await findScoredSubmissions(
+      strapi,
+      { problem: { documentId: { $in: [...problemById.keys()] } } },
+      'published',
+    );
 
     // Per user, the time of the fastest solution of each solved problem
     const solvers = new Map<string, { username?: string; times: Map<string, number> }>();
@@ -571,19 +603,9 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 
     const registrations = await getEventRegistrations(strapi, event.documentId);
 
-    const submissions = (await strapi.documents('api::submission.submission').findMany({
-      filters: {
-        event: {
-          documentId: event.documentId,
-        },
-      },
-      populate: ['user', 'problem', 'executions', 'executions.testCase'],
-      pagination: {
-        page: 1,
-        pageSize: 10000,
-      },
-      sort: 'createdAt:asc',
-    })) as SubmissionLike[];
+    const submissions = await findScoredSubmissions(strapi, {
+      event: { documentId: event.documentId },
+    });
 
     const problemMap = new Map(problems.map((problem) => [problem.documentId, problem]));
     const bestByUserProblem = new Map<
