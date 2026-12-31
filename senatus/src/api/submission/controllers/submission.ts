@@ -12,10 +12,12 @@ import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
 import { findParticipantPage } from '../../../utils/participant-query';
 import { submissionView } from '../../../utils/participant-view';
 import {
+  claimSubmission,
   findExecutionIds,
   findTestCases,
   judgeSubmission,
   QueueUnavailableError,
+  releaseSubmission,
 } from '../../../utils/judge';
 import { withLock } from '../../../utils/lock';
 import { calculateSubmissionScore } from '../../../utils/scoring';
@@ -209,25 +211,6 @@ const resolveLanguageInBody = async (ctx: RequestContext, strapi: StrapiInstance
   // Bare digit-leading document IDs are mistaken for row IDs by Strapi's
   // shorthand relation parser. Explicit documentId relations avoid that ambiguity.
   payload.language = { documentId: lang?.documentId ?? payload.language };
-};
-
-/**
- * Marks the submission as sent to the judge. One database statement, so of several requests only one gets true.
- * Released again when the job did not reach the queue: then the participant may retry.
- */
-const claimSubmission = async (strapi: StrapiInstance, submission: { id: number }) => {
-  const { count } = await strapi.db.query('api::submission.submission').updateMany({
-    where: { id: submission.id, triggeredAt: null },
-    data: { triggeredAt: new Date() },
-  });
-  return count > 0;
-};
-
-const releaseSubmission = async (strapi: StrapiInstance, submission: { id: number }) => {
-  await strapi.db.query('api::submission.submission').updateMany({
-    where: { id: submission.id },
-    data: { triggeredAt: null },
-  });
 };
 
 /**

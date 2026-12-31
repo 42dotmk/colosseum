@@ -62,7 +62,7 @@ test('output that the database refuses does not cost the verdict', async (t) => 
     documents: () => ({
       findOne: async () => ({ testCase: { output: '3' } }),
       update: async ({ data }) => {
-        if (data.stdout) throw new Error('invalid byte sequence');
+        if (data.stdout) throw Object.assign(new Error('invalid byte sequence'), { code: '22021' });
         saved.push(data);
       },
     }),
