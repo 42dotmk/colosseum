@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+import ts from 'typescript';
+
+const load = (name, require) => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, `../src/utils/${name}.ts`), 'utf8');
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  });
+  const loaded = { exports: {} };
+  new Function('module', 'exports', 'require', outputText)(loaded, loaded.exports, require);
+  return loaded.exports;
+};
+
+let queueIsDown = false;
+let jobs = [];
+const publish = async (_queue, job) => {
+  if (queueIsDown) throw new Error('no connection');
+  jobs.push(JSON.parse(job));
+};
+const { claimSubmission, judgeSubmission, QueueUnavailableError } = load('judge', (name) =>
+  name === '@colosseum/queue' ? { connect: async () => ({ publish }) } : load(name),
+);
+
+/** The executions in the database, starting with one that already has a verdict. */
+const createStrapi = (executions = ['earlier']) => {
+  let created = 0;
+  const documents = {
+    'api::execution.execution': {
+      findMany: async () => executions.map((documentId) => ({ documentId })),
+      create: async () => {
+        const documentId = `new${++created}`;
+        executions.push(documentId);
+        return { documentId };
+      },
+      delete: async ({ documentId }) => executions.splice(executions.indexOf(documentId), 1),
+    },
+    'api::language.language': {
+      findOne: async ({ status }) => ({ codeName: 'cpp', entrypoint: `${status}.cpp` }),
+    },
+  };
+  return {
+    executions,
+    documents: (type) => documents[type],
+    config: { get: () => 'amqp://test' },
+    log: { error: () => {} },
+  };
+};
+
+const submission = { id: 1, documentId: 'a', language: { documentId: 'cpp' }, code: '' };
+const testCases = [{ documentId: 't', input: '1' }];
+
+test('new executions replace the earlier ones, for the published language', async () => {
+  jobs = [];
+  const strapi = createStrapi();
+  assert.deepEqual(await judgeSubmission(strapi, submission, {}, testCases), ['new1']);
+  assert.deepEqual(strapi.executions, ['new1']);
+  assert.equal(jobs[0].options.entrypointFile, 'published.cpp');
+});
+
+test('the earlier verdict stays when the queue is down', async (t) => {
+  queueIsDown = true;
+  t.after(() => (queueIsDown = false));
+  const strapi = createStrapi();
+  await assert.rejects(judgeSubmission(strapi, submission, {}, testCases), QueueUnavailableError);
+  assert.deepEqual(strapi.executions, ['earlier']);
+});
+
+test('judging a submission twice at the same time leaves one set of executions', async () => {
+  const strapi = createStrapi([]);
+  const judge = () => judgeSubmission(strapi, submission, {}, testCases);
+  assert.deepEqual(await Promise.all([judge(), judge()]), [['new1'], ['new2']]);
+  assert.deepEqual(strapi.executions, ['new2']);
+});
+
+test('only an old claim that led to nothing can be claimed again', async () => {
+  const claim = async (minutesAgo, executions) => {
+    const triggeredAt = new Date(Date.now() - minutesAgo * 60_000);
+    let expected;
+    const strapi = {
+      ...createStrapi(executions),
+      db: {
+        query: () => ({
+          updateMany: async ({ where }) => {
+            expected = where.triggeredAt;
+            return { count: Number(expected?.getTime() === triggeredAt.getTime()) };
+          },
+        }),
+      },
+    };
+    return claimSubmission(strapi, { ...submission, triggeredAt: triggeredAt.toISOString() });
+  };
+  assert.equal(await claim(1, []), false);
+  assert.equal(await claim(20, ['earlier']), false);
+  assert.equal(await claim(20, []), true);
+});

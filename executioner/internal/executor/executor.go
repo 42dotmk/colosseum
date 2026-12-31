@@ -111,14 +111,15 @@ func (e *Executor) Execute(ctx context.Context, job models.Job) ([]models.Result
 
 	// See runtimes/shared/entrypoint.sh. EXECUTION_TIMEOUT is the CPU time limit on this server (scaled for its speed),
 	// TIME_LIMIT_DISPLAY is the limit the participant is told about.
+	wall := enforcedTime*e.config.WallFactor + e.config.WallSlackSeconds
 	env := []string{
 		"LANGUAGE=" + language,
 		"SOLUTION_FILE=" + job.Options.EntrypointFile,
 		"EXECUTION_TIMEOUT=" + number(enforcedTime),
 		"TIME_LIMIT_DISPLAY=" + number(limits.TimeSeconds),
 		"MEMORY_LIMIT_MB=" + number(limits.MemoryMB),
-		"WALL_TIMEOUT=" + number(enforcedTime*e.config.WallFactor+e.config.WallSlackSeconds),
-		"WALL_TIMEOUT_AFTER_WAITING=" + number(enforcedTime+wallAfterWaiting),
+		"WALL_TIMEOUT=" + number(wall),
+		"WALL_TIMEOUT_AFTER_WAITING=" + number(min(wall, enforcedTime+wallAfterWaiting)),
 		"COMPILE_TIMEOUT=" + number(e.config.CompileTimeout),
 		"OUTPUT_LIMIT_MB=" + strconv.FormatInt(e.config.OutputLimitMB, 10),
 	}
