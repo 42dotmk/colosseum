@@ -31,14 +31,16 @@ export default function ExecutionResult({
         isFailed && 'border-destructive/40',
       )}
     >
-      <div className="flex items-center justify-between">
-        <span className="font-mono text-xs font-medium tabular-nums">
+      <div className="flex items-center justify-between gap-2">
+        <span className="min-w-0 wrap-anywhere font-mono text-xs font-medium tabular-nums">
           {execution.testCase?.hidden ? 'Hidden ' : ''}
           Test {index + 1}
           {execution.testCase?.group && ` · Group ${execution.testCase.group}`}
         </span>
 
-        <ExecutionStatusIcon isRunning={isRunning} isFailed={isFailed} isPassed={isPassed} />
+        <span className="shrink-0">
+          <ExecutionStatusIcon isRunning={isRunning} isFailed={isFailed} isPassed={isPassed} />
+        </span>
       </div>
 
       {execution.processed && (
