@@ -1,17 +1,18 @@
 services:
+  # Only for development: with default passwords, so reachable from this computer only
   rabbitmq:
     image: rabbitmq:4.4-management-alpine
     container_name: 'rabbitmq'
     ports:
-      - 5672:5672
-      - 15672:15672
+      - 127.0.0.1:5672:5672
+      - 127.0.0.1:15672:15672
     volumes:
       - rabbit_data:/var/lib/rabbitmq/
       - rabbit_log:/var/log/rabbitmq
   db:
     image: postgres:19
     ports:
-      - 15432:5432
+      - 127.0.0.1:15432:5432
     environment:
       POSTGRES_USER: ${DATABASE_USERNAME}
       POSTGRES_PASSWORD: ${DATABASE_PASSWORD}

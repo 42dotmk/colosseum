@@ -42,8 +42,8 @@ func (e *Executor) platform() *ocispec.Platform {
 	return &ocispec.Platform{OS: parts[0], Architecture: parts[1], Variant: parts[2]}
 }
 
-// PrepareImages makes sure that the image of every language is there and current. An outdated image would fail every
-// submission, so the server must not take jobs with one.
+// PrepareImages makes sure that the image of every language is there and current, and pulls it if not. An outdated image
+// would fail every submission, so the server must not take jobs with one.
 func (e *Executor) PrepareImages(ctx context.Context) error {
 	var images []string
 	for _, language := range e.config.Languages {
@@ -69,10 +69,10 @@ func (e *Executor) PrepareImage(ctx context.Context, name string) error {
 
 func (e *Executor) prepareImage(ctx context.Context, image string) error {
 	version, err := e.imageVersion(ctx, image)
-	if err != nil {
-		if !errdefs.IsNotFound(err) {
-			return err
-		}
+	if err != nil && !errdefs.IsNotFound(err) {
+		return err
+	}
+	if version != runtimeVersion {
 		log.Printf("Pulling %s", image)
 		if err := e.pull(ctx, image); err != nil {
 			return fmt.Errorf("cannot pull %s (LANGUAGES sets which languages this server needs): %w", image, err)
@@ -82,8 +82,8 @@ func (e *Executor) prepareImage(ctx context.Context, image string) error {
 		}
 	}
 	if version != runtimeVersion {
-		return fmt.Errorf("%s has runtime version %q, but this executioner needs %s. Update the image "+
-			"(npm run runtimes:pull) or build it from this checkout (npm run runtimes:build)", image, version, runtimeVersion)
+		return fmt.Errorf("%s has runtime version %q, but this executioner needs %s. Update the executioner, or build "+
+			"the image from this checkout (npm run runtimes:build)", image, version, runtimeVersion)
 	}
 	return nil
 }

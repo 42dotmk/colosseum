@@ -10,11 +10,9 @@ export type TestCaseLike = {
 export type ExecutionLike = {
   processed?: boolean;
   passed?: boolean;
-  stdout?: string;
   executionTime?: number;
   testCase?: {
     documentId: string;
-    output?: string;
   };
 };
 
@@ -35,20 +33,6 @@ export const getProblemPoints = (problem: { points?: number | null }) =>
 const getSafeWeight = (value?: number) => (typeof value === 'number' && value > 0 ? value : 1);
 
 export const round2 = (value: number) => Math.round(value * 100) / 100;
-
-export const isExecutionPassed = (execution?: ExecutionLike) => {
-  if (!execution?.processed) {
-    return false;
-  }
-
-  if (typeof execution.passed === 'boolean') {
-    return execution.passed;
-  }
-
-  const stdout = (execution.stdout || '').trim();
-  const expected = (execution.testCase?.output || '').trim();
-  return stdout.length > 0 && stdout === expected;
-};
 
 export const shouldUseTestCaseInLiveScore = (
   problem: ProblemLike,
@@ -104,7 +88,7 @@ export const calculateSubmissionScore = (
 
     const testWeight = getSafeWeight(testCase.weight);
 
-    if (isExecutionPassed(execution)) {
+    if (execution.passed) {
       passedWeight += testWeight;
       passedCount += 1;
     }

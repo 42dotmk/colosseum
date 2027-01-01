@@ -1,4 +1,4 @@
-import type { StrapiInstance, UserIdentity } from '../../../utils/types';
+import type { StrapiInstance } from '../../../utils/types';
 /**
  * event controller
  */
@@ -7,13 +7,14 @@ import { factories } from '@strapi/strapi';
 import {
   canUserRegisterNow,
   canUserRegisterForEvent,
-  canUserSeeInviteOnlyEvent,
   isRegistrationOpenNow,
 } from '../../../utils/event-registration';
 import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
 import {
+  canSeeEvent,
   getPlayableEventIds,
   getRegisteredEventIds,
+  isRegistered,
   visibleEventScope,
 } from '../../../utils/event-access';
 import { withLock } from '../../../utils/lock';
@@ -89,59 +90,6 @@ const getEventRegistrations = async (strapi: StrapiInstance, eventDocumentId: st
       pageSize: 10000,
     },
   })) as EventRegistrationLike[];
-
-const isUserRegisteredForEvent = (
-  registrations: EventRegistrationLike[],
-  user: UserIdentity | null | undefined,
-) => {
-  if (!user) {
-    return false;
-  }
-
-  return registrations.some((registration) => {
-    const registrationUser = registration.user;
-    if (!registrationUser) {
-      return false;
-    }
-
-    if (
-      registrationUser.documentId &&
-      user.documentId &&
-      registrationUser.documentId === user.documentId
-    ) {
-      return true;
-    }
-
-    if (
-      typeof registrationUser.id === 'number' &&
-      typeof user.id === 'number' &&
-      registrationUser.id === user.id
-    ) {
-      return true;
-    }
-
-    return false;
-  });
-};
-
-const ensureEventIsVisibleForUser = async (
-  strapi: StrapiInstance,
-  event: EventLike,
-  user: UserIdentity | null | undefined,
-) => {
-  const registrations = await getEventRegistrations(strapi, event.documentId);
-  const isRegistered = isUserRegisteredForEvent(registrations, user);
-
-  return canUserSeeInviteOnlyEvent(
-    {
-      documentId: event.documentId,
-      registrationMode: event.registrationMode,
-      allowedRegistrationUsers: event.allowedRegistrationUsers,
-    },
-    user,
-    isRegistered,
-  );
-};
 
 const hasEventStarted = (event: EventLike, nowMs = Date.now()) => {
   if (!event.start) {
@@ -219,6 +167,11 @@ const findScoredSubmissions = (
   return submissions;
 };
 
+/** What scores depend on, without the inputs and outputs: those can be megabytes. */
+const SCORED_TEST_CASE: { fields: ('documentId' | 'hidden' | 'locked' | 'weight')[] } = {
+  fields: ['documentId', 'hidden', 'locked', 'weight'],
+};
+
 const EVENT_POPULATE = { problems: true, supportedLanguages: true };
 
 export default factories.createCoreController('api::event.event', ({ strapi }) => ({
@@ -262,65 +215,38 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
 
     const event = (await strapi.documents('api::event.event').findOne({
       documentId: ctx.params.id,
-      populate: EVENT_POPULATE,
+      populate: { ...EVENT_POPULATE, problems: { populate: { testCases: SCORED_TEST_CASE } } },
       status: 'published',
     } as any)) as EventLike | null;
 
-    if (!event || !(await ensureEventIsVisibleForUser(strapi, event, user))) {
+    if (!event || !(await canSeeEvent(strapi, event, user))) {
       return ctx.notFound('Event not found');
     }
 
     const playableEventIds = await getPlayableEventIds(strapi, user);
     const view = toEventResponse(event, playableEventIds.includes(event.documentId));
 
-    const submissions = (await strapi.documents('api::submission.submission').findMany({
-      filters: {
-        event: {
-          documentId: event.documentId,
-        },
-        user: {
-          documentId: user.documentId,
-        },
-      },
-      populate: {
-        event: true,
-        problem: {
-          populate: {
-            testCases: true,
-          },
-        },
-        executions: {
-          populate: {
-            testCase: true,
-          },
-        },
-      },
-      sort: ['createdAt:asc'],
-      pagination: {
-        page: 1,
-        pageSize: 10000,
-      },
-    })) as SubmissionLike[];
+    const submissions = await loadScoredSubmissions(
+      strapi,
+      { event: { documentId: event.documentId }, user: { documentId: user.documentId } },
+      'draft',
+    );
 
     const problems = view.problems.map((problem: any) => {
-      const submissionsForProblem = submissions
+      const scoredProblem = event.problems!.find(
+        ({ documentId }) => documentId === problem.documentId,
+      )!;
+      const results = submissions
         .filter((submission) => submission.problem?.documentId === problem.documentId)
-        .map((submission: any) => {
-          const result = calculateSubmissionScore(
-            submission.problem,
-            submission.executions || [],
+        .map((submission) => {
+          const { score, problemMaxScore, solved } = calculateSubmissionScore(
+            scoredProblem,
+            submission.executions ?? [],
             hasEventEnded(event),
           );
-          return {
-            score: result.score,
-            maxScore: result.problemMaxScore,
-            solved: result.solved,
-          };
+          return { score, maxScore: problemMaxScore, solved };
         });
-      return {
-        ...problem,
-        ...calculateProblemSubmissionStats(submissionsForProblem),
-      };
+      return { ...problem, ...calculateProblemSubmissionStats(results) };
     });
 
     return { data: { ...view, problems }, meta: {} };
@@ -346,8 +272,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       return ctx.notFound('Event not found');
     }
 
-    const registrations = await getEventRegistrations(strapi, event.documentId);
-    const isRegistered = isUserRegisteredForEvent(registrations, user);
+    const registered = await isRegistered(strapi, event.documentId, user);
     const isEligible = canUserRegisterForEvent(
       {
         documentId: event.documentId,
@@ -380,8 +305,8 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       allowPostStartRegistration: !!event.allowPostStartRegistration,
       registrationOpen,
       isEligible,
-      isRegistered,
-      canRegister: canRegister && !isRegistered,
+      isRegistered: registered,
+      canRegister: canRegister && !registered,
     };
   },
 
@@ -462,7 +387,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       populate: {
         problems: {
           populate: {
-            testCases: true,
+            testCases: SCORED_TEST_CASE,
           },
         },
       },
@@ -557,13 +482,13 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       populate: {
         problems: {
           populate: {
-            testCases: true,
+            testCases: SCORED_TEST_CASE,
           },
         },
       },
     });
 
-    if (!event || !(await ensureEventIsVisibleForUser(strapi, event as EventLike, requester))) {
+    if (!event || !(await canSeeEvent(strapi, event as EventLike, requester))) {
       return ctx.notFound('Event not found');
     }
 
