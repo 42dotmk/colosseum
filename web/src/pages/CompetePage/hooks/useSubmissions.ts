@@ -8,7 +8,7 @@ const POLL_INTERVAL_MS = 1000;
 /**
  * The participant's submissions for a problem, newest first. While one is running, only that one is loaded again, and
  * never before the previous answer has arrived. `follow` does the same for one that was just sent to the judge, until it
- * is loaded. `onFinished` must be stable.
+ * is judged. `onFinished` must be stable.
  */
 export function useSubmissions(
   problemId: string | undefined,
@@ -79,6 +79,8 @@ export function useSubmissions(
         try {
           const submission = await refreshSubmission(documentId);
           if (stopped) return;
+          // Another request is still sending it to the judge
+          if (!submission.judged) continue;
           setFollowedIds((current) => current.filter((id) => id !== documentId));
           if (!submission.running) onFinished(submission);
         } catch (err) {
