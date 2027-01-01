@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/http';
 import type { SubmitEvent } from 'react';
 import { useState } from 'react';
 import { useLocation, useNavigate, type Location } from 'react-router-dom';
@@ -46,7 +47,7 @@ export const useLoginForm = () => {
       });
       void navigate(state?.from ?? '/', { replace: true });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Invalid credentials';
+      const message = errorMessage(error, 'Invalid credentials');
       setFormError(message);
       toast({
         title: 'Login failed',

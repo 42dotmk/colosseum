@@ -102,6 +102,9 @@ executioner process (on a server: in `.env`, see below):
 | `MAX_JOB_WAIT_SECONDS`              | `120`              | How long a job may be passed on between servers that cannot satisfy it before it fails (a capable server may just be busy)                                                                   |
 | `EXECUTION_PLATFORM`, `IMAGE_BASE`  | unset              | Run a runtime image for another architecture, for example `linux/arm64`                                                                                                                      |
 
+`PREFETCH_COUNT` decides how long participants wait. When 100 of them submitted at the same moment (C++ and Python, 10 small
+tests each, a computer with 16 threads), the last verdict came after 80 seconds with `2`, 40 with `4` and 31 with `8`.
+
 How limits are judged:
 
 - **Time is CPU time** (user + system time of the program, all threads), measured by a small supervisor (`runner.c`) baked into the

@@ -4,6 +4,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { REST_URL } from '@/config';
 import {
+  errorMessage,
   authHeaders,
   fetchAllPages,
   readJson,
@@ -333,7 +334,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
   const showSubmitError = (err: unknown) =>
     toast({
       title: 'Submission failed',
-      description: err instanceof Error ? err.message : 'Please try again',
+      description: errorMessage(err, 'Please try again'),
       variant: 'destructive',
     });
 

@@ -53,6 +53,14 @@ export async function fetchAllPages<T>(url: string, init?: RequestInit): Promise
   return entries;
 }
 
+/** What to tell the user. `fetch` throws a TypeError with a technical text when there is no connection. */
+export const errorMessage = (error: unknown, fallback: string) => {
+  if (error instanceof TypeError) {
+    return 'The server cannot be reached. Check your connection and try again';
+  }
+  return error instanceof Error ? error.message : fallback;
+};
+
 /** Headers that identify the signed-in participant; none when nobody is signed in. */
 export const authHeaders = (): Record<string, string> => {
   const token = localStorage.getItem('jwt');

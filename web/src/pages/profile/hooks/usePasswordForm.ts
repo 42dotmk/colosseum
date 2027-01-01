@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/http';
 import type { SubmitEvent } from 'react';
 import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -113,7 +114,7 @@ export const usePasswordForm = () => {
         description: 'Your password was changed.',
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to update password';
+      const message = errorMessage(err, 'Failed to update password');
       setError(message);
       toast({
         title: 'Failed to update password',
