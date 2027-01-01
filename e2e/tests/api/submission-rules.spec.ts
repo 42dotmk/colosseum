@@ -162,6 +162,26 @@ test.describe('submission rules, zero-point problems and unpublished changes', (
     expect(body.data).toHaveLength(1);
   });
 
+  test('a problem with languages of its own accepts only those', async () => {
+    const other = await world.language({ name: 'Only for some problems (e2e)' });
+    const { eventId, problemId } = await liveProblem('mixed languages');
+    const create = (title: string) =>
+      world.problem({ title, eventId, tests: SUM_TESTS, languages: [other] });
+    // Two problems: a language must be able to belong to more than one
+    for (const special of [await create('special'), await create('special too')]) {
+      const { body } = await student.api.get(`/api/problems/${special}`);
+      expect(body.data.supportedLanguages).toMatchObject([{ documentId: other }]);
+      expect((await createSubmission(special)).status).toBe(400);
+    }
+    const [{ documentId }] = (
+      await student.api.get(`/api/problems?filters[title][$eq]=special`)
+    ).body.data.filter((problem: { title: string }) => problem.title === 'special');
+    expect((await createSubmission(documentId, other)).status).toBe(200);
+
+    const { body } = await student.api.get(`/api/problems/${problemId}`);
+    expect(body.data.supportedLanguages).toMatchObject([{ documentId: languageId }]);
+  });
+
   test('only the languages of the event are accepted', async () => {
     const { problemId } = await liveProblem('event languages');
     const other = await world.language({ name: 'Another language (e2e)' });

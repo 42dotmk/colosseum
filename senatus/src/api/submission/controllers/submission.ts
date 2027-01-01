@@ -20,6 +20,7 @@ import {
   QueueUnavailableError,
   releaseSubmission,
 } from '../../../utils/judge';
+import { findSupportedLanguages } from '../../../utils/supported-languages';
 import { withLock } from '../../../utils/lock';
 import { SCORED_TEST_CASE } from '../../../utils/scored-submissions';
 import { calculateSubmissionScore } from '../../../utils/scoring';
@@ -221,10 +222,10 @@ const resolveLanguageInBody = async (ctx: RequestContext, strapi: StrapiInstance
 };
 
 /**
- * The language a new submission asks for, among those its event allows (all of them if the event lists none).
+ * The language a new submission asks for, among those its problem allows.
  * Accepts codeName ("cpp"), documentId, or numeric id. Several languages may share a codeName.
  */
-const findSubmissionLanguage = async (strapi: StrapiInstance, requested: unknown, event: any) => {
+const findSubmissionLanguage = async (strapi: StrapiInstance, requested: unknown, problem: any) => {
   const value = String(requested);
   const matches = await strapi.documents('api::language.language').findMany({
     status: 'published',
@@ -232,9 +233,7 @@ const findSubmissionLanguage = async (strapi: StrapiInstance, requested: unknown
       ? { id: Number(value) }
       : { $or: [{ codeName: value }, { documentId: value }] },
   });
-  const supported = ((event.supportedLanguages ?? []) as { documentId: string }[]).map(
-    (language) => language.documentId,
-  );
+  const supported = findSupportedLanguages(problem).map(({ documentId }) => documentId);
   return matches.find(
     (language) => supported.length === 0 || supported.includes(language.documentId),
   );
@@ -331,7 +330,7 @@ export default factories.createCoreController('api::submission.submission', ({ s
     const problem = await strapi.documents('api::problem.problem').findOne({
       documentId: problemId,
       status: 'published',
-      populate: { event: { populate: { supportedLanguages: true } } },
+      populate: { supportedLanguages: true, event: { populate: { supportedLanguages: true } } },
     });
 
     // The same answer for both, or it would tell that a hidden problem exists
@@ -362,7 +361,7 @@ export default factories.createCoreController('api::submission.submission', ({ s
     if (!payload.language) {
       return ctx.badRequest('Language is required');
     }
-    const language = await findSubmissionLanguage(strapi, payload.language, problem.event);
+    const language = await findSubmissionLanguage(strapi, payload.language, problem);
     if (!language) {
       return ctx.badRequest('This language is not available for this problem');
     }

@@ -53,6 +53,7 @@ Languages are created in Strapi. The code name decides how a submission is run:
 | `javascript` | Node.js    | what the program and its runtime use |
 | `python`     | Python     | what the program and interpreter use |
 | `rust`       | Rust       | what the program uses                |
+| `sql`        | SQLite     | what the query uses                  |
 | `typescript` | TypeScript | what the program and its runtime use |
 | `zig`        | Zig        | what the program uses                |
 
@@ -62,13 +63,15 @@ An executioner takes jobs for all of them unless `LANGUAGES` lists fewer, for ex
 builds only the C++ image by default; `LANGUAGES=all npm run dev` builds the others and creates the languages too.
 
 To add a language, create `executioner/runtimes/languages/<name>` with a `Dockerfile` and a `language.sh` (the variables it
-sets are described in `runtimes/shared/entrypoint.sh`), and add it to `executioner/internal/languages/languages.json`, the workflow and
-`e2e/tests/executioner/languages.spec.ts`.
+sets are described in `runtimes/shared/entrypoint.sh`), and add it to `executioner/internal/languages/languages.json`,
+`.github/dependabot.yml` and `e2e/tests/executioner/languages.spec.ts`.
 
 ### Problems and contests
 
 - Output is right when it equals the expected output. Spaces at the end of a line and empty lines around the output do not matter.
 - In an interactive problem the interactor decides with its exit code (0: accepted), so its test cases need no output.
+- A problem can list the languages it can be solved in (`supportedLanguages`). Without them, those of its contest apply, and
+  all languages when the contest lists none either.
 - Every test case gives points by its `weight`. Test cases with the same `group` give their points only together: when one of
   them fails, all do. Use it for YES/NO problems, where always printing YES would pass half of the tests. The leaderboard
   follows a changed group at once. During the contest it only counts the visible test cases, also within a group.
@@ -79,6 +82,20 @@ sets are described in `runtimes/shared/entrypoint.sh`), and add it to `execution
   registration mode to `open` to let everybody practice.
 - Of participants with the same score and as many solved problems, the one who got there first is ahead. The leaderboard
   shows when that was, counted from the start.
+
+### SQL problems
+
+The participant writes a query and the judge runs it in SQLite. Create a language with the code name `sql` and list only that
+one in the `supportedLanguages` of every SQL problem. In the contest, list the languages of the other problems, or those offer SQL.
+
+- The input of a test case creates the tables: `CREATE TABLE` and `INSERT` statements. Participants see it for visible test cases.
+- The expected output has one line for each row, with `|` between the columns: `1|Ana|900.5`. An empty value (`NULL`) is `NULL`,
+  and a `REAL` column always has a decimal point: `900.0`.
+- The order of the rows matters, so the problem statement should say how to sort them, also rows that are otherwise equal.
+- Give hidden test cases other rows, or a query that only prints the expected rows passes.
+- Put `BEGIN;` and `COMMIT;` around thousands of `INSERT` lines. Without them, 100,000 take about a second of the time limit.
+- Every test case starts with an empty database. Files and the commands of the `sqlite3` program do not work.
+- A mistake in a query is a runtime error, because it can depend on the tables. Interactive problems cannot be solved in SQL.
 
 ### Execution limits
 

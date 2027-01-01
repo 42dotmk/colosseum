@@ -94,6 +94,7 @@ const LANGUAGES = [
   { codeName: 'csharp', name: 'C# (.NET)', entrypoint: 'Program.cs' },
   { codeName: 'go', name: 'Go', entrypoint: 'main.go' },
   { codeName: 'rust', name: 'Rust', entrypoint: 'main.rs' },
+  { codeName: 'sql', name: 'SQL (SQLite)', entrypoint: 'main.sql' },
   { codeName: 'zig', name: 'Zig', entrypoint: 'main.zig' },
 ];
 

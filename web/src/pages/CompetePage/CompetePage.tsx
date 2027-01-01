@@ -160,11 +160,11 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
         const problemData = await readJson<{ data?: Problem } | Problem>(problemRes);
         const languagesData = await readJson<{ data?: Language[] } | Language[]>(languagesRes);
         const loadedProblem = unwrapData(problemData);
-        const eventLanguages = loadedProblem.event?.supportedLanguages ?? [];
+        const supportedLanguages = loadedProblem.supportedLanguages ?? [];
         const loadedLanguages = unwrapList(languagesData).filter(
           (language) =>
-            eventLanguages.length === 0 ||
-            eventLanguages.some(({ documentId }) => documentId === language.documentId),
+            supportedLanguages.length === 0 ||
+            supportedLanguages.some(({ documentId }) => documentId === language.documentId),
         );
 
         setProblem(loadedProblem);

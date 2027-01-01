@@ -103,6 +103,7 @@ export interface ProblemRow {
   maxCpuTime?: number | null;
   maxMemory?: number | null;
   snapshotSource?: { documentId: string };
+  supportedLanguages?: { documentId: string }[];
   testCases: TestCaseRow[];
 }
 

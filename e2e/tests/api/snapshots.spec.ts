@@ -30,11 +30,13 @@ test.describe('problem snapshots', () => {
   });
 
   test('assigning a problem to an event creates an independent snapshot', async () => {
+    const language = await world.language();
     const original = await world.problem({
       title: 'Snapshot e2e original',
       tests: SUM_TESTS.map((t) => ({ ...t, group: t.hidden ? 'hidden' : undefined })),
       maxCpuTime: 1.5,
       maxMemory: 64,
+      languages: [language],
     });
     const eventId = await world.event({
       title: 'snapshot',
@@ -48,7 +50,7 @@ test.describe('problem snapshots', () => {
     expect(update.status).toBe(200);
 
     const forEvent = await world.admin.get(
-      `/api/problems?filters[event][documentId][$eq]=${eventId}&populate[testCases]=true&populate[snapshotSource]=true`,
+      `/api/problems?filters[event][documentId][$eq]=${eventId}&populate[testCases]=true&populate[snapshotSource]=true&populate[supportedLanguages]=true`,
     );
     expect(forEvent.status, JSON.stringify(forEvent.body)).toBe(200);
     const problems = forEvent.body.data as ProblemRow[];
@@ -60,6 +62,7 @@ test.describe('problem snapshots', () => {
     expect(snapshot.snapshotSource?.documentId).toBe(original);
     expect(snapshot.title).toBe('Snapshot e2e original');
     expect([snapshot.maxCpuTime, snapshot.maxMemory]).toEqual([1.5, 64]);
+    expect(snapshot.supportedLanguages?.map((l) => l.documentId)).toEqual([language]);
     expect(snapshot.testCases).toHaveLength(SUM_TESTS.length);
     // test roles, weights and groups are copied as well
     const byInput = Object.fromEntries(snapshot.testCases.map((t: TestCaseRow) => [t.input, t]));

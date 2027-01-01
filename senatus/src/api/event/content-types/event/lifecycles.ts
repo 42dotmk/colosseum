@@ -20,6 +20,7 @@ type ProblemLike = {
       documentId?: string;
     };
   }>;
+  supportedLanguages?: Array<{ documentId: string }>;
   testCases?: Array<{
     input?: string;
     output?: string;
@@ -103,6 +104,7 @@ const resolveEventDocumentIdFromParams = async (strapi: StrapiInstance, params: 
 const SNAPSHOT_POPULATE = {
   snapshotSource: true,
   testCases: true,
+  supportedLanguages: true,
   starterCodes: { populate: { language: true } },
 };
 
@@ -142,6 +144,10 @@ const createProblemSnapshot = async (
       interactorSource: problem.interactorSource,
       checkerSource: problem.checkerSource,
       starterCodes,
+      // Explicit relations: Strapi mistakes bare document IDs that start with a digit for row IDs
+      supportedLanguages: (problem.supportedLanguages || []).map(({ documentId }) => ({
+        documentId,
+      })),
       event: eventDocumentId,
       isSnapshot: true,
       snapshotSource: sourceDocumentId,

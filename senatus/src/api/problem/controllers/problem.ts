@@ -10,22 +10,20 @@ import {
   readableProblemScope,
 } from '../../../utils/event-access';
 import { findParticipantPage } from '../../../utils/participant-query';
+import { findSupportedLanguages } from '../../../utils/supported-languages';
 import { eventSummaryView, languageView, problemView } from '../../../utils/participant-view';
 
 const POPULATE = {
   event: { populate: { supportedLanguages: true } },
+  supportedLanguages: true,
   testCases: true,
   starterCodes: { populate: { language: true } },
 };
 
 const toResponse = (problem: any) => ({
   ...problemView(problem),
-  event: problem.event
-    ? {
-        ...eventSummaryView(problem.event),
-        supportedLanguages: (problem.event.supportedLanguages ?? []).map(languageView),
-      }
-    : null,
+  event: problem.event ? eventSummaryView(problem.event) : null,
+  supportedLanguages: findSupportedLanguages(problem).map(languageView),
 });
 
 export default factories.createCoreController('api::problem.problem', ({ strapi }) => ({
