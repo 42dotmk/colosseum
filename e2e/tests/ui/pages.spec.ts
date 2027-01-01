@@ -465,7 +465,8 @@ test.describe('pages and forms in the browser', () => {
         end: anHourAgo,
         registrationMode: 'invite_only',
       }),
-    ).toBe('Secret (e2e)');
+    ).toBeNull();
+    expect(await relatedAfter({ registrationMode: 'open' })).toBe('Secret (e2e)');
   });
 
   test('a contest shows when it ends, with the date once if it takes one day', async ({ page }) => {

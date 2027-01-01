@@ -71,6 +71,8 @@ sets are described in `runtimes/shared/entrypoint.sh`), and add it to `execution
 - In an interactive problem the interactor decides with its exit code (0: accepted), so its test cases need no output.
 - A test case can be up to 10 MB. Several large ones are judged in more than one job.
 - Adding a problem to a contest copies its published version with its published test cases. Later changes do not reach the copy.
+- An invite-only contest and its problems stay hidden from everybody else, also in training after it has ended. Change its
+  registration mode to `open` to let everybody practice.
 - Of participants with the same score and as many solved problems, the one who got there first is ahead.
 
 ### Execution limits

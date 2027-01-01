@@ -183,7 +183,7 @@ export const submitAndWait = async (
   if (created.status !== 200)
     return { id: '', executions: [], createStatus: created.status, createBody: created.body };
   const id = created.body.data.documentId as string;
-  const run = await user.get(`/api/submissions/submit?id=${id}`);
+  const run = await user.post(`/api/submissions/submit?id=${id}`);
   if (run.status >= 300)
     return { id, executions: [], createStatus: run.status, createBody: run.body };
 

@@ -1,6 +1,10 @@
 import type { RequestContext } from '../../../utils/types';
 import { getCurrentUser } from '../../../utils/current-user';
 import { canSeeEvent, isRegistered } from '../../../utils/event-access';
+import { withLock } from '../../../utils/lock';
+
+/** So that one participant cannot bury the questions of the others. */
+const MAX_PENDING_QUESTIONS = 5;
 
 type EventLike = {
   documentId: string;
@@ -45,10 +49,6 @@ export default {
       },
       populate: ['answeredBy'],
       sort: ['answeredAt:desc', 'createdAt:desc'],
-      pagination: {
-        page: 1,
-        pageSize: 10000,
-      },
     });
 
     ctx.body = {
@@ -105,13 +105,26 @@ export default {
       return ctx.badRequest('Question is too long');
     }
 
-    const created = await strapi.documents('api::event-question.event-question').create({
-      data: {
-        question,
-        event: event.documentId,
-        user: user.documentId || user.id,
-      },
+    const questions = strapi.documents('api::event-question.event-question');
+    const created = await withLock(strapi, `questions:${user.id}`, async () => {
+      const pending = await questions.count({
+        filters: {
+          event: { documentId: event.documentId },
+          user: { documentId: user.documentId },
+          answer: { $null: true },
+        },
+      });
+      return pending < MAX_PENDING_QUESTIONS
+        ? questions.create({
+            data: { question, event: event.documentId, user: user.documentId },
+          })
+        : null;
     });
+    if (!created) {
+      return ctx.tooManyRequests(
+        `You have ${MAX_PENDING_QUESTIONS} questions without an answer. Wait for the organizers to answer one`,
+      );
+    }
 
     ctx.body = {
       data: {

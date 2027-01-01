@@ -51,39 +51,41 @@ export const getPlayableEventIds = async (strapi: StrapiInstance, user: UserIden
 /** Locked test cases are never listed or counted for participants. */
 export const UNLOCKED_TEST_CASE = { $or: [{ locked: false }, { locked: { $null: true } }] };
 
-/** Scope for events: invite-only ones are visible to registered and invited users only. */
-export const visibleEventScope = async (
-  strapi: StrapiInstance,
-  user: UserIdentity,
-  registeredEventIds: string[],
-) => {
+/** Invite-only events are visible to registered and invited users only, also when they are over. */
+const getHiddenEventIds = async (strapi: StrapiInstance, user: UserIdentity) => {
+  const registeredEventIds = await getRegisteredEventIds(strapi, user);
   // The invite list is free text, so it cannot be matched in the database
   const inviteOnly = (await strapi.documents('api::event.event').findMany({
     filters: { registrationMode: 'invite_only' },
     status: 'published',
   })) as any[];
-  const hidden = inviteOnly
+  return inviteOnly
     .filter(
       (event) =>
         !canUserSeeInviteOnlyEvent(event, user, registeredEventIds.includes(event.documentId)),
     )
     .map((event) => event.documentId as string);
+};
 
+export const visibleEventScope = async (strapi: StrapiInstance, user: UserIdentity) => {
+  const hidden = await getHiddenEventIds(strapi, user);
   return hidden.length > 0 ? { documentId: { $notIn: hidden } } : {};
 };
 
 /**
- * Scope for problems: those of ended events (practice) and of running events the user may play.
+ * Scope for problems: those of ended events the user can see (practice) and of running events the user may play.
  * Problems of events that have not started, or without an event, are never readable.
  */
-export const readableProblemScope = (playableEventIds: string[]) => {
+export const readableProblemScope = async (strapi: StrapiInstance, user: UserIdentity) => {
+  const playableEventIds = await getPlayableEventIds(strapi, user);
+  const visible = await visibleEventScope(strapi, user);
   const now = new Date().toISOString();
   return {
     $and: [
       { event: { start: { $lte: now } } },
       {
         $or: [
-          { event: { end: { $lt: now } } },
+          { event: { end: { $lt: now }, ...visible } },
           ...(playableEventIds.length > 0
             ? [{ event: { documentId: { $in: playableEventIds } } }]
             : []),

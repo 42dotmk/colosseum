@@ -1,12 +1,11 @@
-/**
- * training router
- */
-
-import { TrainingProblemLike } from '../../event/controllers/event';
-import { calculateSubmissionScore, calculateProblemSubmissionStats } from '../../../utils/scoring';
 import { getCurrentUser } from '../../../utils/current-user';
+import { visibleEventScope } from '../../../utils/event-access';
+import { problemSummaryView } from '../../../utils/participant-view';
+import { loadScoredSubmissions, SCORED_TEST_CASE } from '../../../utils/scored-submissions';
+import { calculateProblemSubmissionStats, calculateSubmissionScore } from '../../../utils/scoring';
 
 export default {
+  /** The problems of ended events, with how the participant did in practice. */
   async trainingProblems(ctx) {
     // auth: false on the route, so the check lives here: training problems are for signed-in users only
     const user = await getCurrentUser(strapi, ctx);
@@ -14,81 +13,39 @@ export default {
       return ctx.unauthorized('Authentication required');
     }
 
-    const now = Date.now();
-
     const endedEvents = await strapi.documents('api::event.event').findMany({
       status: 'published',
       filters: {
-        end: {
-          $lt: now,
-        },
+        $and: [{ end: { $lt: new Date().toISOString() } }, await visibleEventScope(strapi, user)],
       },
-      populate: ['problems'],
+      populate: { problems: { populate: { testCases: SCORED_TEST_CASE } } },
     });
-    const problems = ((endedEvents || []) as any[])
-      .flatMap((event) =>
-        (event.problems || [])
-          // judge-side sources must never be sent to participants
-          .map((problem: any) => ({
-            ...problem,
-            interactorSource: undefined,
-            checkerSource: undefined,
+    const submissions = (
+      await loadScoredSubmissions(strapi, { user: { documentId: user.documentId } }, 'published')
+    ).filter((submission) => submission.metadata?.mode === 'practice');
+
+    ctx.body = (endedEvents as any[]).flatMap((event) =>
+      (event.problems ?? [])
+        // Without test cases there is nothing to solve
+        .filter((problem: any) => problem.testCases?.length > 0)
+        .map((problem: any) => {
+          const results = submissions
+            .filter((submission) => submission.problem?.documentId === problem.documentId)
+            .map((submission) => {
+              const { score, problemMaxScore, solved } = calculateSubmissionScore(
+                problem,
+                submission.executions ?? [],
+                true,
+              );
+              return { score, maxScore: problemMaxScore, solved };
+            });
+          return {
+            ...problemSummaryView(problem),
             eventId: event.documentId,
             eventTitle: event.title,
-          })),
-      )
-      .filter((problem: any) => !!problem?.documentId) as TrainingProblemLike[];
-    //*/
-
-    const rawSubmissions = await strapi.documents('api::submission.submission').findMany({
-      status: 'published',
-      filters: {
-        user: {
-          documentId: user.documentId,
-        },
-      },
-      populate: {
-        problem: {
-          fields: ['documentId', 'points'],
-          populate: {
-            testCases: true,
-            event: {
-              fields: ['end'],
-            },
-          },
-        },
-        executions: {
-          populate: {
-            testCase: true,
-          },
-        },
-      },
-      sort: ['createdAt:asc'],
-    });
-    const submissions = rawSubmissions.filter(
-      // the problem is gone when an organizer deleted it
-      (submission: any) => submission.problem && submission.metadata?.mode === 'practice',
+            ...calculateProblemSubmissionStats(results),
+          };
+        }),
     );
-
-    const submissionsWithScore = submissions.map((submission: any) => {
-      const result = calculateSubmissionScore(
-        submission.problem,
-        submission.executions || [],
-        true,
-      );
-      return {
-        ...submission,
-        score: result.score,
-        maxScore: result.problemMaxScore,
-        solved: result.solved,
-      };
-    });
-    const problemsWithScores = problems.map((problem) => {
-      const submissionsForProblem = submissionsWithScore.filter(
-        (submission: any) => submission.problem.documentId === problem.documentId,
-      );
-      return { ...problem, ...calculateProblemSubmissionStats(submissionsForProblem) };
-    });
-    ctx.body = problemsWithScores;
   },
 };
