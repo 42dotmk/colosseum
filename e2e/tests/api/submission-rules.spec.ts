@@ -189,8 +189,11 @@ test.describe('submission rules, zero-point problems and unpublished changes', (
       entrypoint: 'main.sql',
     });
     const openEvent = await world.liveEvent('mixed open');
-    const mixedEvent = await world.liveEvent('mixed list', [languageId, sql]);
-    const sqlEvent = await world.liveEvent('sql only', [sql]);
+    const mixedEvent = await world.liveEvent('mixed list', languageId);
+    await world.admin.put(`/api/events/${mixedEvent}?status=published`, {
+      data: { supportedLanguages: [languageId, sql] },
+    });
+    const sqlEvent = await world.liveEvent('sql only', sql);
     for (const id of [openEvent, mixedEvent, sqlEvent]) {
       await world.register('student', id);
     }
