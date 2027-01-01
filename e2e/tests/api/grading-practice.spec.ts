@@ -98,6 +98,18 @@ test.describe('grading, practice mode and leaderboards', () => {
     expect(rowOf(board, 'alice')).toMatchObject({ rank: 2, totalScore: 100 });
   });
 
+  test('a failed attempt does not put anybody ahead of participants who registered earlier', async () => {
+    const eventId = await world.liveEvent('failed attempts', languageId);
+    const problemId = await world.problem({ title: 'Sum (failed)', eventId, tests: SUM_TESTS });
+    await world.register('student', eventId);
+    await world.register('alice', eventId);
+    await submitAndWait(alice.api, problemId, languageId, SOLUTIONS.compileError);
+
+    const board = (await student.api.get(`/api/events/${eventId}/leaderboard`)).body;
+    expect(rowOf(board, 'student')).toMatchObject({ rank: 1, totalScore: 0, reachedAt: null });
+    expect(rowOf(board, 'alice')).toMatchObject({ rank: 2, totalScore: 0, reachedAt: null });
+  });
+
   test('a problem with more test data than fits into one message is judged', async () => {
     const eventId = await world.liveEvent('large tests', languageId);
     const problemId = await world.problem({

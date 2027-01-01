@@ -544,7 +544,6 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       string,
       {
         score: number;
-        time: number;
         createdAtTs: number;
         solved: boolean;
         problemId: string;
@@ -565,7 +564,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
         continue;
       }
 
-      const { score, totalExecutionTime, solved } = calculateSubmissionScore(
+      const { score, solved } = calculateSubmissionScore(
         problem,
         submission.executions || [],
         eventEnded,
@@ -586,7 +585,6 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       if (shouldReplace) {
         bestByUserProblem.set(key, {
           score,
-          time: totalExecutionTime,
           createdAtTs,
           solved,
           problemId: problem.documentId,
@@ -594,99 +592,43 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       }
     }
 
-    const usersById = new Map<string, { documentId: string; username?: string }>();
-    submissions.forEach((submission) => {
-      if (submission.user?.documentId && !usersById.has(submission.user.documentId)) {
-        usersById.set(submission.user.documentId, submission.user);
-      }
-    });
-
-    registrations.forEach((registration) => {
-      if (!registration.user?.documentId) {
-        return;
-      }
-
-      if (!usersById.has(registration.user.documentId)) {
-        usersById.set(registration.user.documentId, {
-          documentId: registration.user.documentId,
-          username: registration.user.username,
-        });
-      }
-    });
-
-    const rows = new Map<
-      string,
-      {
-        user: { documentId: string; username?: string; displayName: string };
-        totalScore: number;
-        solvedCount: number;
-        totalTime: number;
-        lastSubmissionTs: number;
-        byProblem: Record<string, { score: number }>;
-      }
-    >();
+    type Row = {
+      user: { documentId: string; username?: string; displayName: string };
+      registeredAt: number;
+      totalScore: number;
+      solvedCount: number;
+      /** When the last submission that counts was sent, null without one. */
+      reachedAt: number | null;
+      byProblem: Record<string, { score: number }>;
+    };
+    const rows = new Map<string, Row>();
+    const addRow = (user: { documentId?: string; username?: string }, registeredAt?: string) => {
+      const { documentId, username } = user;
+      if (!documentId || rows.has(documentId)) return;
+      rows.set(documentId, {
+        user: { documentId, username, displayName: username || `user-${documentId.slice(0, 8)}` },
+        registeredAt: registeredAt ? new Date(registeredAt).getTime() : Number.MAX_SAFE_INTEGER,
+        totalScore: 0,
+        solvedCount: 0,
+        reachedAt: null,
+        byProblem: {},
+      });
+    };
+    registrations.forEach(({ user, registeredAt }) => user && addRow(user, registeredAt));
+    // No longer registered
+    submissions.forEach(({ user }) => user && addRow(user));
 
     for (const [key, best] of bestByUserProblem.entries()) {
-      const [userId] = key.split('::');
-      const user = usersById.get(userId);
-      const displayName = user?.username || `user-${userId.slice(0, 8)}`;
-
-      if (!rows.has(userId)) {
-        rows.set(userId, {
-          user: {
-            documentId: userId,
-            username: user?.username,
-            displayName,
-          },
-          totalScore: 0,
-          solvedCount: 0,
-          totalTime: 0,
-          lastSubmissionTs: 0,
-          byProblem: {},
-        });
-      }
-
-      const row = rows.get(userId)!;
+      const row = rows.get(key.split('::')[0])!;
       row.totalScore += best.score;
-      row.totalTime += best.time;
-      // An attempt without points does not make the score later
-      if (best.score > 0) {
-        row.lastSubmissionTs = Math.max(row.lastSubmissionTs, best.createdAtTs);
-      }
       row.byProblem[best.problemId] = { score: best.score };
-
       if (best.solved) {
         row.solvedCount += 1;
       }
-    }
-
-    for (const registration of registrations) {
-      const registrationUser = registration.user;
-      if (!registrationUser?.documentId) {
-        continue;
+      // An attempt that brought nothing does not make the result later
+      if (best.score > 0 || best.solved) {
+        row.reachedAt = Math.max(row.reachedAt ?? 0, best.createdAtTs);
       }
-
-      if (rows.has(registrationUser.documentId)) {
-        continue;
-      }
-
-      const displayName =
-        registrationUser.username || `user-${registrationUser.documentId.slice(0, 8)}`;
-
-      rows.set(registrationUser.documentId, {
-        user: {
-          documentId: registrationUser.documentId,
-          username: registrationUser.username,
-          displayName,
-        },
-        totalScore: 0,
-        solvedCount: 0,
-        totalTime: 0,
-        lastSubmissionTs: registration.registeredAt
-          ? new Date(registration.registeredAt).getTime()
-          : Number.MAX_SAFE_INTEGER,
-        byProblem: {},
-      });
     }
 
     const ranked = Array.from(rows.values())
@@ -703,7 +645,8 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
         if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
         if (b.solvedCount !== a.solvedCount) return b.solvedCount - a.solvedCount;
         // Whoever reached the score first. Not the CPU time: it differs a little each time the same program runs
-        return a.lastSubmissionTs - b.lastSubmissionTs;
+        if (a.reachedAt !== null && b.reachedAt !== null) return a.reachedAt - b.reachedAt;
+        return a.registeredAt - b.registeredAt;
       })
       .map((row, index) => ({
         rank: index + 1,

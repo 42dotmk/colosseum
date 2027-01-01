@@ -91,6 +91,12 @@ test.describe('problem snapshots', () => {
     await world.admin.put(`/api/problems/${original}?status=draft`, {
       data: { description: 'unfinished' },
     });
+    const { data: testCases } = (
+      await world.admin.get(`/api/test-cases?filters[problem][documentId][$eq]=${original}`)
+    ).body as { data: { documentId: string }[] };
+    await world.admin.put(`/api/test-cases/${testCases[0].documentId}?status=draft`, {
+      data: { output: 'unfinished' },
+    });
     const eventId = await world.event({
       title: 'snapshot-draft',
       start: Date.now() + 86_400_000,
@@ -104,7 +110,9 @@ test.describe('problem snapshots', () => {
     ).body.data as ProblemRow[];
     expect(copies).toHaveLength(1);
     expect(copies[0].description).toBe('published');
-    expect(copies[0].testCases).toHaveLength(SUM_TESTS.length);
+    expect(copies[0].testCases.map(({ output }) => output).sort()).toEqual(
+      SUM_TESTS.map(({ output }) => output).sort(),
+    );
     // The organizer's unfinished text is still there
     const draft = await world.admin.get(`/api/problems/${original}?status=draft`);
     expect(draft.body.data.description).toBe('unfinished');

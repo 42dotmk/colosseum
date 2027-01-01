@@ -99,7 +99,11 @@ export default function Leaderboard({ activeTab, eventId }: LeaderboardProps) {
             <LeaderboardHeader />
             <TableBody>
               {leaderboard.leaderboard.map((row) => (
-                <LeaderboardRow key={row.user.documentId} row={row} />
+                <LeaderboardRow
+                  key={row.user.documentId}
+                  row={row}
+                  eventStart={leaderboard.event.start}
+                />
               ))}
             </TableBody>
           </Table>
