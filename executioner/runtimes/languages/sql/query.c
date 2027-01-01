@@ -56,7 +56,11 @@ static int deny_files(void *unused, int action, const char *a, const char *b, co
 
 int main(int argc, char **argv) {
   FILE *file = argc > 1 ? fopen(argv[1], "r") : NULL;
-  char *query = file ? read_all(file) : NULL;
+  if (!file) {
+    fputs("The query cannot be read\n", stderr);
+    return 1;
+  }
+  char *query = read_all(file);
   char *tables = read_all(stdin);
   sqlite3 *db;
   if (!query || !tables || sqlite3_open(":memory:", &db) != SQLITE_OK) {

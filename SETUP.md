@@ -87,7 +87,8 @@ sets are described in `runtimes/shared/entrypoint.sh`), and add it to `execution
 ### SQL problems
 
 The participant writes a query and the judge runs it in SQLite. Create a language with the code name `sql` and list only that
-one in the `supportedLanguages` of every SQL problem. In the contest, list the languages of the other problems, or those offer SQL.
+one in the `supportedLanguages` of every SQL problem. The list of a problem replaces the one of its contest, so list only the
+languages of the other problems in the contest. A contest without a list would offer SQL for those as well.
 
 - The input of a test case creates the tables: `CREATE TABLE` and `INSERT` statements. Participants see it for visible test cases.
 - The expected output has one line for each row, with `|` between the columns: `1|Ana|900.5`. An empty value (`NULL`) is `NULL`,

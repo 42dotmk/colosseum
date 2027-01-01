@@ -182,6 +182,22 @@ test.describe('submission rules, zero-point problems and unpublished changes', (
     expect(body.data.supportedLanguages).toMatchObject([{ documentId: languageId }]);
   });
 
+  test('SQL cannot be chosen for an interactive problem', async () => {
+    const sql = await world.language({
+      name: 'SQL (e2e)',
+      codeName: 'sql',
+      entrypoint: 'main.sql',
+    });
+    const eventId = await world.liveEvent('interactive sql');
+    await world.register('student', eventId);
+    const create = (title: string, interactive?: { interactorSource: string }) =>
+      world.problem({ title, eventId, tests: SUM_TESTS, interactive });
+    const interactive = await create('interactive', { interactorSource: 'int main() {}' });
+    expect((await createSubmission(interactive, sql)).status).toBe(400);
+    expect((await createSubmission(interactive)).status).toBe(200);
+    expect((await createSubmission(await create('ordinary'), sql)).status).toBe(200);
+  });
+
   test('only the languages of the event are accepted', async () => {
     const { problemId } = await liveProblem('event languages');
     const other = await world.language({ name: 'Another language (e2e)' });

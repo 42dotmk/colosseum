@@ -235,7 +235,10 @@ const findSubmissionLanguage = async (strapi: StrapiInstance, requested: unknown
   });
   const supported = findSupportedLanguages(problem).map(({ documentId }) => documentId);
   return matches.find(
-    (language) => supported.length === 0 || supported.includes(language.documentId),
+    (language) =>
+      (supported.length === 0 || supported.includes(language.documentId)) &&
+      // A query cannot talk to an interactor
+      !(problem.isInteractive && language.codeName === 'sql'),
   );
 };
 
