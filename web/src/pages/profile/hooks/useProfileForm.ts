@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/components/ui/use-toast';
 import { REST_URL } from '@/config';
-import { authHeaders, readJson, readJsonOr } from '@/lib/http';
+import { errorMessage, authHeaders, readJson, readJsonOr } from '@/lib/http';
 
 function validateUsernameValue(value: string): string | null {
   const trimmed = value.trim();
@@ -121,7 +121,7 @@ export const useProfileForm = () => {
     } catch (err) {
       toast({
         title: 'Failed to save profile',
-        description: err instanceof Error ? err.message : 'Please try again',
+        description: errorMessage(err, 'Please try again'),
         variant: 'destructive',
       });
     } finally {

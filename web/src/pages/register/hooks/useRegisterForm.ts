@@ -1,3 +1,4 @@
+import { errorMessage } from '@/lib/http';
 import type { SubmitEvent } from 'react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -143,7 +144,7 @@ export const useRegisterForm = () => {
       });
       void navigate('/');
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unable to create account';
+      const message = errorMessage(error, 'Unable to create account');
       setFormError(message);
       toast({
         title: 'Registration failed',
