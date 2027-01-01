@@ -76,6 +76,36 @@ test.describe('grading, practice mode and leaderboards', () => {
     expect(ranks.indexOf('student')).toBeLessThan(ranks.indexOf('alice'));
   });
 
+  test('always printing YES gives no points when the test cases are in a group', async () => {
+    const eventId = await world.liveEvent('groups', languageId);
+    const problemId = await world.problem({
+      title: 'Is it even?',
+      eventId,
+      tests: [
+        { input: '2\n', output: 'YES\n', weight: 1 },
+        { input: '4\n', output: 'YES\n', weight: 1, group: 'parity' },
+        { input: '7\n', output: 'NO\n', weight: 2, group: 'parity' },
+      ],
+    });
+    await world.register('student', eventId);
+    await world.register('alice', eventId);
+
+    const even =
+      '#include <iostream>\nint main(){int n;std::cin>>n;std::cout<<(n%2?"NO":"YES")<<"\\n";}';
+    const guess = '#include <iostream>\nint main(){std::cout<<"YES\\n";}';
+    await submitAndWait(student.api, problemId, languageId, even);
+    const guessed = await submitAndWait(alice.api, problemId, languageId, guess);
+
+    // Two of three pass, but only the one outside the group gives its weight of 1 of 1+1+2
+    expect(guessed.executions.filter((e) => e.passed)).toHaveLength(2);
+    expect(guessed.executions.filter((e) => e.testCase?.group === 'parity')).toHaveLength(2);
+    const submission = (await alice.api.get(`/api/submissions/${guessed.id}`)).body.data;
+    expect([submission.score, submission.maxScore]).toEqual([25, 100]);
+    const board = (await student.api.get(`/api/events/${eventId}/leaderboard`)).body;
+    expect(rowOf(board, 'student').totalScore).toBe(100);
+    expect(rowOf(board, 'alice').totalScore).toBe(25);
+  });
+
   test('of equal scores the first is ahead, whatever the CPU time and failed attempts at other problems', async () => {
     const eventId = await world.liveEvent('ties', languageId);
     const tests = [{ input: '1 2\n', output: '3\n4\n' }];

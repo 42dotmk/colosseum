@@ -32,7 +32,7 @@ test.describe('problem snapshots', () => {
   test('assigning a problem to an event creates an independent snapshot', async () => {
     const original = await world.problem({
       title: 'Snapshot e2e original',
-      tests: SUM_TESTS,
+      tests: SUM_TESTS.map((t) => ({ ...t, group: t.hidden ? 'hidden' : undefined })),
       maxCpuTime: 1.5,
       maxMemory: 64,
     });
@@ -61,12 +61,14 @@ test.describe('problem snapshots', () => {
     expect(snapshot.title).toBe('Snapshot e2e original');
     expect([snapshot.maxCpuTime, snapshot.maxMemory]).toEqual([1.5, 64]);
     expect(snapshot.testCases).toHaveLength(SUM_TESTS.length);
-    // test roles and weights are copied as well
+    // test roles, weights and groups are copied as well
     const byInput = Object.fromEntries(snapshot.testCases.map((t: TestCaseRow) => [t.input, t]));
     expect(byInput['1 2\n'].hidden).toBe(false);
     expect(byInput['10 20\n'].hidden).toBe(true);
     expect(byInput['100 200\n'].locked).toBe(true);
     expect(byInput['100 200\n'].weight).toBe(3);
+    expect(byInput['100 200\n'].group).toBe('hidden');
+    expect(byInput['1 2\n'].group ?? null).toBeNull();
 
     // the original is released again (not attached to the event) and stays reusable
     const orig = await world.admin.get(`/api/problems/${original}?populate=event`);

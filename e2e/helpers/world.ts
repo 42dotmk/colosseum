@@ -6,6 +6,7 @@ type TestCaseSpec = {
   hidden?: boolean;
   locked?: boolean;
   weight?: number;
+  group?: string;
 };
 
 export const HOUR = 3600_000;
@@ -110,6 +111,7 @@ export class World {
           hidden: !!t.hidden,
           locked: !!t.locked,
           weight: t.weight ?? i + 1,
+          group: t.group,
           problem: id,
         },
       });

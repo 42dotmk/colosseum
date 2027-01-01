@@ -90,6 +90,7 @@ export interface TestCaseRow {
   hidden?: boolean;
   locked?: boolean;
   weight?: number;
+  group?: string | null;
 }
 
 export interface ProblemRow {

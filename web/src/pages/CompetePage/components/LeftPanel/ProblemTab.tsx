@@ -8,6 +8,7 @@ type ProblemTabProps = {
   limits: Limits;
   testCasesLength: number;
   publicTestCasesLength: number;
+  hasGroups: boolean;
 };
 
 export default function ProblemTab({
@@ -15,6 +16,7 @@ export default function ProblemTab({
   limits,
   testCasesLength,
   publicTestCasesLength,
+  hasGroups,
 }: ProblemTabProps) {
   return (
     <>
@@ -35,6 +37,12 @@ export default function ProblemTab({
               {formatMemoryLimit(limits.maxMemory)}
             </span>
           </div>
+          {hasGroups && (
+            <p className="text-xs text-muted-foreground">
+              Test cases of the same group only give points if all of them pass. During the contest,
+              hidden ones may not count yet.
+            </p>
+          )}
         </div>
       </TabsContent>
     </>
