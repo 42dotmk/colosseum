@@ -3,7 +3,14 @@ import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { REST_URL } from '@/config';
-import { authHeaders, readJson, readJsonOr, unwrapData, unwrapList } from '@/lib/http';
+import {
+  authHeaders,
+  errorMessage,
+  readJson,
+  readJsonOr,
+  unwrapData,
+  unwrapList,
+} from '@/lib/http';
 
 import type { Problem } from './types/Problem';
 import type { Submission } from './types/Submission';
@@ -308,7 +315,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
   const showSubmitError = (err: unknown) =>
     toast({
       title: 'Submission failed',
-      description: err instanceof Error ? err.message : 'Please try again',
+      description: errorMessage(err, 'Please try again'),
       variant: 'destructive',
     });
 

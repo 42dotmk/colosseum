@@ -7,7 +7,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { Event, RegistrationStatus } from './types';
 import EventDetailHeader from './Header/Header';
 import EventDetailTabs from './Tabs/EventDetailTabs';
-import { authHeaders, readJson, readJsonOr, unwrapData } from '@/lib/http';
+import { errorMessage, authHeaders, readJson, readJsonOr, unwrapData } from '@/lib/http';
 
 /** How often the page checks whether the contest has started or ended. */
 const CHECK_INTERVAL_MS = 10_000;
@@ -156,7 +156,7 @@ export default function EventDetailPage() {
       console.error('Failed to register for event:', err);
       toast({
         title: 'Registration failed',
-        description: err instanceof Error ? err.message : 'Please try again.',
+        description: errorMessage(err, 'Please try again.'),
         variant: 'destructive',
       });
     } finally {
