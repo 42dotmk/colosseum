@@ -19,7 +19,7 @@
     "prettier": "^3.10.3",
     "type-coverage": "^2.31.3",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.77.0"
+    "typescript-eslint": "^8.79.0"
   },
   "scripts": {
     "install:all": "npm ci && npm --prefix senatus ci && npm --prefix web ci && npm --prefix lib/queue ci && npm --prefix lsp-proxy ci",
