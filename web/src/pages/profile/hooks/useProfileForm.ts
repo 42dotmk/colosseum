@@ -5,6 +5,9 @@ import { useToast } from '@/components/ui/use-toast';
 import { REST_URL } from '@/config';
 import { errorMessage, authHeaders, readJson, readJsonOr } from '@/lib/http';
 
+// The same as in senatus/src/extensions/users-permissions/strapi-server.ts
+const MAX_AVATAR_URL_LENGTH = 2000;
+
 function validateUsernameValue(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) {
@@ -23,6 +26,9 @@ function validateAvatarUrlValue(value: string): string | null {
   }
   if (!/^https?:\/\/\S+$/i.test(trimmed)) {
     return 'Enter a valid http:// or https:// URL.';
+  }
+  if (trimmed.length > MAX_AVATAR_URL_LENGTH) {
+    return `The URL is longer than ${MAX_AVATAR_URL_LENGTH} characters.`;
   }
   return null;
 }
@@ -88,9 +94,10 @@ export const useProfileForm = () => {
           ...authHeaders(),
         },
         body: JSON.stringify({
-          // An older name can break a newer rule, which must not prevent a new picture
+          // Only what changed here: an older name can break a newer rule, and the picture may have been changed on
+          // another device since this one signed in
           ...(username.trim() === user.username ? {} : { username: username.trim() }),
-          avatarUrl: avatarUrl.trim(),
+          ...(avatarUrl.trim() === (user.avatarUrl ?? '') ? {} : { avatarUrl: avatarUrl.trim() }),
         }),
       });
 
@@ -101,6 +108,7 @@ export const useProfileForm = () => {
 
       const saved = await readJson<{ username: string; avatarUrl?: string | null }>(response);
       updateUser({ username: saved.username, avatarUrl: saved.avatarUrl });
+      setAvatarUrlState(saved.avatarUrl ?? '');
 
       toast({
         title: 'Profile updated',
