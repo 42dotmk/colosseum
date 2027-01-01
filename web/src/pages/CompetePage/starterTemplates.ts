@@ -13,8 +13,12 @@ const EMPTY_PROGRAMS: Record<string, string> = {
   zig: 'const std = @import("std");\n\npub fn main() !void {\n    // Write your solution here\n}\n',
 };
 
+export type HiddenCode = { prefix: string; suffix: string };
+
 export type Scaffold = {
   visible: string;
+  /** What is judged before and after this code, without being shown */
+  getHiddenCode: (userCode: string) => HiddenCode;
   compose: (userCode: string) => string;
   extract: (fullCode: string) => string;
 };
@@ -29,6 +33,7 @@ const buildScaffold = (prelude: string, visible: string, postlude: string): Scaf
 
   return {
     visible,
+    getHiddenCode: () => ({ prefix, suffix }),
     compose: (userCode) => `${prefix}${stripTrailingWhitespace(userCode)}\n${suffix}`,
     extract: (fullCode) => {
       const normalized = fullCode.replace(/\r\n/g, '\n');
@@ -559,6 +564,10 @@ export const getScaffold = (
   );
   return {
     ...scaffold,
+    getHiddenCode: (userCode) =>
+      isCompleteProgram(codeName, userCode)
+        ? { prefix: '', suffix: '' }
+        : scaffold.getHiddenCode(userCode),
     compose: (userCode) =>
       isCompleteProgram(codeName, userCode) ? userCode : scaffold.compose(userCode),
   };

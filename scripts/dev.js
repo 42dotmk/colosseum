@@ -2,8 +2,8 @@
 /**
  * Colosseum quickstart: `npm run dev` from the repo root.
  *
- * Starts RabbitMQ + Postgres (docker), then senatus (Strapi), executioner,
- * lsp-proxy (clangd) and the web frontend, with prefixed logs. Ctrl+C stops all.
+ * Starts RabbitMQ, Postgres and lsp-proxy (docker), then senatus (Strapi), executioner
+ * and the web frontend, with prefixed logs. Ctrl+C stops those three.
  *
  * Env overrides: SEED_FIRST_EVENT_START, SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD,
  * LANGUAGES (default cpp; for example cpp,python or all, see executioner/internal/languages/languages.json).
@@ -77,9 +77,23 @@ if (!fs.existsSync(senatusEnv)) {
   say('created senatus/.env (SEED_DEV_DATA=true)');
 }
 
+// ---------------------------------------------------------------- languages
+const { runtimes, aliases } = JSON.parse(
+  fs.readFileSync(path.join(root, 'executioner/internal/languages/languages.json'), 'utf8'),
+);
+const names = (process.env.LANGUAGES || 'cpp').split(',').map((name) => name.trim().toLowerCase());
+// The seeded course is in C++, so that is always one of them
+const languages = names.includes('all')
+  ? Object.keys(runtimes)
+  : [...new Set(['cpp', ...names.filter(Boolean).map((name) => aliases[name] ?? name)])];
+const unknown = languages.filter((name) => !Object.hasOwn(runtimes, name));
+if (unknown.length > 0) die(`LANGUAGES contains an unknown language: ${unknown.join()}`);
+const LANGUAGES = languages.join();
+
 // ---------------------------------------------------------------- infra
-say('starting RabbitMQ + Postgres');
-if (run('docker', ['compose', '-f', 'docker-compose.q.yml', 'up', '-d']).status !== 0)
+say('starting RabbitMQ, Postgres and the language servers of the editor');
+const up = ['compose', '-f', 'docker-compose.q.yml', 'up', '-d', '--build'];
+if (run('docker', up, root, { env: { ...process.env, LANGUAGES } }).status !== 0)
   die('docker compose failed');
 
 const waitPort = (port, name, timeoutMs = 60000) =>
@@ -109,7 +123,7 @@ if (!fs.existsSync(path.join(root, 'lib/queue/node_modules')))
   run(npm, ['install'], path.join(root, 'lib/queue'));
 if (!fs.existsSync(path.join(root, 'lib/queue/dist')))
   run(npm, ['run', 'build'], path.join(root, 'lib/queue'));
-for (const d of ['senatus', 'lsp-proxy', 'web']) {
+for (const d of ['senatus', 'web']) {
   if (!fs.existsSync(path.join(root, d, 'node_modules'))) {
     say(`npm install in ${d}`);
     run(npm, ['install'], path.join(root, d));
@@ -120,17 +134,6 @@ for (const d of ['senatus', 'lsp-proxy', 'web']) {
 if (run(process.execPath, ['scripts/build-executioner.js']).status !== 0)
   die('building the executioner failed');
 // The scripts are baked into the images, so rebuild whenever the runtime files change.
-const { runtimes, aliases } = JSON.parse(
-  fs.readFileSync(path.join(root, 'executioner/internal/languages/languages.json'), 'utf8'),
-);
-const names = (process.env.LANGUAGES || 'cpp').split(',').map((name) => name.trim().toLowerCase());
-// The seeded course is in C++, so that is always one of them
-const languages = names.includes('all')
-  ? Object.keys(runtimes)
-  : [...new Set(['cpp', ...names.filter(Boolean).map((name) => aliases[name] ?? name)])];
-const unknown = languages.filter((name) => !Object.hasOwn(runtimes, name));
-if (unknown.length > 0) die(`LANGUAGES contains an unknown language: ${unknown.join()}`);
-const LANGUAGES = languages.join();
 const runtimesDir = path.join(root, 'executioner/runtimes');
 for (const runtime of new Set(languages.map((name) => runtimes[name]))) {
   const image = `ghcr.io/42dotmk/colosseum-executioner-${runtime}:latest`;
@@ -158,16 +161,9 @@ for (const runtime of new Set(languages.map((name) => runtimes[name]))) {
   }
 }
 
-// ---------------------------------------------------------------- clangd check
-const clangd = spawnSync('clangd', ['--version'], { stdio: 'ignore', shell: isWin });
-const llvmWin = isWin && fs.existsSync('C:\\Program Files\\LLVM\\bin\\clangd.exe');
-const lspAvailable = clangd.status === 0 || llvmWin;
-if (!lspAvailable)
-  say('WARNING: clangd not found, lsp-proxy will not start (winget install LLVM.LLVM)');
-
 // ---------------------------------------------------------------- processes
 const children = [];
-const colors = { senatus: 36, executioner: 33, lsp: 35, web: 32 };
+const colors = { senatus: 36, executioner: 33, web: 32 };
 const start = (name, cmd, args, cwd, env = {}) => {
   const child = spawn(cmd, args, {
     cwd: path.join(root, cwd),
@@ -196,7 +192,6 @@ start('senatus', npm, ['run', 'develop'], 'senatus', {
   LANGUAGES,
 });
 start('executioner', path.join('bin', 'executioner'), [], 'executioner', { LANGUAGES });
-if (lspAvailable) start('lsp', npm, ['start'], 'lsp-proxy');
 start('web', npm, ['run', 'dev'], 'web');
 
 const stopAll = () => {

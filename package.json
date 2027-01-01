@@ -59,7 +59,6 @@
     "runtimes:build": "bash executioner/runtimes/languages/build.sh",
     "prepare": "husky",
     "dev:services": "npm run dev:infra && npm run build:queue && concurrently --kill-others-on-fail --names \"QUEUE,SENATUS,EXECUTIONER,WEB\" \"npm run dev:queue\" \"npm run dev:senatus\" \"npm run dev:executioner\" \"npm run dev:web\"",
-    "dev:lsp": "npm --prefix lsp-proxy start",
     "seed:build": "node scripts/build-seed-data.js",
     "typecheck:lsp": "npm --prefix lsp-proxy run typecheck",
     "typecheck:e2e": "npm --prefix e2e run typecheck",

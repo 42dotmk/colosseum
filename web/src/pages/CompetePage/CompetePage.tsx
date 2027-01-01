@@ -414,7 +414,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
             selectedLanguageObject={selectedLanguageObject}
             code={code}
             setCode={setCode}
-            defaultCode={scaffold.visible}
+            scaffold={scaffold}
             handleSubmit={handleSubmit}
           />
         </Suspense>

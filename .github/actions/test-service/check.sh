@@ -92,8 +92,6 @@ case "$SERVICE" in
   lsp-proxy)
     start_service
     wait_for 30 'LSP proxy' logged lsp-proxy 'Listening on'
-    logged lsp-proxy 'Using C++ stdlib'
-    # clangd answers a request for suggestions after "v." on a vector
     docker compose exec -T lsp-proxy node --input-type=module < lsp-proxy/check.js
     ;;
   *)

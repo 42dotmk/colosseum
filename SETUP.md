@@ -2,15 +2,15 @@
 
 ## Local development
 
-Requires Docker, Node 26 and, for C++ autocomplete, clangd (`winget install LLVM.LLVM`).
+Requires Docker and Node 26.
 
 ```bash
 npm run dev
 ```
 
-This creates `.env` and `senatus/.env` with local defaults, starts RabbitMQ and Postgres, builds the C++ runtime image,
-then runs Senatus (Strapi), the Executioner, the LSP proxy (C++ autocomplete, only with clangd) and the web app. The first start also seeds the data
-(a few minutes, first time only).
+This creates `.env` and `senatus/.env` with local defaults, starts RabbitMQ, Postgres and the language servers of the editor
+(`lsp-proxy`), builds the C++ runtime image, then runs Senatus (Strapi), the Executioner and the web app. The first start also
+seeds the data (a few minutes, first time only).
 
 Databases created with an older PostgreSQL version do not start with the current one. Local data is only seed data, so reset it
 once with `npm run dev:infra:reset`.
@@ -64,7 +64,8 @@ builds only the C++ image by default; `LANGUAGES=all npm run dev` builds the oth
 
 To add a language, create `executioner/runtimes/languages/<name>` with a `Dockerfile` and a `language.sh` (the variables it
 sets are described in `runtimes/shared/entrypoint.sh`), and add it to `executioner/internal/languages/languages.json`,
-`.github/dependabot.yml` and `e2e/tests/executioner/languages.spec.ts`.
+`.github/dependabot.yml` and `e2e/tests/executioner/languages.spec.ts`. Help in the editor is optional: see
+[`lsp-proxy`](lsp-proxy/README.md).
 
 ### Problems and contests
 

@@ -50,21 +50,19 @@ services:
     ports:
       - 3333:80
     networks: [default, lsp]
-  # C++ suggestions in the editor. Web passes /lsp on to it; it starts one clangd for each open editor
+  # Suggestions in the editor. Web passes /lsp on to it for those who are signed in; each open editor gets a language server
   lsp-proxy:
     <<: *service
     image: ghcr.io/42dotmk/colosseum-lsp-proxy:${IMAGE_TAG:-latest}
     environment:
       LSP_ALLOWED_ORIGINS: ${LSP_ALLOWED_ORIGINS:-}
-      LSP_MAX_CONNECTIONS: ${LSP_MAX_CONNECTIONS:-20}
-      LSP_IDLE_TIMEOUT_MS: ${LSP_IDLE_TIMEOUT_MS:-1800000}
     read_only: true
     tmpfs:
       - /tmp:uid=1000,gid=1000
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    pids_limit: 512
-    mem_limit: ${LSP_MEMORY_LIMIT:-2g}
+    pids_limit: 4096
+    mem_limit: ${LSP_MEMORY_LIMIT:-6g}
     cpu_shares: 256 # a quarter of what other containers get when the CPU is busy
     init: true
     networks: [lsp]

@@ -20,6 +20,17 @@ services:
     env_file: .env
     volumes:
       - postgres_data:/var/lib/postgresql
+  # Suggestions in the code editor
+  lsp-proxy:
+    build:
+      context: lsp-proxy
+      args:
+        LANGUAGES: ${LANGUAGES:-cpp}
+    init: true
+    environment:
+      LSP_ALLOWED_ORIGINS: http://localhost:1338
+    ports:
+      - 127.0.0.1:3030:3030
 volumes:
   rabbit_data:
   rabbit_log:
