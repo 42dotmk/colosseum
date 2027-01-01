@@ -36,7 +36,7 @@ test.describe('participant experience in the browser', () => {
     problemId = await world.problem({
       title: 'Sum (ui e2e)',
       eventId,
-      tests: SUM_TESTS.map((t) => ({ ...t, group: 'sums' })),
+      tests: SUM_TESTS.map((t) => ({ ...t, group: ' sums ' })),
       description: '# Sum (ui e2e)\n\nAdd the two numbers. SECRET-STATEMENT-MARKER',
       maxCpuTime: 1.5, // the memory limit is the one of the language
     });

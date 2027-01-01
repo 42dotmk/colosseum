@@ -28,7 +28,9 @@ export const testCaseView = (testCase: any) => {
   if (!testCase || !('locked' in testCase) || !('hidden' in testCase) || testCase.locked) {
     return null;
   }
-  return pick(testCase, [
+  // As the score reads it: spaces around the name do not matter
+  const group = testCase.group?.trim() || null;
+  return pick({ ...testCase, group }, [
     'id',
     'documentId',
     'hidden',
