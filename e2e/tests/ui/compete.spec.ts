@@ -236,9 +236,10 @@ test.describe('participant experience in the browser', () => {
     const id = await world.problem({ title: 'Changed languages', eventId, tests });
     const student = await loginUser('student');
     const cpp = (await student.api.get(`/api/problems/${id}`)).body.data.supportedLanguages[0];
-    await student.api.post('/api/submissions', {
+    const old = await student.api.post('/api/submissions', {
       data: { problem: id, code: '// my old code', language: cpp.documentId },
     });
+    expect(old.status).toBe(200);
     const python = await world.language({
       name: 'Only Python (e2e)',
       codeName: 'python',

@@ -92,7 +92,8 @@ languages of the other problems in the contest. A contest without a list would o
 
 - The input of a test case creates the tables: `CREATE TABLE` and `INSERT` statements. Participants see it for visible test cases.
 - The expected output has one line for each row, with `|` between the columns: `1|Ana|900.5`. An empty value (`NULL`) is `NULL`,
-  and a `REAL` column always has a decimal point: `900.0`.
+  and a `REAL` column always has a decimal point: `900.0`. Avoid `|` and line breaks
+  in the values, and a result that is only an empty text: it looks like no rows at all.
 - The order of the rows matters, so the problem statement should say how to sort them, also rows that are otherwise equal.
 - Give hidden test cases other rows, or a query that only prints the expected rows passes.
 - Put `BEGIN;` and `COMMIT;` around thousands of `INSERT` lines. Without them, 100,000 take about a second of the time limit.
