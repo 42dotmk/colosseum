@@ -148,6 +148,25 @@ test.describe('pages and forms in the browser', () => {
       await save('');
     }
     await expect(shown).toHaveCount(0);
+
+    // Set on another device: saving something else here must keep it
+    await page.goto('/profile');
+    const other = await loginUser('student');
+    const setElsewhere = (avatarUrl: string) =>
+      other.api.put(`/api/users/${other.id}`, { avatarUrl });
+    expect((await setElsewhere(picture)).status).toBe(200);
+    try {
+      for (let i = 0; i < 2; i++) {
+        const saved = page.waitForResponse(
+          (response) => response.request().method() === 'PUT' && response.url().includes('/users/'),
+        );
+        await page.getByRole('button', { name: 'Save changes' }).click();
+        expect(await (await saved).json()).toMatchObject({ avatarUrl: picture });
+        await expect(page.getByLabel('Avatar URL')).toHaveValue(picture);
+      }
+    } finally {
+      await setElsewhere('');
+    }
   });
 
   test('a new user can register and change the password', async ({ page }) => {
