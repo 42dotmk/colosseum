@@ -8,7 +8,7 @@ export default function LeaderboardHeader() {
         <TableHead>Participant</TableHead>
         <TableHead className="w-24 text-center">Solved</TableHead>
         <TableHead className="w-28 text-center">Score</TableHead>
-        <TableHead className="w-28 text-center">Time</TableHead>
+        <TableHead className="w-36 text-center">Reached after</TableHead>
       </TableRow>
     </TableHeader>
   );

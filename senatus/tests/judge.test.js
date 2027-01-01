@@ -83,7 +83,24 @@ test('large inputs are sent in several jobs that RabbitMQ accepts', async () => 
     [['new1'], ['new2', 'new3', 'new4']],
   );
   assert.deepEqual(ids, ['new1', 'new2', 'new3', 'new4']);
+  assert.equal(jobs[0].input[0].metadata.isInteractive, false);
   assert.ok(jobs.every((job) => Buffer.byteLength(JSON.stringify(job)) < 16 * 1024 * 1024));
+});
+
+test('large judge programs leave less room for the inputs of a job', async () => {
+  jobs = [];
+  const megabyte = 1024 * 1024;
+  const problem = { isInteractive: true, interactorSource: 'x'.repeat(3 * megabyte) };
+  const inputs = Array.from({ length: 2 }, () => 'x'.repeat(6.9 * megabyte));
+  await judgeSubmission(
+    createStrapi([]),
+    submission,
+    problem,
+    inputs.map((input) => ({ documentId: 't', input })),
+  );
+  assert.equal(jobs.length, 2);
+  assert.equal(jobs[0].input[0].metadata.isInteractive, true);
+  assert.ok(jobs.every((job) => Buffer.byteLength(JSON.stringify(job)) < 16 * megabyte));
 });
 
 test('judging a submission twice at the same time leaves one set of executions', async () => {

@@ -57,6 +57,12 @@ export function formatDuration(start: Date, end: Date): string {
   return diffMs > 0 ? '<1m' : '0m';
 }
 
+/** To the second, so that two participants with the same score can be told apart: 1:05:09. */
+export function formatElapsed(elapsedMs: number): string {
+  const seconds = Math.max(0, Math.floor(elapsedMs / SECOND_MS));
+  return `${Math.floor(seconds / 3600)}:${pad2(Math.floor((seconds % 3600) / 60))}:${pad2(seconds % 60)}`;
+}
+
 export interface FormatCountdownParams {
   target: Date;
   now?: Date;

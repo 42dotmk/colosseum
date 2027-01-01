@@ -101,16 +101,16 @@ const deleteExecutions = async (strapi: StrapiInstance, executionIds: string[]) 
   }
 };
 
-// RabbitMQ refuses messages above 16 MiB. The rest is for the sources, which are much smaller
-const MAX_INPUT_BYTES = 14 * 1024 * 1024;
+// RabbitMQ refuses messages above 16 MiB. An executioner that passes a job on adds a little
+const MAX_JOB_BYTES = 15.5 * 1024 * 1024;
 
 /** Splits the inputs of a submission over as many jobs as their size needs. */
-const splitInputs = <T>(inputs: T[]) => {
+const splitInputs = <T>(inputs: T[], maxBytes: number) => {
   const parts: T[][] = [[]];
   let size = 0;
   for (const input of inputs) {
-    const inputSize = Buffer.byteLength(JSON.stringify(input));
-    if (size > 0 && size + inputSize > MAX_INPUT_BYTES) {
+    const inputSize = Buffer.byteLength(JSON.stringify(input)) + 1;
+    if (size > 0 && size + inputSize > maxBytes) {
       parts.push([]);
       size = 0;
     }
@@ -147,12 +147,19 @@ const publishJobs = async (
   const inputs = testCases.map((testCase, index) => ({
     filename: executionIds[index],
     content: testCase.input,
-    metadata: { testCaseId: testCase.documentId, executionId: executionIds[index] },
+    // What the verdict depends on comes back with the result: the problem can change while the job waits
+    metadata: {
+      testCaseId: testCase.documentId,
+      executionId: executionIds[index],
+      isInteractive: !!problem.isInteractive,
+    },
   }));
+
+  const maxInputBytes = MAX_JOB_BYTES - Buffer.byteLength(JSON.stringify(job));
 
   try {
     const queueClient = await getQueueClient(strapi);
-    for (const input of splitInputs(inputs)) {
+    for (const input of splitInputs(inputs, maxInputBytes)) {
       await queueClient.publish('execution', JSON.stringify({ ...job, input }));
     }
   } catch (error) {
