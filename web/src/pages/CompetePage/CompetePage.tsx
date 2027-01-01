@@ -14,7 +14,6 @@ import {
 
 import type { Problem } from './types/Problem';
 import type { Submission } from './types/Submission';
-import type { EventProblem } from './types/EventProblem';
 import type Language from './types/Language';
 
 import Loading from './components/Loading';
@@ -26,6 +25,7 @@ import LeftPanel from './components/LeftPanel/LeftPanel';
 import { DEFAULT_CODE, getScaffold } from './starterTemplates';
 import { useCodeDrafts } from './hooks/useCodeDrafts';
 import { useSubmissions } from './hooks/useSubmissions';
+import { useTrainingNavigation } from './hooks/useTrainingNavigation';
 
 const RightPanel = lazy(() => import('./components/RightPanel/RightPanel'));
 
@@ -65,7 +65,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
   const initialCodeLoadedRef = useRef(false);
   const starterAppliedRef = useRef(false);
 
-  const [pastProblems, setPastProblems] = useState<EventProblem[]>([]);
+  const { previousProblem, nextProblem } = useTrainingNavigation(problemId, isTrainingMode);
 
   // Falls back to the first available language until the user (or a draft) picks one
   const currentLanguage = selectedLanguageId || languages[0]?.documentId || '';
@@ -215,60 +215,6 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
     starterAppliedRef.current = true;
     setCode(scaffold.visible);
   }, [selectedLanguageObject, scaffold]);
-
-  useEffect(() => {
-    // Only training has previous and next problems
-    if (!isTrainingMode) return;
-
-    const fetchProblems = async () => {
-      try {
-        const response = await fetch(`${REST_URL}/training`, { headers: authHeaders() });
-        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-        setPastProblems(await readJson<EventProblem[]>(response));
-      } catch (err) {
-        console.error('Failed to load problems:', err);
-      }
-    };
-
-    fetchProblems();
-  }, [isTrainingMode]);
-
-  const currentProblemIndex = useMemo(() => {
-    return pastProblems.findIndex((p) => p.documentId === problemId);
-  }, [pastProblems, problemId]);
-
-  const previousProblem: EventProblem | null =
-    currentProblemIndex > 0 ? (pastProblems[currentProblemIndex - 1] ?? null) : null;
-
-  const nextProblem: EventProblem | null =
-    currentProblemIndex >= 0 && currentProblemIndex + 1 < pastProblems.length
-      ? (pastProblems[currentProblemIndex + 1] ?? null)
-      : null;
-
-  useEffect(() => {
-    const handleTrainingNavigation = (e: KeyboardEvent) => {
-      if (!isTrainingMode) return;
-      if (!(e.ctrlKey || e.metaKey)) return;
-
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName?.toLowerCase();
-
-      if (tag === 'input' || tag === 'textarea') return;
-
-      if (e.key === 'ArrowLeft' && previousProblem) {
-        e.preventDefault();
-        navigate(`/compete/${previousProblem.documentId}?mode=training`);
-      }
-
-      if (e.key === 'ArrowRight' && nextProblem) {
-        e.preventDefault();
-        navigate(`/compete/${nextProblem.documentId}?mode=training`);
-      }
-    };
-
-    window.addEventListener('keydown', handleTrainingNavigation);
-    return () => window.removeEventListener('keydown', handleTrainingNavigation);
-  }, [isTrainingMode, previousProblem, nextProblem, navigate]);
 
   const handleLanguageChange = (nextLanguageId: string) => {
     if (!nextLanguageId || nextLanguageId === currentLanguage) {

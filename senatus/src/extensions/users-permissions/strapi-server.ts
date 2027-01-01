@@ -40,7 +40,21 @@ const withUniqueUsername = async (
   });
 };
 
+const MAX_AVATAR_URL_LENGTH = 2000;
+
+/** Null for no picture, undefined for a value that is not the address of one. */
+const parseAvatarUrl = (value: unknown) => {
+  if (value === null || value === '') return null;
+  return typeof value === 'string' &&
+    value.length <= MAX_AVATAR_URL_LENGTH &&
+    /^https?:\/\/\S+$/i.test(value)
+    ? value
+    : undefined;
+};
+
 export default (plugin: any) => {
+  plugin.contentTypes.user.schema.attributes.avatarUrl = { type: 'text' };
+
   const originalAuthController = plugin.controllers.auth;
   plugin.controllers.auth = (context: any) => {
     const controller = originalAuthController(context);
@@ -62,8 +76,17 @@ export default (plugin: any) => {
       ...controller,
       update: onlySelf((ctx) => {
         // Strapi would save any attribute sent here, including role, blocked and confirmed
-        const { username } = (ctx.request.body ?? {}) as { username?: unknown };
-        ctx.request.body = username === undefined ? {} : { username };
+        const body = (ctx.request.body ?? {}) as { username?: unknown; avatarUrl?: unknown };
+        const data: { username?: unknown; avatarUrl?: string | null } = {};
+        if (body.username !== undefined) data.username = body.username;
+        if (body.avatarUrl !== undefined) {
+          const avatarUrl = parseAvatarUrl(body.avatarUrl);
+          if (avatarUrl === undefined) {
+            return ctx.badRequest('The avatar must be the http:// or https:// address of an image');
+          }
+          data.avatarUrl = avatarUrl;
+        }
+        ctx.request.body = data;
         return withUniqueUsername(ctx, controller.update, ctx.state.user.id);
       }),
       findOne: onlySelf(controller.findOne),

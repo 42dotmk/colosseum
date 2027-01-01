@@ -120,6 +120,36 @@ test.describe('pages and forms in the browser', () => {
     expect(await page.evaluate(() => localStorage.getItem('jwt'))).toBeNull();
   });
 
+  test('a profile picture is there after signing in again', async ({ page }) => {
+    const picture = 'https://pictures.example.test/me.svg';
+    await page.route(picture, (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>',
+      }),
+    );
+    const save = async (value: string) => {
+      await page.goto('/profile');
+      await page.getByLabel('Avatar URL').fill(value);
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await expect(
+        page.getByText('Your profile changes were saved.', { exact: true }),
+      ).toBeVisible();
+    };
+    const shown = page.getByRole('button', { name: /^Account menu/ }).locator('img');
+
+    await login(page, 'student');
+    await save(picture);
+    try {
+      await page.evaluate(() => localStorage.clear());
+      await login(page, 'student');
+      await expect(shown).toHaveAttribute('src', picture);
+    } finally {
+      await save('');
+    }
+    await expect(shown).toHaveCount(0);
+  });
+
   test('a new user can register and change the password', async ({ page }) => {
     const name = `e2e${Date.now()}`;
     await page.goto('/register');

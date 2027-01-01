@@ -100,6 +100,27 @@ test.describe('participant experience in the browser', () => {
     expect((await request).postDataJSON().data.code).toBe(SOLUTIONS.sum);
   });
 
+  test('the keyboard can leave the editor, and submitted code is highlighted', async ({ page }) => {
+    await login(page, 'student');
+    await page.goto(`/compete/${problemId}`);
+    await setEditorCode(page, SOLUTIONS.sum);
+    const editor = page.locator('.monaco-editor').first();
+    const hasFocus = () => editor.evaluate((element) => element.contains(document.activeElement));
+    await expect(page.getByText('Ctrl+M, Tab to leave')).toBeVisible();
+    await page.keyboard.press('Tab');
+    expect(await hasFocus()).toBe(true);
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+m');
+    await page.keyboard.press('Tab');
+    expect(await hasFocus()).toBe(false);
+
+    await page.getByRole('button', { name: /^Run$/ }).click();
+    await page.getByRole('tab', { name: /^Results/ }).click();
+    const code = page.locator('code.hljs').first();
+    await expect(code).toContainText('#include <iostream>');
+    await expect(code.locator('.hljs-type, .hljs-keyword').first()).toBeVisible();
+  });
+
   test('a solve function gets its main() even when a string mentions one', async ({ page }) => {
     await login(page, 'student');
     await page.goto(`/compete/${problemId}`);

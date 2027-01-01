@@ -161,7 +161,7 @@ export default function Layout({ children }: LayoutProps) {
                     className="group inline-flex h-9 items-center gap-2 rounded-full border border-border bg-card/85 pl-1 pr-2.5 text-sm font-medium text-foreground transition-colors duration-140 hover:border-primary/40 hover:bg-elevated focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[state=open]:border-primary/50 data-[state=open]:bg-elevated"
                   >
                     <Avatar className="h-7 w-7 border border-border/80">
-                      <AvatarImage src={user.avatarUrl} alt={user.username} />
+                      <AvatarImage src={user.avatarUrl ?? undefined} alt={user.username} />
                       <AvatarFallback className="bg-primary/15 font-mono text-[11px] font-semibold text-primary">
                         {user.username.substring(0, 2).toUpperCase()}
                       </AvatarFallback>

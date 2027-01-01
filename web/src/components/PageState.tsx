@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -64,6 +65,28 @@ export function PageErrorState({
             </Button>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+interface EmptyStateProps {
+  icon?: ReactNode;
+  title: string;
+  description?: string;
+  actions?: ReactNode;
+}
+
+export function EmptyState({ icon, title, description, actions }: EmptyStateProps) {
+  return (
+    <div className="rounded-md border border-dashed border-border bg-card px-6 py-12 text-center">
+      {icon}
+      <p className="text-sm font-medium text-foreground">{title}</p>
+      {description && (
+        <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">{description}</p>
+      )}
+      {actions && (
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">{actions}</div>
       )}
     </div>
   );

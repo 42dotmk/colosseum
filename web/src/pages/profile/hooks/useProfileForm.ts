@@ -81,38 +81,26 @@ export const useProfileForm = () => {
 
     setIsSaving(true);
     try {
-      let savedUsername = user.username;
-      if (username.trim() !== user.username && typeof user.id === 'number') {
-        const response = await fetch(`${REST_URL}/users/${user.id}`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            ...authHeaders(),
-          },
-          body: JSON.stringify({
-            username: username.trim(),
-            email: user.email,
-          }),
-        });
+      const response = await fetch(`${REST_URL}/users/${user.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders(),
+        },
+        body: JSON.stringify({
+          // An older name can break a newer rule, which must not prevent a new picture
+          ...(username.trim() === user.username ? {} : { username: username.trim() }),
+          avatarUrl: avatarUrl.trim(),
+        }),
+      });
 
-        if (!response.ok) {
-          const errorPayload = await readJsonOr<{ error?: { message?: string }; message?: string }>(
-            response,
-            {},
-          );
-          throw new Error(
-            errorPayload.error?.message ?? errorPayload.message ?? 'Failed to update username',
-          );
-        }
-
-        const updated = await readJson<{ username?: string }>(response);
-        savedUsername = updated.username ?? username.trim();
+      if (!response.ok) {
+        const errorPayload = await readJsonOr<{ error?: { message?: string } }>(response, {});
+        throw new Error(errorPayload.error?.message ?? 'Please try again');
       }
 
-      updateUser({
-        username: savedUsername,
-        avatarUrl: avatarUrl.trim(),
-      });
+      const saved = await readJson<{ username: string; avatarUrl?: string | null }>(response);
+      updateUser({ username: saved.username, avatarUrl: saved.avatarUrl });
 
       toast({
         title: 'Profile updated',

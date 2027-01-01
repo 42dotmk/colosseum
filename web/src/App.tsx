@@ -9,11 +9,11 @@ import PageBoundary from '@/components/PageBoundary';
 
 const RegisterPage = lazy(() => import('@/pages/register/RegisterPage'));
 const LoginPage = lazy(() => import('@/pages/login/LoginPage'));
-const EventsPage = lazy(() => import('@/pages/EventsPage'));
+const EventsPage = lazy(() => import('@/pages/EventsPage/EventsPage'));
 const EventDetailPage = lazy(() => import('@/pages/EventDetail/EventDetailPage'));
 const ProfilePage = lazy(() => import('@/pages/profile/ProfilePage'));
 const CompetePage = lazy(() => import('@/pages/CompetePage/CompetePage'));
-const TrainingPage = lazy(() => import('@/pages/TrainingPage'));
+const TrainingPage = lazy(() => import('@/pages/TrainingPage/TrainingPage'));
 const TrainingLeaderboardPage = lazy(() => import('@/pages/TrainingLeaderboardPage'));
 const TutorialsPage = lazy(() => import('@/pages/TutorialsPage/TutorialsPage'));
 const TutorialDetailPage = lazy(() => import('@/pages/TutorialDetailPage/TutorialDetailPage'));
