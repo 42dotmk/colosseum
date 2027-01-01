@@ -23,6 +23,24 @@ test('only a clean run with the right output passes', () => {
   assert.equal(isResultPassed({ ok: false, stdout: '' }, ''), false);
 });
 
+test('only spaces nobody can see are ignored', () => {
+  const passes = (stdout) => isResultPassed({ ok: true, stdout }, '1 2\n\n 3\n');
+  assert.equal(passes('1 2 \r\n\t\n 3  \n\n'), true);
+  assert.equal(passes('1  2\n\n 3'), false);
+  assert.equal(passes('1 2\n\n3'), false);
+  assert.equal(passes('1 2\n 3'), false);
+  const pyramid = '  *\n ***';
+  assert.equal(isResultPassed({ ok: true, stdout: `\n${pyramid}\n` }, pyramid), true);
+  assert.equal(isResultPassed({ ok: true, stdout: '*\n ***' }, pyramid), false);
+  assert.equal(isResultPassed({ ok: true, stdout: ' \n\n' }, ''), true);
+});
+
+test('the interactor decides about an interactive problem', () => {
+  const metadata = { isInteractive: true };
+  assert.equal(isResultPassed({ ok: true, stdout: 'Accepted\n', metadata }, null), true);
+  assert.equal(isResultPassed({ ok: false, stdout: 'Wrong Answer\n', metadata }, null), false);
+});
+
 test('a second result does not change the first', async () => {
   let updates = 0;
   const strapi = {

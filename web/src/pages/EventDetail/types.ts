@@ -8,7 +8,7 @@ export interface Problem {
   interactorSource?: string;
   checkerSource?: string;
   leaderboardVisibilityMode?: 'public_only_live' | 'full_live';
-  testCases?: Array<{ hidden?: boolean; locked?: boolean }>;
+  testCases?: { hidden?: boolean; locked?: boolean }[];
   bestSubmission?: { score: number; maxScore: number } | null;
   solved?: boolean;
 }
@@ -47,7 +47,8 @@ export interface LeaderboardRow {
   };
   totalScore: number;
   solvedCount: number;
-  totalTime: number;
+  /** When the last submission that counts was sent, null without one. */
+  reachedAt: number | null;
 }
 
 export interface LeaderboardResponse {

@@ -4,9 +4,10 @@ import PublicTestCase from './PublicTestCase';
 
 type TestCasesTabProps = {
   publicTestCases: TestCase[];
+  isInteractiveProblem: boolean;
 };
 
-export default function TestCasesTab({ publicTestCases }: TestCasesTabProps) {
+export default function TestCasesTab({ publicTestCases, isInteractiveProblem }: TestCasesTabProps) {
   return (
     <TabsContent value="testcases" className="mt-0 h-full">
       <div className="space-y-3">
@@ -14,7 +15,12 @@ export default function TestCasesTab({ publicTestCases }: TestCasesTabProps) {
           <p className="text-sm text-muted-foreground">No public test cases available</p>
         ) : (
           publicTestCases.map((tc: TestCase, index: number) => (
-            <PublicTestCase key={tc.documentId} tc={tc} index={index} />
+            <PublicTestCase
+              key={tc.documentId}
+              tc={tc}
+              index={index}
+              isInteractiveProblem={isInteractiveProblem}
+            />
           ))
         )}
       </div>

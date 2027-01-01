@@ -76,6 +76,56 @@ test.describe('grading, practice mode and leaderboards', () => {
     expect(ranks.indexOf('student')).toBeLessThan(ranks.indexOf('alice'));
   });
 
+  test('of equal scores the first is ahead, whatever the CPU time and failed attempts at other problems', async () => {
+    const eventId = await world.liveEvent('ties', languageId);
+    const tests = [{ input: '1 2\n', output: '3\n4\n' }];
+    const solved = await world.problem({ title: 'solved', eventId, tests });
+    const failed = await world.problem({ title: 'failed', eventId, tests });
+    await world.register('student', eventId);
+    await world.register('alice', eventId);
+
+    // Needs much more CPU time, and has spaces at the end of a line
+    const slow =
+      '#include <cstdio>\nint main(){volatile long long x=0;for(long long i=0;i<300000000;i++)x=x+1;puts("3 ");puts("4");}';
+    const first = await submitAndWait(student.api, solved, languageId, slow);
+    expect(first.executions[0].passed).toBe(true);
+    const fast = '#include <cstdio>\nint main(){puts("3");puts("4");}';
+    await submitAndWait(alice.api, solved, languageId, fast);
+    await submitAndWait(student.api, failed, languageId, SOLUTIONS.sum);
+
+    const board = (await student.api.get(`/api/events/${eventId}/leaderboard`)).body;
+    expect(rowOf(board, 'student')).toMatchObject({ rank: 1, totalScore: 100 });
+    expect(rowOf(board, 'alice')).toMatchObject({ rank: 2, totalScore: 100 });
+  });
+
+  test('a failed attempt does not put anybody ahead of participants who registered earlier', async () => {
+    const eventId = await world.liveEvent('failed attempts', languageId);
+    const problemId = await world.problem({ title: 'Sum (failed)', eventId, tests: SUM_TESTS });
+    await world.register('student', eventId);
+    await world.register('alice', eventId);
+    await submitAndWait(alice.api, problemId, languageId, SOLUTIONS.compileError);
+
+    const board = (await student.api.get(`/api/events/${eventId}/leaderboard`)).body;
+    expect(rowOf(board, 'student')).toMatchObject({ rank: 1, totalScore: 0, reachedAt: null });
+    expect(rowOf(board, 'alice')).toMatchObject({ rank: 2, totalScore: 0, reachedAt: null });
+  });
+
+  test('a problem with more test data than fits into one message is judged', async () => {
+    const eventId = await world.liveEvent('large tests', languageId);
+    const problemId = await world.problem({
+      title: 'Sum (large)',
+      eventId,
+      tests: [1, 2, 3].map((n) => ({
+        input: `${n} 2\n${'7 '.repeat(3_000_000)}`,
+        output: `${n + 2}\n`,
+        hidden: true,
+      })),
+    });
+    await world.register('student', eventId);
+    const run = await submitAndWait(student.api, problemId, languageId, SOLUTIONS.sum);
+    expect(run.executions.map((e) => e.passed)).toEqual([true, true, true]);
+  });
+
   test('the best submission counts, and hidden tests count live when the problem says so', async () => {
     const eventId = await world.liveEvent('best submission', languageId);
     const [visibleOnly, allTests] = [

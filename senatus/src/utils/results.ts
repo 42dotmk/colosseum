@@ -6,7 +6,7 @@ export type ExecutionResult = {
   time?: number | null;
   /** Set by the executioner when the program ended cleanly within its limits. */
   ok?: boolean;
-  metadata?: { executionId?: string };
+  metadata?: { executionId?: string; isInteractive?: boolean };
 };
 
 // Enough to see what went wrong. Without a limit, one submission can store 4 MB for every test case
@@ -17,14 +17,23 @@ const shorten = (output = '') =>
     ? `${output.slice(0, MAX_STORED_OUTPUT)}\n... (the rest is not shown)`
     : output;
 
+/** Nobody can see spaces at the end of a line or empty lines around the output, so they do not matter. */
 const normalizeOutput = (value: unknown) =>
   String(value ?? '')
-    .replace(/\r\n/g, '\n')
-    .trim();
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .join('\n')
+    .trimEnd()
+    .replace(/^\n+/, '');
 
-/** Right output is not enough: a program that crashed or ran into a limit fails, whatever it printed before. */
+/**
+ * Right output is not enough: a program that crashed or ran into a limit fails, whatever it printed before.
+ * In an interactive problem the interactor decides, and the runtime only reports ok when it accepted.
+ */
 export const isResultPassed = (result: ExecutionResult, expectedOutput: unknown) =>
-  result.ok === true && normalizeOutput(result.stdout) === normalizeOutput(expectedOutput);
+  result.ok === true &&
+  (!!result.metadata?.isInteractive ||
+    normalizeOutput(result.stdout) === normalizeOutput(expectedOutput));
 
 /** The results in a message. None for a message that is not from an executioner: there is nothing to save. */
 export const parseResults = (message: string): ExecutionResult[] => {
@@ -48,7 +57,7 @@ const saveResult = async (strapi: StrapiInstance, executionId: string, result: E
   const existing = await executions.findOne({
     documentId: executionId,
     status: 'published',
-    populate: ['testCase'],
+    populate: { testCase: { fields: ['output'] } },
   });
   // Deleted meanwhile, or replaced because the submission was judged again
   if (!existing) return;

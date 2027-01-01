@@ -12,9 +12,10 @@ const INTERACTOR = fs.readFileSync(
   'utf8',
 );
 
-// "N secret": the interactor answers "Accepted" when the secret is found within floor(log2 N) + 1 guesses
+// "N secret": the interactor accepts when the secret is found within floor(log2 N) + 1 guesses. It decides alone, so the
+// expected output does not matter
 const TESTS = [
-  { input: '16\n9', output: 'Accepted', hidden: false, weight: 1 },
+  { input: '16\n9', output: '', hidden: false, weight: 1 },
   { input: '1000000\n1', output: 'Accepted', hidden: true, weight: 2 },
   { input: '1000000\n1000000', output: 'Accepted', hidden: true, weight: 2 },
   { input: '2\n2', output: 'Accepted', hidden: true, locked: true, weight: 3 },

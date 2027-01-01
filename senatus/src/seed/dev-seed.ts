@@ -227,14 +227,13 @@ const seedCourse = async (strapi: StrapiInstance, language: any, users: Record<s
           },
           status: 'published',
         });
-        // "N secret" -> the interactor answers "Accepted" when the secret is found within the query limit
+        // "N secret" -> the interactor accepts when the secret is found within the query limit
         const interactiveTests = ['16\n9', '1000\n42', '1000000\n1', '1000000\n1000000', '2\n2'];
         await Promise.all(
           interactiveTests.map((input, t) =>
             strapi.documents('api::test-case.test-case').create({
               data: {
                 input,
-                output: 'Accepted',
                 hidden: t >= 1,
                 locked: t >= 3,
                 weight: t + 1,

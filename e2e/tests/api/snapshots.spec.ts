@@ -82,6 +82,42 @@ test.describe('problem snapshots', () => {
     expect(again.body.data.points).not.toBe(999);
   });
 
+  test('changes that are only saved as a draft are not copied', async () => {
+    const original = await world.problem({
+      title: 'Snapshot e2e draft',
+      description: 'published',
+      tests: SUM_TESTS,
+    });
+    await world.admin.put(`/api/problems/${original}?status=draft`, {
+      data: { description: 'unfinished' },
+    });
+    const { data: testCases } = (
+      await world.admin.get(`/api/test-cases?filters[problem][documentId][$eq]=${original}`)
+    ).body as { data: { documentId: string }[] };
+    await world.admin.put(`/api/test-cases/${testCases[0].documentId}?status=draft`, {
+      data: { output: 'unfinished' },
+    });
+    const eventId = await world.event({
+      title: 'snapshot-draft',
+      start: Date.now() + 86_400_000,
+      end: Date.now() + 2 * 86_400_000,
+      problems: [original],
+    });
+    const copies = (
+      await world.admin.get(
+        `/api/problems?filters[event][documentId][$eq]=${eventId}&populate[testCases]=true`,
+      )
+    ).body.data as ProblemRow[];
+    expect(copies).toHaveLength(1);
+    expect(copies[0].description).toBe('published');
+    expect(copies[0].testCases.map(({ output }) => output).sort()).toEqual(
+      SUM_TESTS.map(({ output }) => output).sort(),
+    );
+    // The organizer's unfinished text is still there
+    const draft = await world.admin.get(`/api/problems/${original}?status=draft`);
+    expect(draft.body.data.description).toBe('unfinished');
+  });
+
   test('the same original can back two events independently', async () => {
     const original = await world.problem({ title: 'Snapshot e2e shared', tests: SUM_TESTS });
     const first = await world.event({

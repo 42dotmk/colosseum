@@ -1,4 +1,5 @@
 import { TableCell, TableRow } from '@/components/ui/table';
+import { formatElapsed } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
 type LeaderboardRowProps = {
@@ -9,11 +10,12 @@ type LeaderboardRowProps = {
     };
     solvedCount: number;
     totalScore: number;
-    totalTime: number;
+    reachedAt: number | null;
   };
+  eventStart: string | undefined;
 };
 
-export default function LeaderboardRow({ row }: LeaderboardRowProps) {
+export default function LeaderboardRow({ row, eventStart }: LeaderboardRowProps) {
   return (
     <TableRow className="border-border transition-colors duration-140 hover:bg-elevated">
       <TableCell
@@ -30,7 +32,9 @@ export default function LeaderboardRow({ row }: LeaderboardRowProps) {
         {row.totalScore.toFixed(2)}
       </TableCell>
       <TableCell className="text-center font-mono tabular-nums">
-        {row.totalTime.toFixed(2)}
+        {row.reachedAt !== null && eventStart
+          ? formatElapsed(row.reachedAt - new Date(eventStart).getTime())
+          : '–'}
       </TableCell>
     </TableRow>
   );
