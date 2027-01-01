@@ -83,7 +83,12 @@ function createController() {
         if (name.endsWith('/submission-limits')) {
           return { getWaitReason: async () => null, isSourceTooLong: () => false };
         }
-        if (name.endsWith('/supported-languages')) return { findSupportedLanguages: () => [] };
+        if (name.endsWith('/supported-languages')) {
+          return {
+            findSupportedLanguages: () => [],
+            isSqlLanguage: (language) => language.codeName === 'sql',
+          };
+        }
         if (name.endsWith('/event-access')) return { canSeeEvent: async () => true };
         if (name.startsWith('../../../utils/') || name === '@colosseum/queue') return {};
         throw new Error(`Unexpected import: ${name}`);

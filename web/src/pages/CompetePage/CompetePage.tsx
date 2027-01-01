@@ -161,12 +161,10 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
         const languagesData = await readJson<{ data?: Language[] } | Language[]>(languagesRes);
         const loadedProblem = unwrapData(problemData);
         const supportedLanguages = loadedProblem.supportedLanguages ?? [];
-        const loadedLanguages = unwrapList(languagesData).filter(
-          (language) =>
-            (supportedLanguages.length === 0 ||
-              supportedLanguages.some(({ documentId }) => documentId === language.documentId)) &&
-            // A query cannot talk to an interactor
-            !(loadedProblem.isInteractive && language.codeName === 'sql'),
+        const loadedLanguages = unwrapList(languagesData).filter((language) =>
+          supportedLanguages.length > 0
+            ? supportedLanguages.some(({ documentId }) => documentId === language.documentId)
+            : language.codeName !== 'sql',
         );
 
         setProblem(loadedProblem);

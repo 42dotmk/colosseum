@@ -71,7 +71,7 @@ sets are described in `runtimes/shared/entrypoint.sh`), and add it to `execution
 - Output is right when it equals the expected output. Spaces at the end of a line and empty lines around the output do not matter.
 - In an interactive problem the interactor decides with its exit code (0: accepted), so its test cases need no output.
 - A problem can list the languages it can be solved in (`supportedLanguages`). Without them, those of its contest apply, and
-  all languages when the contest lists none either.
+  all standard (non-SQL) languages when the contest lists none either.
 - Every test case gives points by its `weight`. Test cases with the same `group` give their points only together: when one of
   them fails, all do. Use it for YES/NO problems, where always printing YES would pass half of the tests. The leaderboard
   follows a changed group at once. During the contest it only counts the visible test cases, also within a group, unless
@@ -86,9 +86,10 @@ sets are described in `runtimes/shared/entrypoint.sh`), and add it to `execution
 
 ### SQL problems
 
-The participant writes a query and the judge runs it in SQLite. Create a language with the code name `sql` and list only that
-one in the `supportedLanguages` of every SQL problem. The list of a problem replaces the one of its contest, so list only the
-languages of the other problems in the contest. A contest without a list would offer SQL for those as well.
+The participant writes a query and the judge runs it in SQLite. Every problem is either SQL-only or a standard problem
+(never both): standard problems never offer SQL, even in contests with no language list or contests that also list SQL.
+To make a problem SQL-only, create a language with the code name `sql` and select `sql` in `supportedLanguages` on the
+problem (or put only `sql` on an SQL-only contest).
 
 - The input of a test case creates the tables: `CREATE TABLE` and `INSERT` statements. Participants see it for visible test cases.
 - The expected output has one line for each row, with `|` between the columns: `1|Ana|900.5`. An empty value (`NULL`) is `NULL`,

@@ -182,20 +182,64 @@ test.describe('submission rules, zero-point problems and unpublished changes', (
     expect(body.data.supportedLanguages).toMatchObject([{ documentId: languageId }]);
   });
 
-  test('SQL cannot be chosen for an interactive problem', async () => {
+  test('a problem is either SQL-only or standard, never both', async () => {
     const sql = await world.language({
       name: 'SQL (e2e)',
       codeName: 'sql',
       entrypoint: 'main.sql',
     });
-    const eventId = await world.liveEvent('interactive sql');
-    await world.register('student', eventId);
-    const create = (title: string, interactive?: { interactorSource: string }) =>
-      world.problem({ title, eventId, tests: SUM_TESTS, interactive });
-    const interactive = await create('interactive', { interactorSource: 'int main() {}' });
+    const openEvent = await world.liveEvent('mixed open');
+    const mixedEvent = await world.liveEvent('mixed list', [languageId, sql]);
+    const sqlEvent = await world.liveEvent('sql only', [sql]);
+    for (const id of [openEvent, mixedEvent, sqlEvent]) {
+      await world.register('student', id);
+    }
+
+    const ordinaryOpen = await world.problem({
+      title: 'ordinary open',
+      eventId: openEvent,
+      tests: SUM_TESTS,
+    });
+    expect((await createSubmission(ordinaryOpen, sql)).status).toBe(400);
+    expect((await createSubmission(ordinaryOpen)).status).toBe(200);
+
+    const ordinaryMixed = await world.problem({
+      title: 'ordinary mixed',
+      eventId: mixedEvent,
+      tests: SUM_TESTS,
+    });
+    expect((await createSubmission(ordinaryMixed, sql)).status).toBe(400);
+    expect((await createSubmission(ordinaryMixed)).status).toBe(200);
+
+    const sqlProblem = await world.problem({
+      title: 'sql problem',
+      eventId: openEvent,
+      tests: SUM_TESTS,
+      languages: [sql, languageId],
+    });
+    expect(
+      (await student.api.get(`/api/problems/${sqlProblem}`)).body.data.supportedLanguages,
+    ).toMatchObject([{ documentId: sql }]);
+    expect((await createSubmission(sqlProblem, sql)).status).toBe(200);
+    expect((await createSubmission(sqlProblem)).status).toBe(400);
+
+    const inheritedSql = await world.problem({
+      title: 'inherited sql',
+      eventId: sqlEvent,
+      tests: SUM_TESTS,
+    });
+    expect((await createSubmission(inheritedSql, sql)).status).toBe(200);
+    expect((await createSubmission(inheritedSql)).status).toBe(400);
+
+    const interactive = await world.problem({
+      title: 'interactive',
+      eventId: openEvent,
+      tests: SUM_TESTS,
+      languages: [sql],
+      interactive: { interactorSource: 'int main() {}' },
+    });
     expect((await createSubmission(interactive, sql)).status).toBe(400);
     expect((await createSubmission(interactive)).status).toBe(200);
-    expect((await createSubmission(await create('ordinary'), sql)).status).toBe(200);
   });
 
   test('only the languages of the event are accepted', async () => {

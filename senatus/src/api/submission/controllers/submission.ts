@@ -20,7 +20,7 @@ import {
   QueueUnavailableError,
   releaseSubmission,
 } from '../../../utils/judge';
-import { findSupportedLanguages } from '../../../utils/supported-languages';
+import { findSupportedLanguages, isSqlLanguage } from '../../../utils/supported-languages';
 import { withLock } from '../../../utils/lock';
 import { SCORED_TEST_CASE } from '../../../utils/scored-submissions';
 import { calculateSubmissionScore } from '../../../utils/scoring';
@@ -234,11 +234,8 @@ const findSubmissionLanguage = async (strapi: StrapiInstance, requested: unknown
       : { $or: [{ codeName: value }, { documentId: value }] },
   });
   const supported = findSupportedLanguages(problem).map(({ documentId }) => documentId);
-  return matches.find(
-    (language) =>
-      (supported.length === 0 || supported.includes(language.documentId)) &&
-      // A query cannot talk to an interactor
-      !(problem.isInteractive && language.codeName === 'sql'),
+  return matches.find((language) =>
+    supported.length > 0 ? supported.includes(language.documentId) : !isSqlLanguage(language),
   );
 };
 
