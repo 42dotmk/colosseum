@@ -179,6 +179,7 @@ own folder, so one that fails does not damage the earlier ones:
 backup=backups/$(date +%F-%H%M)
 mkdir -p "$backup"
 docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$backup/colosseum.dump"
+docker compose exec -T db pg_restore -f /dev/null < "$backup/colosseum.dump" # complains if the file is not complete
 docker compose cp senatus:/app/senatus/public/uploads/. "$backup/uploads"
 ```
 
@@ -205,7 +206,7 @@ The executioner downloads the images of the languages again when it needs newer 
 fixes as well, run `bash executioner/runtimes/languages/pull.sh` from a copy of the repository.
 
 A new major version of PostgreSQL does not start with the data of the old one. Before such an update, make a backup and check
-that `colosseum.dump` is not empty. Then delete the old database, and restore the backup as above:
+that none of its commands showed an error. Then delete the old database, and restore the backup as above:
 
 ```bash
 docker compose down
