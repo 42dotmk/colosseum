@@ -100,15 +100,24 @@ try {
 }
 
 const PORT = Number(process.env.PORT) || 3030;
+// Reachable from this computer only, unless it runs in its container
+const HOST = process.env.LSP_HOST || '127.0.0.1';
 // Limits for a proxy that strangers can reach. The defaults suit a developer's machine.
 const MAX_CONNECTIONS = Number(process.env.LSP_MAX_CONNECTIONS) || 0; // 0: no limit
 const IDLE_TIMEOUT_MS = Number(process.env.LSP_IDLE_TIMEOUT_MS) || 0; // 0: never
 const MAX_MESSAGE_BYTES = Number(process.env.LSP_MAX_MESSAGE_BYTES) || 1024 * 1024;
-// Comma-separated origins (https://example.com) that may connect. Empty: any origin.
+// Comma-separated origins (https://example.com) that may connect. Empty: any origin in the container, but on a
+// developer's machine only pages from that machine: other websites could read files through clangd.
 const ALLOWED_ORIGINS = (process.env.LSP_ALLOWED_ORIGINS ?? '')
   .split(',')
   .map((origin) => origin.trim())
   .filter(Boolean);
+
+const isAllowedOrigin = (origin?: string) => {
+  if (ALLOWED_ORIGINS.length > 0) return ALLOWED_ORIGINS.includes(origin ?? '');
+  // Only browsers send an origin
+  return HOST === '0.0.0.0' || !origin || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+};
 
 const server = http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/plain' });
@@ -119,7 +128,7 @@ const wss = new WebSocketServer({
   server,
   maxPayload: MAX_MESSAGE_BYTES,
   verifyClient: ({ origin }, done) => {
-    if (ALLOWED_ORIGINS.length > 0 && !ALLOWED_ORIGINS.includes(origin)) {
+    if (!isAllowedOrigin(origin)) {
       done(false, 403, 'Origin not allowed');
     } else if (MAX_CONNECTIONS > 0 && wss.clients.size >= MAX_CONNECTIONS) {
       done(false, 503, 'Too many connections');
@@ -367,7 +376,7 @@ wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
   });
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, HOST, () => {
   console.log(`[lsp-proxy] Listening on http://localhost:${PORT}`);
   console.log(`[lsp-proxy] WebSocket endpoint: ws://localhost:${PORT}`);
 });

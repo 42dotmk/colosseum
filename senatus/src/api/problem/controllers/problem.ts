@@ -4,7 +4,11 @@
 
 import { factories } from '@strapi/strapi';
 import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
-import { getPlayableEventIds, readableProblemScope } from '../../../utils/event-access';
+import {
+  canSeeEvent,
+  getPlayableEventIds,
+  readableProblemScope,
+} from '../../../utils/event-access';
 import { findParticipantPage } from '../../../utils/participant-query';
 import { eventSummaryView, languageView, problemView } from '../../../utils/participant-view';
 
@@ -45,7 +49,7 @@ export default factories.createCoreController('api::problem.problem', ({ strapi 
       filterable: ['documentId', 'title', 'event.documentId'],
       sortable: ['createdAt', 'title', 'points'],
       defaultSort: 'createdAt:asc',
-      scope: readableProblemScope(await getPlayableEventIds(strapi, user)),
+      scope: await readableProblemScope(strapi, user),
       populate: POPULATE,
     });
     return { data: rows.map(toResponse), meta };
@@ -74,6 +78,10 @@ export default factories.createCoreController('api::problem.problem', ({ strapi 
     const event = problem.event;
     if (!event?.documentId) {
       return ctx.forbidden('Problem is not available for competition');
+    }
+
+    if (!(await canSeeEvent(strapi, event, user))) {
+      return ctx.notFound('Problem not found');
     }
 
     const now = Date.now();

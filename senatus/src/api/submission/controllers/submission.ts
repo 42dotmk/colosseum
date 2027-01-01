@@ -9,7 +9,7 @@ import {
   normalizeComparableIdentifiers,
 } from '../../../utils/event-registration';
 import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
-import { isRegistered } from '../../../utils/event-access';
+import { canSeeEvent, isRegistered } from '../../../utils/event-access';
 import { findParticipantPage } from '../../../utils/participant-query';
 import { submissionView } from '../../../utils/participant-view';
 import {
@@ -21,6 +21,7 @@ import {
   releaseSubmission,
 } from '../../../utils/judge';
 import { withLock } from '../../../utils/lock';
+import { SCORED_TEST_CASE } from '../../../utils/scored-submissions';
 import { calculateSubmissionScore } from '../../../utils/scoring';
 import { getWaitReason, isSourceTooLong, MAX_SOURCE_KB } from '../../../utils/submission-limits';
 
@@ -162,8 +163,32 @@ const isEventEnded = (event: any) => {
 const SUBMISSION_POPULATE = {
   language: true,
   event: true,
-  problem: { populate: { testCases: true, event: true } },
-  executions: { populate: { testCase: true } },
+  problem: { populate: { testCases: SCORED_TEST_CASE, event: true } },
+  executions: { populate: { testCase: SCORED_TEST_CASE } },
+};
+
+/**
+ * Adds the input and output of the test cases that participants may read. Loaded once instead of for every execution,
+ * and never for hidden ones: together they can be many megabytes.
+ */
+const withVisibleTestCases = async (strapi: StrapiInstance, submissions: any[]) => {
+  const executions = submissions.flatMap((submission) => submission.executions ?? []);
+  const visibleIds = new Set(
+    executions
+      .filter(({ testCase }) => testCase && !testCase.hidden && !testCase.locked)
+      .map(({ testCase }) => testCase.documentId as string),
+  );
+  if (visibleIds.size === 0) return submissions;
+
+  const testCases = await strapi.documents('api::test-case.test-case').findMany({
+    status: 'published',
+    filters: { documentId: { $in: [...visibleIds] } },
+  });
+  const byId = new Map(testCases.map((testCase) => [testCase.documentId, testCase]));
+  for (const execution of executions) {
+    execution.testCase = byId.get(execution.testCase?.documentId) ?? execution.testCase;
+  }
+  return submissions;
 };
 
 const toResponse = (submission: any) => {
@@ -234,7 +259,7 @@ export default factories.createCoreController('api::submission.submission', ({ s
       scope: { user: { documentId: user.documentId } },
       populate: SUBMISSION_POPULATE,
     });
-    return { data: rows.map(toResponse), meta };
+    return { data: (await withVisibleTestCases(strapi, rows)).map(toResponse), meta };
   },
 
   async findOne(ctx) {
@@ -252,9 +277,11 @@ export default factories.createCoreController('api::submission.submission', ({ s
       populate: SUBMISSION_POPULATE,
       status: 'published',
     } as any);
-    return submission
-      ? { data: toResponse(submission), meta: {} }
-      : ctx.notFound('Submission not found');
+    if (!submission) {
+      return ctx.notFound('Submission not found');
+    }
+    await withVisibleTestCases(strapi, [submission]);
+    return { data: toResponse(submission), meta: {} };
   },
 
   async update(ctx) {
@@ -307,7 +334,11 @@ export default factories.createCoreController('api::submission.submission', ({ s
       populate: { event: { populate: { supportedLanguages: true } } },
     });
 
-    if (!problem?.event?.documentId) {
+    // The same answer for both, or it would tell that a hidden problem exists
+    if (!problem || (problem.event && !(await canSeeEvent(strapi, problem.event as any, user)))) {
+      return ctx.notFound('Problem not found');
+    }
+    if (!problem.event) {
       return ctx.badRequest('Problem is not linked to an event');
     }
 
@@ -422,6 +453,9 @@ export default factories.createCoreController('api::submission.submission', ({ s
 
     if (!problem) {
       return ctx.badRequest('Problem not found for this submission');
+    }
+    if (problem.event && !(await canSeeEvent(strapi, problem.event as any, user))) {
+      return ctx.notFound('Problem not found');
     }
 
     if (!submission.language) {

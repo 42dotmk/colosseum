@@ -13,7 +13,6 @@ import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
 import {
   canSeeEvent,
   getPlayableEventIds,
-  getRegisteredEventIds,
   isRegistered,
   visibleEventScope,
 } from '../../../utils/event-access';
@@ -21,39 +20,19 @@ import { withLock } from '../../../utils/lock';
 import { findParticipantPage } from '../../../utils/participant-query';
 import { eventView, problemSummaryView } from '../../../utils/participant-view';
 import {
+  findScoredSubmissions,
+  loadScoredSubmissions,
+  SCORED_TEST_CASE,
+} from '../../../utils/scored-submissions';
+import {
   calculateSubmissionScore,
   calculateProblemSubmissionStats,
   getProblemPoints,
   round2,
   shouldUseTestCaseInLiveScore,
-  type ExecutionLike,
   type LeaderboardVisibilityMode,
   type ProblemLike,
-  type TestCaseLike,
 } from '../../../utils/scoring';
-
-type SubmissionLike = {
-  documentId: string;
-  createdAt?: string;
-  metadata?: {
-    mode?: string;
-  };
-  user?: {
-    documentId: string;
-    username?: string;
-    email?: string;
-  };
-  problem?: ProblemLike;
-  executions?: ExecutionLike[];
-  event?: {
-    documentId: string;
-  };
-};
-
-export type TrainingProblemLike = {
-  documentId: string;
-  testCases?: TestCaseLike[];
-};
 
 type EventRegistrationLike = {
   documentId: string;
@@ -85,10 +64,6 @@ const getEventRegistrations = async (strapi: StrapiInstance, eventDocumentId: st
       },
     },
     populate: ['user'],
-    pagination: {
-      page: 1,
-      pageSize: 10000,
-    },
   })) as EventRegistrationLike[];
 
 const hasEventStarted = (event: EventLike, nowMs = Date.now()) => {
@@ -124,54 +99,6 @@ const toEventResponse = (event: EventLike, isPlayable: boolean) => {
   };
 };
 
-/**
- * Submissions with only what a leaderboard needs, oldest first. Leaving out source code, output and test data matters:
- * a contest easily has 20,000 executions.
- */
-const loadScoredSubmissions = async (
-  strapi: StrapiInstance,
-  filters: Record<string, unknown>,
-  status: 'draft' | 'published',
-) =>
-  (await strapi.documents('api::submission.submission').findMany({
-    status,
-    filters,
-    fields: ['createdAt', 'metadata'],
-    populate: {
-      user: { fields: ['username'] },
-      problem: { fields: ['documentId'] },
-      executions: {
-        fields: ['processed', 'passed', 'executionTime'],
-        populate: { testCase: { fields: ['documentId'] } },
-      },
-    },
-    sort: 'createdAt:asc',
-  })) as SubmissionLike[];
-
-const loading = new Map<string, Promise<SubmissionLike[]>>();
-
-/** Participants who open the same leaderboard at the same moment share one query. Nothing is kept afterwards. */
-const findScoredSubmissions = (
-  strapi: StrapiInstance,
-  filters: Record<string, unknown>,
-  status: 'draft' | 'published' = 'draft',
-) => {
-  const key = JSON.stringify([filters, status]);
-  const running = loading.get(key);
-  if (running) return running;
-
-  const submissions = loadScoredSubmissions(strapi, filters, status).finally(() =>
-    loading.delete(key),
-  );
-  loading.set(key, submissions);
-  return submissions;
-};
-
-/** What scores depend on, without the inputs and outputs: those can be megabytes. */
-const SCORED_TEST_CASE: { fields: ('documentId' | 'hidden' | 'locked' | 'weight')[] } = {
-  fields: ['documentId', 'hidden', 'locked', 'weight'],
-};
-
 const EVENT_POPULATE = { problems: true, supportedLanguages: true };
 
 export default factories.createCoreController('api::event.event', ({ strapi }) => ({
@@ -186,13 +113,12 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       return ctx.unauthorized('Authentication required');
     }
 
-    const registeredEventIds = await getRegisteredEventIds(strapi, user);
     const playableEventIds = await getPlayableEventIds(strapi, user);
     const { rows, meta } = await findParticipantPage(strapi, ctx, 'api::event.event', {
       filterable: ['documentId', 'title', 'start', 'end'],
       sortable: ['start', 'end', 'title', 'createdAt'],
       defaultSort: 'createdAt:asc',
-      scope: await visibleEventScope(strapi, user, registeredEventIds),
+      scope: await visibleEventScope(strapi, user),
       populate: EVENT_POPULATE,
     });
     return {
@@ -268,7 +194,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       status: 'published',
     })) as EventLike | null;
 
-    if (!event) {
+    if (!event || !(await canSeeEvent(strapi, event, user))) {
       return ctx.notFound('Event not found');
     }
 
@@ -326,7 +252,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       status: 'published',
     })) as EventLike | null;
 
-    if (!event) {
+    if (!event || !(await canSeeEvent(strapi, event, user))) {
       return ctx.notFound('Event not found');
     }
 
@@ -391,13 +317,11 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
           },
         },
       },
-      pagination: {
-        page: 1,
-        pageSize: 10000,
-      },
     });
 
-    const trainingProblems = ((endedEvents || []) as any[])
+    // The same ranking for everybody, so without the contests that only some can see
+    const trainingProblems = (endedEvents as any[])
+      .filter((event) => event.registrationMode !== 'invite_only')
       .flatMap((event) => event.problems || [])
       .filter((problem: any) => !!problem?.documentId) as ProblemLike[];
 

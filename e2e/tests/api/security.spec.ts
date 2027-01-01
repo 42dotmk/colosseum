@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import {
   ExecutionRow,
+  ProblemRow,
   STRAPI,
   TestCaseRow,
   USERS,
@@ -142,7 +143,7 @@ test.describe('security, least privilege and multi-user isolation', () => {
       expect(res.body?.data ?? []).toHaveLength(0);
       expect((await alice.api.get('/api/executions')).status).toBe(403); // submission filter is mandatory
       expect([403, 404]).toContain(
-        (await alice.api.get(`/api/submissions/submit?id=${studentSubmissionId}`)).status,
+        (await alice.api.post(`/api/submissions/submit?id=${studentSubmissionId}`)).status,
       );
     });
 
@@ -171,6 +172,104 @@ test.describe('security, least privilege and multi-user isolation', () => {
       expect(list.body?.data ?? []).toHaveLength(0);
       const attempt = await submitAndWait(mallory.api, problemId, languageId, SOLUTIONS.sum);
       expect(attempt.createStatus).toBe(403);
+    });
+
+    test('an invite-only event does not exist for others, also when it is over', async () => {
+      const ended = await world.endedEvent('invited and over', languageId);
+      await world.admin.put(`/api/events/${ended}?status=published`, {
+        data: { registrationMode: 'invite_only', allowedRegistrationUsers: USERS.student.email },
+      });
+      const secret = await world.problem({ title: 'Invited', eventId: ended, tests: SUM_TESTS });
+      const open = await world.endedEvent('open and over', languageId);
+      const empty = await world.problem({ title: 'No tests', eventId: open });
+      const practice = (api: typeof alice.api, problem = secret) =>
+        api.post('/api/submissions', {
+          data: { problem, language: languageId, code: SOLUTIONS.sum, mode: 'practice' },
+        });
+      const board = async (api: typeof alice.api) =>
+        (await api.get('/api/events/training-leaderboard')).body.totals.problems as number;
+      const training = async (api: typeof alice.api) =>
+        (await api.get('/api/training')).body.map((p: ProblemRow) => p.documentId) as string[];
+
+      expect((await alice.api.get(`/api/events/${ended}/registration-status`)).status).toBe(404);
+      expect((await alice.api.post(`/api/events/${ended}/register`)).status).toBe(404);
+      expect((await alice.api.get(`/api/problems/${secret}`)).status).toBe(404);
+      const list = `/api/problems?filters[documentId][$eq]=${secret}`;
+      expect((await alice.api.get(list)).body.data).toHaveLength(0);
+      const tests = `/api/test-cases?filters[problem][documentId][$eq]=${secret}`;
+      expect((await alice.api.get(tests)).body.data).toHaveLength(0);
+      const refused = await practice(alice.api);
+      const missing = await practice(alice.api, 'doesnotexist');
+      expect(refused.status).toBe(404);
+      expect(missing).toMatchObject({ status: 404, body: refused.body });
+      expect(await training(alice.api)).not.toContain(secret);
+
+      // Invited participants can practice. A problem without tests cannot be solved by anybody
+      expect((await student.api.get(`/api/problems/${secret}`)).status).toBe(200);
+      expect((await practice(student.api)).status).toBe(200);
+      const mine = await training(student.api);
+      expect(mine).toContain(secret);
+      expect(mine).not.toContain(empty);
+
+      // Everybody gets the same ranking, without it. Saved code is not judged for somebody who lost access
+      const ranked = await board(student.api);
+      expect(await board(alice.api)).toBe(ranked);
+      const setMode = (registrationMode: string) =>
+        world.admin.put(`/api/events/${ended}?status=published`, { data: { registrationMode } });
+      await setMode('open');
+      expect(await board(alice.api)).toBe(ranked + 1);
+      const saved = (await practice(alice.api)).body.data.documentId as string;
+      await setMode('invite_only');
+      expect((await alice.api.post(`/api/submissions/submit?id=${saved}`)).status).toBe(404);
+    });
+
+    test('a participant can have five questions without an answer', async () => {
+      const qa = await world.liveEvent('questions', languageId);
+      await world.register('student', qa);
+      const ask = () =>
+        student.api.post(`/api/events/${qa}/questions`, { data: { question: 'Limits (e2e)?' } });
+      const statuses = (await Promise.all(Array.from({ length: 8 }, ask))).map((r) => r.status);
+      expect(statuses.sort()).toEqual([200, 200, 200, 200, 200, 429, 429, 429]);
+
+      const asked = (
+        await world.admin.get(`/api/event-questions?filters[event][documentId][$eq]=${qa}`)
+      ).body.data as { documentId: string }[];
+      await world.admin.put(`/api/event-questions/${asked[0].documentId}`, {
+        data: { answer: 'Yes' },
+      });
+      expect((await ask()).status).toBe(200);
+      const all = await world.admin.get(
+        `/api/event-questions?filters[event][documentId][$eq]=${qa}`,
+      );
+      for (const { documentId } of all.body.data) {
+        await world.admin.del(`/api/event-questions/${documentId}`);
+      }
+    });
+
+    test('a username that looks like that of someone else is refused', async () => {
+      const anon = await anonymous();
+      const n = Date.now();
+      const register = (username: string, i: number) =>
+        anon.post('/api/auth/local/register', {
+          username,
+          email: `e2e-${n}-${i}@example.com`,
+          password: 'Passw0rd!',
+        });
+      for (const [i, name] of ['STUDENT', 'student ', 'stu\u200bdent', 'ｓtudent'].entries()) {
+        expect((await register(name, i)).status, JSON.stringify(name)).toBe(400);
+      }
+      for (const username of ['Student', 'ali\u200bce']) {
+        const renamed = await alice.api.put(`/api/users/${alice.id}`, { username });
+        expect(renamed.status, username).toBe(400);
+      }
+
+      // Two at once
+      const name = `E2e ${n}`;
+      const both = await Promise.all([register(name, 10), register(name.toLowerCase(), 11)]);
+      expect(both.map((r) => r.status).sort()).toEqual([200, 400]);
+      const user = both.find((r) => r.status === 200)!.body.user;
+      expect(user.username.toLowerCase()).toBe(name.toLowerCase());
+      await world.admin.del(`/api/users/${user.id}`);
     });
 
     test('a registered user taken off the invite list cannot open or list the problems', async () => {

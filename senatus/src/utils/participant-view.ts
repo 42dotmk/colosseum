@@ -120,14 +120,8 @@ export const submissionView = (submission: any, score: { score: number; maxScore
 });
 
 /** Tutorials are public: they must not tell about contests that are still to come or for invited participants only. */
-const isOpenToEveryone = (event: any) => {
-  const now = new Date();
-  return (
-    !!event &&
-    new Date(event.start) <= now &&
-    (event.registrationMode !== 'invite_only' || new Date(event.end) <= now)
-  );
-};
+const isOpenToEveryone = (event: any) =>
+  !!event && new Date(event.start) <= new Date() && event.registrationMode !== 'invite_only';
 
 export const tutorialView = (tutorial: any) => ({
   ...pick(tutorial, [

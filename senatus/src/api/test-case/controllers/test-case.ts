@@ -7,20 +7,13 @@
 
 import { factories } from '@strapi/strapi';
 import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
-import {
-  getPlayableEventIds,
-  readableProblemScope,
-  UNLOCKED_TEST_CASE,
-} from '../../../utils/event-access';
+import { readableProblemScope, UNLOCKED_TEST_CASE } from '../../../utils/event-access';
 import { findParticipantPage } from '../../../utils/participant-query';
 import { testCaseView } from '../../../utils/participant-view';
 import type { StrapiInstance, UserIdentity } from '../../../utils/types';
 
 const readableTestCaseScope = async (strapi: StrapiInstance, user: UserIdentity) => ({
-  $and: [
-    UNLOCKED_TEST_CASE,
-    { problem: readableProblemScope(await getPlayableEventIds(strapi, user)) },
-  ],
+  $and: [UNLOCKED_TEST_CASE, { problem: await readableProblemScope(strapi, user) }],
 });
 
 export default factories.createCoreController('api::test-case.test-case', ({ strapi }) => ({

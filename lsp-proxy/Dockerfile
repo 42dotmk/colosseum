@@ -11,7 +11,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --no-audit --no-fund
 
 COPY server.ts ./
 
-ENV NODE_ENV=production
+ENV NODE_ENV=production LSP_HOST=0.0.0.0
 
 USER node
 

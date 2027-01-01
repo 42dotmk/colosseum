@@ -8,63 +8,57 @@ import { syncParticipantPermissions } from './utils/participant-permissions';
 
 let disconnectRabbit: (() => Promise<void>) | undefined;
 
-const ensureDefaultTutorialExists = async (strapi: StrapiInstance) => {
-  const existing = await strapi.documents('api::tutorial.tutorial').findMany({
-    filters: {
-      title: {
-        $eq: "What's Colosseum",
-      },
-    },
-    pagination: {
-      page: 1,
-      pageSize: 1,
-    },
-  });
+const DEFAULT_TUTORIAL = {
+  data: {
+    title: "What's Colosseum",
+    readTimeMinutes: 4,
+    thumbnailUrl:
+      'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80',
+    summary:
+      'A quick walkthrough of what Colosseum is, who it is for, and how to use it effectively.',
+    content: [
+      "# What's Colosseum?",
+      '',
+      'Colosseum is a competitive programming and practice platform designed for events, training, and learning.',
+      '',
+      '## Why Colosseum exists',
+      '',
+      '- Organize coding competitions with clear scoring and leaderboards.',
+      '- Practice on past event problems in a dedicated training mode.',
+      '- Learn from tutorials and explanations to improve problem-solving skills.',
+      '',
+      '## Core features',
+      '',
+      '- **Events**: Time-bounded contests with curated tasks.',
+      '- **Practice**: Solve archived problems at your own pace.',
+      '- **Leaderboards**: Track progress and compare performance.',
+      '- **Q&A**: Ask and read clarifications during events.',
+      '',
+      '## How to get started',
+      '',
+      '1. Register for an event or open the training section.',
+      '2. Pick a problem and submit your solution.',
+      '3. Review verdicts, iterate, and improve.',
+      '',
+      'Colosseum is built to support both beginners and experienced participants with a clean workflow from learning to competing.',
+    ].join('\n'),
+  },
+  status: 'published' as const,
+};
 
-  if (Array.isArray(existing) && existing.length > 0) {
-    return;
+/** Once per database: organizers can change or delete it, and it must not come back. */
+const createDefaultTutorial = async (strapi: StrapiInstance) => {
+  const created = strapi.store({
+    type: 'core',
+    name: 'colosseum',
+    key: 'default_tutorial_created',
+  });
+  if (await created.get()) return;
+  // Databases from before this was remembered have it already
+  if ((await strapi.documents('api::tutorial.tutorial').count({})) === 0) {
+    await strapi.documents('api::tutorial.tutorial').create(DEFAULT_TUTORIAL);
   }
-
-  const now = new Date();
-
-  await strapi.documents('api::tutorial.tutorial').create({
-    data: {
-      title: "What's Colosseum",
-      readTimeMinutes: 4,
-      thumbnailUrl:
-        'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80',
-      summary:
-        'A quick walkthrough of what Colosseum is, who it is for, and how to use it effectively.',
-      content: [
-        "# What's Colosseum?",
-        '',
-        'Colosseum is a competitive programming and practice platform designed for events, training, and learning.',
-        '',
-        '## Why Colosseum exists',
-        '',
-        '- Organize coding competitions with clear scoring and leaderboards.',
-        '- Practice on past event problems in a dedicated training mode.',
-        '- Learn from tutorials and explanations to improve problem-solving skills.',
-        '',
-        '## Core features',
-        '',
-        '- **Events**: Time-bounded contests with curated tasks.',
-        '- **Practice**: Solve archived problems at your own pace.',
-        '- **Leaderboards**: Track progress and compare performance.',
-        '- **Q&A**: Ask and read clarifications during events.',
-        '',
-        '## How to get started',
-        '',
-        '1. Register for an event or open the training section.',
-        '2. Pick a problem and submit your solution.',
-        '3. Review verdicts, iterate, and improve.',
-        '',
-        'Colosseum is built to support both beginners and experienced participants with a clean workflow from learning to competing.',
-      ].join('\n'),
-      publishedAt: now,
-    },
-    status: 'published',
-  });
+  await created.set({ value: true });
 };
 
 export default {
@@ -93,7 +87,7 @@ export default {
   async bootstrap({ strapi }: { strapi: Core.Strapi }) {
     console.log('Senatus is bootstrapping');
     await syncParticipantPermissions(strapi);
-    await ensureDefaultTutorialExists(strapi);
+    await createDefaultTutorial(strapi);
     if (process.env.SEED_DEV_DATA === 'true') {
       await runDevSeed(strapi);
     }

@@ -71,6 +71,28 @@ test('invites: a username cannot pass for the email or document ID of someone el
   }
 });
 
+test('usernames: names that look like another one are refused', () => {
+  const { getUsernameProblem, normalizeUsername } = load('username.ts');
+  const problem = (username) => getUsernameProblem(normalizeUsername(username));
+  for (const username of ['alice', 'Ana Marija', 'Ѓорѓи_2', 'çelë.x-1', ' ａlice ', '山田たろう']) {
+    assert.equal(problem(username), null, username);
+  }
+  assert.equal(normalizeUsername(' ａlice '), 'alice');
+  for (const username of [
+    'al\u200bice',
+    'al\u3164ice',
+    'al\u00adice',
+    'a  lice',
+    'аlice', // Cyrillic а
+    'b\u0585b', // Armenian օ
+    'alice@example.com',
+    'a\nb',
+    'x'.repeat(41),
+  ]) {
+    assert.ok(problem(username), JSON.stringify(username));
+  }
+});
+
 test('pages: the scope always applies and the page size is capped', async () => {
   const calls = [];
   const strapi = {
