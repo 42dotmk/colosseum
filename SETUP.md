@@ -65,6 +65,14 @@ To add a language, create `executioner/runtimes/languages/<name>` with a `Docker
 sets are described in `runtimes/shared/entrypoint.sh`), and add it to `executioner/internal/languages/languages.json`, the workflow and
 `e2e/tests/executioner/languages.spec.ts`.
 
+### Problems and contests
+
+- Output is right when it equals the expected output. Spaces at the end of a line and empty lines around the output do not matter.
+- In an interactive problem the interactor decides with its exit code (0: accepted), so its test cases need no output.
+- A test case can be up to 10 MB. Several large ones are judged in more than one job.
+- Adding a problem to a contest copies its published version with its published test cases. Later changes do not reach the copy.
+- Of participants with the same score and as many solved problems, the one who got there first is ahead.
+
 ### Execution limits
 
 Every problem can have its own time (`maxCpuTime`, seconds, fractions allowed) and memory (`maxMemory`, MB) limit in Strapi. They

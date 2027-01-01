@@ -68,6 +68,24 @@ test('the earlier verdict stays when the queue is down', async (t) => {
   assert.deepEqual(strapi.executions, ['earlier']);
 });
 
+test('large inputs are sent in several jobs that RabbitMQ accepts', async () => {
+  jobs = [];
+  const strapi = createStrapi([]);
+  const inputs = [9, 9, 1, 1].map((megabytes) => '1\n'.repeat((megabytes * 1024 * 1024) / 3));
+  const ids = await judgeSubmission(
+    strapi,
+    submission,
+    {},
+    inputs.map((input) => ({ documentId: 't', input })),
+  );
+  assert.deepEqual(
+    jobs.map(({ input }) => input.map(({ filename }) => filename)),
+    [['new1'], ['new2', 'new3', 'new4']],
+  );
+  assert.deepEqual(ids, ['new1', 'new2', 'new3', 'new4']);
+  assert.ok(jobs.every((job) => Buffer.byteLength(JSON.stringify(job)) < 16 * 1024 * 1024));
+});
+
 test('judging a submission twice at the same time leaves one set of executions', async () => {
   const strapi = createStrapi([]);
   const judge = () => judgeSubmission(strapi, submission, {}, testCases);

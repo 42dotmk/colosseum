@@ -101,7 +101,26 @@ const deleteExecutions = async (strapi: StrapiInstance, executionIds: string[]) 
   }
 };
 
-const publishJob = async (
+// RabbitMQ refuses messages above 16 MiB. The rest is for the sources, which are much smaller
+const MAX_INPUT_BYTES = 14 * 1024 * 1024;
+
+/** Splits the inputs of a submission over as many jobs as their size needs. */
+const splitInputs = <T>(inputs: T[]) => {
+  const parts: T[][] = [[]];
+  let size = 0;
+  for (const input of inputs) {
+    const inputSize = Buffer.byteLength(JSON.stringify(input));
+    if (size > 0 && size + inputSize > MAX_INPUT_BYTES) {
+      parts.push([]);
+      size = 0;
+    }
+    parts[parts.length - 1].push(input);
+    size += inputSize;
+  }
+  return parts;
+};
+
+const publishJobs = async (
   strapi: StrapiInstance,
   submission: any,
   language: any,
@@ -111,11 +130,6 @@ const publishJob = async (
 ) => {
   const job = {
     sources: [{ filename: language.entrypoint, content: submission.code }],
-    input: testCases.map((testCase, index) => ({
-      filename: executionIds[index],
-      content: testCase.input,
-      metadata: { testCaseId: testCase.documentId, executionId: executionIds[index] },
-    })),
     options: {
       language: language.codeName,
       entrypointFile: language.entrypoint,
@@ -130,10 +144,17 @@ const publishJob = async (
     },
     metadata: { submissionId: submission.documentId },
   };
+  const inputs = testCases.map((testCase, index) => ({
+    filename: executionIds[index],
+    content: testCase.input,
+    metadata: { testCaseId: testCase.documentId, executionId: executionIds[index] },
+  }));
 
   try {
     const queueClient = await getQueueClient(strapi);
-    await queueClient.publish('execution', JSON.stringify(job));
+    for (const input of splitInputs(inputs)) {
+      await queueClient.publish('execution', JSON.stringify({ ...job, input }));
+    }
   } catch (error) {
     strapi.log.error(`Could not queue submission ${submission.documentId}: ${error}`);
     throw new QueueUnavailableError('Execution queue is temporarily unavailable. Please retry.');
@@ -157,9 +178,9 @@ const replaceExecutions = async (
 
   try {
     await createExecutions(strapi, submission, testCases, executionIds);
-    await publishJob(strapi, submission, language, problem, testCases, executionIds);
+    await publishJobs(strapi, submission, language, problem, testCases, executionIds);
   } catch (error) {
-    // Nothing was sent, so the earlier verdict stays
+    // The earlier verdict stays. Results of a part that was already sent are ignored
     await deleteExecutions(strapi, executionIds);
     throw error;
   }

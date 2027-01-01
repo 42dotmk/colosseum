@@ -649,7 +649,10 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       const row = rows.get(userId)!;
       row.totalScore += best.score;
       row.totalTime += best.time;
-      row.lastSubmissionTs = Math.max(row.lastSubmissionTs, best.createdAtTs);
+      // An attempt without points does not make the score later
+      if (best.score > 0) {
+        row.lastSubmissionTs = Math.max(row.lastSubmissionTs, best.createdAtTs);
+      }
       row.byProblem[best.problemId] = { score: best.score };
 
       if (best.solved) {
@@ -699,7 +702,7 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       .sort((a, b) => {
         if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
         if (b.solvedCount !== a.solvedCount) return b.solvedCount - a.solvedCount;
-        if (a.totalTime !== b.totalTime) return a.totalTime - b.totalTime;
+        // Whoever reached the score first. Not the CPU time: it differs a little each time the same program runs
         return a.lastSubmissionTs - b.lastSubmissionTs;
       })
       .map((row, index) => ({

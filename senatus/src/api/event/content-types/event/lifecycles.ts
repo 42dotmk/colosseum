@@ -99,21 +99,18 @@ const resolveEventDocumentIdFromParams = async (strapi: StrapiInstance, params: 
   return event?.documentId || null;
 };
 
+const SNAPSHOT_POPULATE = {
+  snapshotSource: true,
+  testCases: true,
+  starterCodes: { populate: { language: true } },
+};
+
 const getEventWithProblems = async (strapi: StrapiInstance, eventDocumentId: string) =>
   (await strapi.documents('api::event.event').findOne({
     documentId: eventDocumentId,
     populate: {
       problems: {
-        populate: {
-          event: true,
-          snapshotSource: true,
-          testCases: true,
-          starterCodes: {
-            populate: {
-              language: true,
-            },
-          },
-        },
+        populate: SNAPSHOT_POPULATE,
       },
     },
   })) as { documentId: string; problems?: ProblemLike[] } | null;
@@ -211,7 +208,18 @@ const snapshotAssignedProblems = async (strapi: StrapiInstance, event: any) => {
 
   const cloneByOriginal = new Map<string, string>();
   for (const original of originalsToClone) {
-    const cloneDocumentId = await createProblemSnapshot(strapi, eventDocumentId, original);
+    // Changes that are only saved as a draft must not reach participants. A problem that was never published only has
+    // a draft
+    const published = (await strapi.documents('api::problem.problem').findOne({
+      documentId: original.documentId,
+      status: 'published',
+      populate: SNAPSHOT_POPULATE,
+    })) as ProblemLike | null;
+    const cloneDocumentId = await createProblemSnapshot(
+      strapi,
+      eventDocumentId,
+      published ?? original,
+    );
     cloneByOriginal.set(original.documentId, cloneDocumentId);
   }
 

@@ -88,7 +88,10 @@ export default function LeftPanel({
             publicTestCasesLength={publicTestCases.length}
           />
 
-          <TestCasesTab publicTestCases={publicTestCases} />
+          <TestCasesTab
+            publicTestCases={publicTestCases}
+            isInteractiveProblem={isInteractiveProblem}
+          />
 
           <ProblemResultsTab
             submissions={submissions}
