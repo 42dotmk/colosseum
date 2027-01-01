@@ -3,7 +3,7 @@ RUN apk add --no-cache gcc musl-dev linux-headers
 COPY shared/runner.c /
 RUN gcc -O2 -static -o /runner /runner.c
 
-FROM rust:1.100-slim
+FROM rust:1.101-slim
 
 # g++ compiles the judge programs of interactive problems
 RUN apt-get update && apt-get install -y --no-install-recommends g++ && rm -rf /var/lib/apt/lists/*
