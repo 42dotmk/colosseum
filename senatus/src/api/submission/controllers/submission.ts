@@ -334,11 +334,12 @@ export default factories.createCoreController('api::submission.submission', ({ s
       populate: { event: { populate: { supportedLanguages: true } } },
     });
 
-    if (!problem?.event?.documentId) {
-      return ctx.badRequest('Problem is not linked to an event');
-    }
-    if (!(await canSeeEvent(strapi, problem.event as any, user))) {
+    // The same answer for both, or it would tell that a hidden problem exists
+    if (!problem || (problem.event && !(await canSeeEvent(strapi, problem.event as any, user)))) {
       return ctx.notFound('Problem not found');
+    }
+    if (!problem.event) {
+      return ctx.badRequest('Problem is not linked to an event');
     }
 
     const payload = ctx.request.body?.data || {};
@@ -452,6 +453,9 @@ export default factories.createCoreController('api::submission.submission', ({ s
 
     if (!problem) {
       return ctx.badRequest('Problem not found for this submission');
+    }
+    if (problem.event && !(await canSeeEvent(strapi, problem.event as any, user))) {
+      return ctx.notFound('Problem not found');
     }
 
     if (!submission.language) {

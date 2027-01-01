@@ -182,10 +182,12 @@ test.describe('security, least privilege and multi-user isolation', () => {
       const secret = await world.problem({ title: 'Invited', eventId: ended, tests: SUM_TESTS });
       const open = await world.endedEvent('open and over', languageId);
       const empty = await world.problem({ title: 'No tests', eventId: open });
-      const practice = (api: typeof alice.api) =>
+      const practice = (api: typeof alice.api, problem = secret) =>
         api.post('/api/submissions', {
-          data: { problem: secret, language: languageId, code: 'x', mode: 'practice' },
+          data: { problem, language: languageId, code: SOLUTIONS.sum, mode: 'practice' },
         });
+      const board = async (api: typeof alice.api) =>
+        (await api.get('/api/events/training-leaderboard')).body.totals.problems as number;
       const training = async (api: typeof alice.api) =>
         (await api.get('/api/training')).body.map((p: ProblemRow) => p.documentId) as string[];
 
@@ -196,7 +198,10 @@ test.describe('security, least privilege and multi-user isolation', () => {
       expect((await alice.api.get(list)).body.data).toHaveLength(0);
       const tests = `/api/test-cases?filters[problem][documentId][$eq]=${secret}`;
       expect((await alice.api.get(tests)).body.data).toHaveLength(0);
-      expect((await practice(alice.api)).status).toBe(404);
+      const refused = await practice(alice.api);
+      const missing = await practice(alice.api, 'doesnotexist');
+      expect(refused.status).toBe(404);
+      expect(missing).toMatchObject({ status: 404, body: refused.body });
       expect(await training(alice.api)).not.toContain(secret);
 
       // Invited participants can practice. A problem without tests cannot be solved by anybody
@@ -205,6 +210,17 @@ test.describe('security, least privilege and multi-user isolation', () => {
       const mine = await training(student.api);
       expect(mine).toContain(secret);
       expect(mine).not.toContain(empty);
+
+      // Everybody gets the same ranking, without it. Saved code is not judged for somebody who lost access
+      const ranked = await board(student.api);
+      expect(await board(alice.api)).toBe(ranked);
+      const setMode = (registrationMode: string) =>
+        world.admin.put(`/api/events/${ended}?status=published`, { data: { registrationMode } });
+      await setMode('open');
+      expect(await board(alice.api)).toBe(ranked + 1);
+      const saved = (await practice(alice.api)).body.data.documentId as string;
+      await setMode('invite_only');
+      expect((await alice.api.post(`/api/submissions/submit?id=${saved}`)).status).toBe(404);
     });
 
     test('a participant can have five questions without an answer', async () => {

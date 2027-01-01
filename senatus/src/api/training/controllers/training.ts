@@ -19,6 +19,7 @@ export default {
         $and: [{ end: { $lt: new Date().toISOString() } }, await visibleEventScope(strapi, user)],
       },
       populate: { problems: { populate: { testCases: SCORED_TEST_CASE } } },
+      sort: 'end:desc',
     });
     const submissions = (
       await loadScoredSubmissions(strapi, { user: { documentId: user.documentId } }, 'published')

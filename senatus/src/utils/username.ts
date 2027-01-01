@@ -2,10 +2,17 @@ import type { StrapiInstance } from './types';
 
 const MAX_LENGTH = 40;
 
+// Names in these must use no other. Languages that need several, such as Japanese, use none of them
+const ALPHABETS = ['Latin', 'Cyrillic', 'Greek'].map((script) => ({
+  own: new RegExp(`\\p{Script=${script}}`, 'u'),
+  other: new RegExp(
+    `(?![\\p{Script=${script}}\\p{Script=Common}\\p{Script=Inherited}])\\p{L}`,
+    'u',
+  ),
+}));
+
 const isMixed = (username: string) =>
-  ['Latin', 'Cyrillic', 'Greek'].filter((script) =>
-    new RegExp(`\\p{Script=${script}}`, 'u').test(username),
-  ).length > 1;
+  ALPHABETS.some(({ own, other }) => own.test(username) && other.test(username));
 
 /** Compatible characters, such as full-width letters, become the usual ones. */
 export const normalizeUsername = (username: string) => username.normalize('NFKC').trim();

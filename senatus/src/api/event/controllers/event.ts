@@ -319,7 +319,9 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
       },
     });
 
-    const trainingProblems = ((endedEvents || []) as any[])
+    // The same ranking for everybody, so without the contests that only some can see
+    const trainingProblems = (endedEvents as any[])
+      .filter((event) => event.registrationMode !== 'invite_only')
       .flatMap((event) => event.problems || [])
       .filter((problem: any) => !!problem?.documentId) as ProblemLike[];
 

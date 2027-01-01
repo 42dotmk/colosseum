@@ -35,7 +35,8 @@ npm run dev      # tsx watch server.ts
 ```
 
 The development server of `web` connects to `ws://localhost:3030`, so start the proxy on the same
-machine as the browser. `PORT` changes the port; set `VITE_LSP_URL` for `web` to match.
+machine as the browser. It listens on `127.0.0.1` and only accepts pages from `http://localhost`, because every other
+website could read files through clangd. `PORT` changes the port; set `VITE_LSP_URL` for `web` to match.
 
 ## Production
 
@@ -46,13 +47,14 @@ own. `VITE_LSP_URL` at build time of `web` points the app somewhere else.
 
 Anyone who can open the site can open a connection, and each one starts a clangd. Limit it:
 
-| Variable                | Default        | Meaning                                                       |
-| ----------------------- | -------------- | ------------------------------------------------------------- |
-| `PORT`                  | `3030`         | Port to listen on                                             |
-| `LSP_ALLOWED_ORIGINS`   | empty (any)    | Comma-separated origins that may connect                      |
-| `LSP_MAX_CONNECTIONS`   | `0` (no limit) | Connections at once; more get a 503. The compose file sets 20 |
-| `LSP_IDLE_TIMEOUT_MS`   | `0` (never)    | Close a connection that sent nothing for this long            |
-| `LSP_MAX_MESSAGE_BYTES` | `1048576`      | Largest message from the editor                               |
+| Variable                | Default        | Meaning                                                                                                  |
+| ----------------------- | -------------- | -------------------------------------------------------------------------------------------------------- |
+| `PORT`                  | `3030`         | Port to listen on                                                                                        |
+| `LSP_HOST`              | `127.0.0.1`    | Address to listen on. The image sets `0.0.0.0`                                                           |
+| `LSP_ALLOWED_ORIGINS`   | empty          | Comma-separated origins that may connect. Empty: any origin with `LSP_HOST=0.0.0.0`, else only localhost |
+| `LSP_MAX_CONNECTIONS`   | `0` (no limit) | Connections at once; more get a 503. The compose file sets 20                                            |
+| `LSP_IDLE_TIMEOUT_MS`   | `0` (never)    | Close a connection that sent nothing for this long                                                       |
+| `LSP_MAX_MESSAGE_BYTES` | `1048576`      | Largest message from the editor                                                                          |
 
 The compose file also limits the memory of the container to 2 GB (`LSP_MEMORY_LIMIT`), so that suggestions cannot take
 it from the rest of the server. 20 editors with a small file used about 900 MB together; raise it along with

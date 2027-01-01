@@ -3,18 +3,10 @@ import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { REST_URL } from '@/config';
-import {
-  authHeaders,
-  fetchAllPages,
-  readJson,
-  readJsonOr,
-  unwrapData,
-  unwrapList,
-} from '@/lib/http';
+import { authHeaders, readJson, readJsonOr, unwrapData, unwrapList } from '@/lib/http';
 
 import type { Problem } from './types/Problem';
 import type { Submission } from './types/Submission';
-import type { EventItem } from './types/EventItem';
 import type { EventProblem } from './types/EventProblem';
 import type Language from './types/Language';
 
@@ -66,7 +58,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
   const initialCodeLoadedRef = useRef(false);
   const starterAppliedRef = useRef(false);
 
-  const [events, setEvents] = useState<EventItem[]>([]);
+  const [pastProblems, setPastProblems] = useState<EventProblem[]>([]);
 
   // Falls back to the first available language until the user (or a draft) picks one
   const currentLanguage = selectedLanguageId || languages[0]?.documentId || '';
@@ -221,35 +213,18 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
     // Only training has previous and next problems
     if (!isTrainingMode) return;
 
-    const fetchEvents = async () => {
+    const fetchProblems = async () => {
       try {
-        const headers = authHeaders();
-        setEvents(await fetchAllPages<EventItem>(`${REST_URL}/events?sort=end:desc`, { headers }));
+        const response = await fetch(`${REST_URL}/training`, { headers: authHeaders() });
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+        setPastProblems(await readJson<EventProblem[]>(response));
       } catch (err) {
         console.error('Failed to load problems:', err);
       }
     };
 
-    fetchEvents();
+    fetchProblems();
   }, [isTrainingMode]);
-
-  const [now] = useState(() => Date.now());
-
-  const pastProblems = useMemo(() => {
-    return (events || [])
-      .filter((event) => {
-        const endMs = new Date(event.end).getTime();
-        return !Number.isNaN(endMs) && endMs < now;
-      })
-      .flatMap((event) =>
-        (event.problems || []).map((problem) => ({
-          ...problem,
-          eventId: event.documentId,
-          eventTitle: event.title,
-          eventEnd: event.end,
-        })),
-      );
-  }, [events, now]);
 
   const currentProblemIndex = useMemo(() => {
     return pastProblems.findIndex((p) => p.documentId === problemId);

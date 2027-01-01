@@ -101,13 +101,13 @@ try {
 
 const PORT = Number(process.env.PORT) || 3030;
 // Reachable from this computer only, unless it runs in its container
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST = process.env.LSP_HOST || '127.0.0.1';
 // Limits for a proxy that strangers can reach. The defaults suit a developer's machine.
 const MAX_CONNECTIONS = Number(process.env.LSP_MAX_CONNECTIONS) || 0; // 0: no limit
 const IDLE_TIMEOUT_MS = Number(process.env.LSP_IDLE_TIMEOUT_MS) || 0; // 0: never
 const MAX_MESSAGE_BYTES = Number(process.env.LSP_MAX_MESSAGE_BYTES) || 1024 * 1024;
-// Comma-separated origins (https://example.com) that may connect. Empty: any origin, but on a developer's machine only
-// pages from that machine. Otherwise every website the developer opens could read files through clangd.
+// Comma-separated origins (https://example.com) that may connect. Empty: any origin in the container, but on a
+// developer's machine only pages from that machine: other websites could read files through clangd.
 const ALLOWED_ORIGINS = (process.env.LSP_ALLOWED_ORIGINS ?? '')
   .split(',')
   .map((origin) => origin.trim())
@@ -116,9 +116,7 @@ const ALLOWED_ORIGINS = (process.env.LSP_ALLOWED_ORIGINS ?? '')
 const isAllowedOrigin = (origin?: string) => {
   if (ALLOWED_ORIGINS.length > 0) return ALLOWED_ORIGINS.includes(origin ?? '');
   // Only browsers send an origin
-  return (
-    HOST !== '127.0.0.1' || !origin || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
-  );
+  return HOST === '0.0.0.0' || !origin || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 };
 
 const server = http.createServer((req, res) => {
