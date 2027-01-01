@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Trophy } from 'lucide-react';
-import { PageBand, PageContainer } from '@/components/PageBand';
-import { PageErrorState, TableSkeleton } from '@/components/PageState';
+import { PageBand, PageContainer, PageTitle } from '@/components/PageBand';
+import { EmptyState, PageErrorState, TableSkeleton } from '@/components/PageState';
 import { Button } from '@/components/ui/button';
 import {
   Table,
@@ -83,14 +83,10 @@ export default function TrainingLeaderboardPage() {
     return (
       <>
         <PageBand>
-          <div>
-            <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground">
-              Training leaderboard
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Ranked by solved training problems from past events.
-            </p>
-          </div>
+          <PageTitle
+            title="Training leaderboard"
+            description="Ranked by solved training problems from past events."
+          />
         </PageBand>
         <PageContainer>
           <TableSkeleton rows={6} columns={3} />
@@ -113,14 +109,10 @@ export default function TrainingLeaderboardPage() {
     <>
       <PageBand>
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-balance text-2xl font-semibold tracking-tight text-foreground">
-              Training leaderboard
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Ranked by solved training problems from past events.
-            </p>
-          </div>
+          <PageTitle
+            title="Training leaderboard"
+            description="Ranked by solved training problems from past events."
+          />
           <Button asChild variant="outline" size="sm">
             <Link to="/training">Open Training</Link>
           </Button>
@@ -129,18 +121,21 @@ export default function TrainingLeaderboardPage() {
 
       <PageContainer>
         {!data || data.leaderboard.length === 0 ? (
-          <div className="rounded-md border border-dashed border-border bg-card px-6 py-12 text-center">
-            <Trophy className="mx-auto mb-3 h-9 w-9 text-muted-foreground/40" aria-hidden="true" />
-            <p className="text-sm font-medium text-foreground">No training solutions yet</p>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Solve archived contest problems in training mode to appear on the standings.
-            </p>
-            <div className="mt-5 flex justify-center">
+          <EmptyState
+            icon={
+              <Trophy
+                className="mx-auto mb-3 h-9 w-9 text-muted-foreground/40"
+                aria-hidden="true"
+              />
+            }
+            title="No training solutions yet"
+            description="Solve archived contest problems in training mode to appear on the standings."
+            actions={
               <Button asChild variant="outline" size="sm">
                 <Link to="/training">Open Training</Link>
               </Button>
-            </div>
-          </div>
+            }
+          />
         ) : (
           <div className="overflow-hidden rounded-md border border-border bg-card">
             <Table>

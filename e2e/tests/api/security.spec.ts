@@ -161,6 +161,27 @@ test.describe('security, least privilege and multi-user isolation', () => {
       const res = await alice.api.put(`/api/users/${alice.id}`, { username: 'alice' });
       expect(res.status).toBe(200);
     });
+
+    test('can save a picture with their account, but only the address of one', async () => {
+      const save = (avatarUrl: unknown) =>
+        alice.api.put(`/api/users/${alice.id}`, { avatarUrl, blocked: true });
+      const avatarUrl = `https://example.com/${'a'.repeat(300)}.png`;
+      expect((await save(avatarUrl)).body).toMatchObject({ username: 'alice', avatarUrl });
+      for (const wrong of [
+        'javascript:alert(1)',
+        'https://a b',
+        'https://example.com:bad/a.png',
+        `https://${'a'.repeat(2000)}`,
+        5,
+      ]) {
+        expect((await save(wrong)).status).toBe(400);
+      }
+      expect((await alice.api.get('/api/users/me')).body).toMatchObject({
+        avatarUrl,
+        blocked: false,
+      });
+      expect((await save('')).body.avatarUrl).toBeNull();
+    });
   });
 
   test.describe('outsiders', () => {

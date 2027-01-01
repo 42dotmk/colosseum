@@ -120,6 +120,78 @@ test.describe('pages and forms in the browser', () => {
     expect(await page.evaluate(() => localStorage.getItem('jwt'))).toBeNull();
   });
 
+  test('a profile picture is there after signing in again', async ({ page }) => {
+    const picture = 'https://pictures.example.test/me.svg';
+    await page.route(picture, (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>',
+      }),
+    );
+    const save = async (value: string) => {
+      await page.goto('/profile');
+      await page.getByLabel('Avatar URL').fill(value);
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await expect(
+        page.getByText('Your profile changes were saved.', { exact: true }),
+      ).toBeVisible();
+    };
+    const shown = page.getByRole('button', { name: /^Account menu/ }).locator('img');
+
+    await login(page, 'student');
+    await save(picture);
+    try {
+      await page.evaluate(() => localStorage.clear());
+      await login(page, 'student');
+      await expect(shown).toHaveAttribute('src', picture);
+    } finally {
+      await save('');
+    }
+    await expect(shown).toHaveCount(0);
+
+    // Set on another device: saving something else here must keep it
+    await page.goto('/profile');
+    const other = await loginUser('student');
+    const setElsewhere = (username: string, avatarUrl: string) =>
+      other.api.put(`/api/users/${other.id}`, { username, avatarUrl });
+    const changed = { username: `renamed${Date.now()}`, avatarUrl: picture };
+    expect((await setElsewhere(changed.username, picture)).status).toBe(200);
+    try {
+      for (let i = 0; i < 2; i++) {
+        const saved = page.waitForResponse(
+          (response) => response.request().method() === 'PUT' && response.url().includes('/users/'),
+        );
+        await page.getByRole('button', { name: 'Save changes' }).click();
+        expect(await (await saved).json()).toMatchObject(changed);
+        await expect(page.getByLabel('Avatar URL')).toHaveValue(picture);
+        await expect(page.getByLabel('Username')).toHaveValue(changed.username);
+      }
+    } finally {
+      await setElsewhere('student', '');
+    }
+  });
+
+  test('a profile saved before switching accounts does not show up in the other one', async ({
+    page,
+  }) => {
+    await login(page, 'student');
+    await page.goto('/profile');
+    let respond = () => {};
+    const signedOut = new Promise<void>((resolve) => (respond = resolve));
+    await page.route('**/api/users/*', async (route) => {
+      await signedOut;
+      await route.fulfill({ json: { username: 'late', avatarUrl: null } });
+    });
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    // Another account signs in, for example in a second tab
+    await page.evaluate(() => localStorage.setItem('jwt', 'other'));
+    const response = page.waitForResponse('**/api/users/*');
+    respond();
+    await response;
+    await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+    expect(await page.evaluate(() => localStorage.getItem('user'))).not.toContain('late');
+  });
+
   test('a new user can register and change the password', async ({ page }) => {
     const name = `e2e${Date.now()}`;
     await page.goto('/register');

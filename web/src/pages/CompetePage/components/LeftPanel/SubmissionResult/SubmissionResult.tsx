@@ -5,10 +5,9 @@ import SubmissionStatusBadge from './SubmissionStatusBadge';
 import { Submission } from '@/pages/CompetePage/types/Submission';
 import { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import SyntaxHighlighter from 'react-syntax-highlighter';
-import { oneDark, oneLight } from 'react-syntax-highlighter/dist/esm/styles/prism';
-import { useTheme } from '@/contexts/ThemeContext';
+import { getEditorLanguage } from '@/pages/CompetePage/editorLanguage';
 import CopyButton from '../../CopyButton';
+import HighlightedCode from './HighlightedCode';
 
 type SubmissionResultProps = {
   submission: Submission;
@@ -27,7 +26,6 @@ export default function SubmissionResult({
 }: SubmissionResultProps) {
   const [showCode, setShowCode] = useState(true);
   const [showExecutionDetails, setShowExecutionDetails] = useState(subIndex === 0);
-  const { theme } = useTheme();
 
   const visibleCode = submission.metadata?.userCode ?? submission.code;
 
@@ -113,24 +111,10 @@ export default function SubmissionResult({
             </div>
 
             {showCode && (
-              <SyntaxHighlighter
-                language={submission.language?.name.toLowerCase()}
-                style={theme === 'dark' ? oneDark : oneLight}
-                customStyle={{
-                  margin: 0,
-                  padding: '1rem',
-                  borderRadius: '0.5rem',
-                  fontSize: '0.875rem',
-                  background: 'hsl(var(--inset))',
-                }}
-                codeTagProps={{
-                  style: {
-                    background: 'transparent',
-                  },
-                }}
-              >
-                {visibleCode}
-              </SyntaxHighlighter>
+              <HighlightedCode
+                code={visibleCode}
+                language={getEditorLanguage(submission.language?.codeName)}
+              />
             )}
           </div>
 

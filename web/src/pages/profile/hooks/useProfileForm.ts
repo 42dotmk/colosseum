@@ -5,6 +5,9 @@ import { useToast } from '@/components/ui/use-toast';
 import { REST_URL } from '@/config';
 import { errorMessage, authHeaders, readJson, readJsonOr } from '@/lib/http';
 
+// The same as in senatus/src/extensions/users-permissions/strapi-server.ts
+const MAX_AVATAR_URL_LENGTH = 2000;
+
 function validateUsernameValue(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) {
@@ -21,8 +24,11 @@ function validateAvatarUrlValue(value: string): string | null {
   if (!trimmed) {
     return null;
   }
-  if (!/^https?:\/\/\S+$/i.test(trimmed)) {
+  if (!/^https?:\/\/\S+$/i.test(trimmed) || !URL.canParse(trimmed)) {
     return 'Enter a valid http:// or https:// URL.';
+  }
+  if (trimmed.length > MAX_AVATAR_URL_LENGTH) {
+    return `The URL is longer than ${MAX_AVATAR_URL_LENGTH} characters.`;
   }
   return null;
 }
@@ -80,39 +86,33 @@ export const useProfileForm = () => {
     }
 
     setIsSaving(true);
+    const token = localStorage.getItem('jwt');
     try {
-      let savedUsername = user.username;
-      if (username.trim() !== user.username && typeof user.id === 'number') {
-        const response = await fetch(`${REST_URL}/users/${user.id}`, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/json',
-            ...authHeaders(),
-          },
-          body: JSON.stringify({
-            username: username.trim(),
-            email: user.email,
-          }),
-        });
+      const response = await fetch(`${REST_URL}/users/${user.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders(),
+        },
+        body: JSON.stringify({
+          // Only what changed here: an older name can break a newer rule, and the picture may have been changed on
+          // another device since this one signed in
+          ...(username.trim() === user.username ? {} : { username: username.trim() }),
+          ...(avatarUrl.trim() === (user.avatarUrl ?? '') ? {} : { avatarUrl: avatarUrl.trim() }),
+        }),
+      });
 
-        if (!response.ok) {
-          const errorPayload = await readJsonOr<{ error?: { message?: string }; message?: string }>(
-            response,
-            {},
-          );
-          throw new Error(
-            errorPayload.error?.message ?? errorPayload.message ?? 'Failed to update username',
-          );
-        }
-
-        const updated = await readJson<{ username?: string }>(response);
-        savedUsername = updated.username ?? username.trim();
+      if (!response.ok) {
+        const errorPayload = await readJsonOr<{ error?: { message?: string } }>(response, {});
+        throw new Error(errorPayload.error?.message ?? 'Please try again');
       }
 
-      updateUser({
-        username: savedUsername,
-        avatarUrl: avatarUrl.trim(),
-      });
+      const saved = await readJson<{ username: string; avatarUrl?: string | null }>(response);
+      // Signed out or switched accounts in the meantime: this is not the user on the screen
+      if (localStorage.getItem('jwt') !== token) return;
+      updateUser({ username: saved.username, avatarUrl: saved.avatarUrl });
+      setUsernameState(saved.username);
+      setAvatarUrlState(saved.avatarUrl ?? '');
 
       toast({
         title: 'Profile updated',
