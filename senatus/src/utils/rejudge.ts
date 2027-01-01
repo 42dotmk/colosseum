@@ -1,4 +1,4 @@
-import { claimSubmission, findTestCases, judgeSubmission, releaseSubmission } from './judge';
+import { claimSubmission, findTestCases, judgeSubmission } from './judge';
 import type { RequestContext, StrapiInstance } from './types';
 
 const running = new Set<string>();
@@ -18,14 +18,9 @@ const judgeAll = async (
       });
       // Deleted meanwhile, or its language was
       if (submission?.language) {
+        await judgeSubmission(strapi, submission, problem, testCases);
         // One that never reached the queue counts as sent from now on
-        const claimed = await claimSubmission(strapi, submission);
-        try {
-          await judgeSubmission(strapi, submission, problem, testCases);
-        } catch (error) {
-          if (claimed) await releaseSubmission(strapi, submission);
-          throw error;
-        }
+        await claimSubmission(strapi, submission);
       }
       done++;
     }
