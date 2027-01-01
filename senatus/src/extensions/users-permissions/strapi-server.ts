@@ -47,7 +47,8 @@ const parseAvatarUrl = (value: unknown) => {
   if (value === null || value === '') return null;
   return typeof value === 'string' &&
     value.length <= MAX_AVATAR_URL_LENGTH &&
-    /^https?:\/\/\S+$/i.test(value)
+    /^https?:\/\/\S+$/i.test(value) &&
+    URL.canParse(value)
     ? value
     : undefined;
 };

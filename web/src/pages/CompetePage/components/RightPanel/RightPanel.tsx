@@ -119,7 +119,7 @@ export default function RightPanel({
 
   return (
     <Card className="flex flex-col min-h-0">
-      <div className="relative z-20 flex items-center gap-2 rounded-t-md border-b border-border bg-band px-4 py-2">
+      <div className="relative z-20 flex flex-wrap items-center gap-2 rounded-t-md border-b border-border bg-band px-4 py-2">
         <span className="text-xs font-medium text-muted-foreground">Editor</span>
 
         {isCpp && (
@@ -134,7 +134,7 @@ export default function RightPanel({
           <span className="hidden font-mono text-[11px] text-muted-foreground sm:inline lg:hidden xl:inline">
             Ctrl+Enter to run
           </span>
-          <span className="hidden font-mono text-[11px] text-muted-foreground lg:inline">
+          <span className="font-mono text-[11px] text-muted-foreground pointer-coarse:hidden">
             {LEAVE_EDITOR_KEYS}, Tab to leave
           </span>
           <button

@@ -39,7 +39,8 @@ export default function ProblemTab({
           </div>
           {hasGroups && (
             <p className="text-xs text-muted-foreground">
-              Test cases of the same group only give points if all of them pass.
+              Test cases of the same group only give points if all of them pass. During the contest,
+              hidden ones may not count yet.
             </p>
           )}
         </div>

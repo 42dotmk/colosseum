@@ -170,6 +170,7 @@ test.describe('security, least privilege and multi-user isolation', () => {
       for (const wrong of [
         'javascript:alert(1)',
         'https://a b',
+        'https://example.com:bad/a.png',
         `https://${'a'.repeat(2000)}`,
         5,
       ]) {

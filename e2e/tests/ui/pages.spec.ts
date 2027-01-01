@@ -152,21 +152,44 @@ test.describe('pages and forms in the browser', () => {
     // Set on another device: saving something else here must keep it
     await page.goto('/profile');
     const other = await loginUser('student');
-    const setElsewhere = (avatarUrl: string) =>
-      other.api.put(`/api/users/${other.id}`, { avatarUrl });
-    expect((await setElsewhere(picture)).status).toBe(200);
+    const setElsewhere = (username: string, avatarUrl: string) =>
+      other.api.put(`/api/users/${other.id}`, { username, avatarUrl });
+    const changed = { username: `renamed${Date.now()}`, avatarUrl: picture };
+    expect((await setElsewhere(changed.username, picture)).status).toBe(200);
     try {
       for (let i = 0; i < 2; i++) {
         const saved = page.waitForResponse(
           (response) => response.request().method() === 'PUT' && response.url().includes('/users/'),
         );
         await page.getByRole('button', { name: 'Save changes' }).click();
-        expect(await (await saved).json()).toMatchObject({ avatarUrl: picture });
+        expect(await (await saved).json()).toMatchObject(changed);
         await expect(page.getByLabel('Avatar URL')).toHaveValue(picture);
+        await expect(page.getByLabel('Username')).toHaveValue(changed.username);
       }
     } finally {
-      await setElsewhere('');
+      await setElsewhere('student', '');
     }
+  });
+
+  test('a profile saved before switching accounts does not show up in the other one', async ({
+    page,
+  }) => {
+    await login(page, 'student');
+    await page.goto('/profile');
+    let respond = () => {};
+    const signedOut = new Promise<void>((resolve) => (respond = resolve));
+    await page.route('**/api/users/*', async (route) => {
+      await signedOut;
+      await route.fulfill({ json: { username: 'late', avatarUrl: null } });
+    });
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    // Another account signs in, for example in a second tab
+    await page.evaluate(() => localStorage.setItem('jwt', 'other'));
+    const response = page.waitForResponse('**/api/users/*');
+    respond();
+    await response;
+    await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+    expect(await page.evaluate(() => localStorage.getItem('user'))).not.toContain('late');
   });
 
   test('a new user can register and change the password', async ({ page }) => {
