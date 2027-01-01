@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import net from 'node:net';
-import { createAdminSession } from '../../helpers/api';
+import { createAdminSession, loginUser } from '../../helpers/api';
 import { login } from '../../helpers/browser';
 import { DAY, SOLUTIONS, SUM_TESTS, World } from '../../helpers/world';
 
@@ -229,6 +229,32 @@ test.describe('participant experience in the browser', () => {
     await page.goto(`/compete/${problemId}`);
     await page.getByRole('combobox').click();
     await expect(page.getByRole('option')).toHaveText(['C++ (e2e)']);
+  });
+
+  test('code in a language that is not allowed any more is not opened', async ({ page }) => {
+    const tests = [{ input: '1 2', output: '3' }];
+    const id = await world.problem({ title: 'Changed languages', eventId, tests });
+    const student = await loginUser('student');
+    const cpp = (await student.api.get(`/api/problems/${id}`)).body.data.supportedLanguages[0];
+    const old = await student.api.post('/api/submissions', {
+      data: { problem: id, code: '// my old code', language: cpp.documentId },
+    });
+    expect(old.status).toBe(200);
+    const python = await world.language({
+      name: 'Only Python (e2e)',
+      codeName: 'python',
+      entrypoint: 'main.py',
+    });
+    await world.admin.put(`/api/problems/${id}?status=published`, {
+      data: { supportedLanguages: [python] },
+    });
+
+    await login(page, 'student');
+    await page.goto(`/compete/${id}`);
+    await expect(page.getByRole('combobox')).toHaveText('Only Python (e2e)');
+    const editor = page.locator('.monaco-editor .view-lines').first();
+    await expect(editor).toContainText('solve');
+    await expect(editor).not.toContainText('my old code');
   });
 
   test('the next problem opens after one that failed to load', async ({ page }) => {

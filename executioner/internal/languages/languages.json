@@ -8,6 +8,7 @@
     "javascript": "nodejs",
     "python": "python",
     "rust": "rust",
+    "sql": "sql",
     "typescript": "nodejs",
     "zig": "zig"
   },

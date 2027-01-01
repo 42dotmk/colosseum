@@ -20,6 +20,10 @@ type Programs = {
   broken: string;
   /** starts another program and then prints "started" */
   spawn: string;
+  /** the numbers 19 and 23, and 40 and -50, for a language that does not read text */
+  inputs?: string[];
+  /** SQL is only checked when it runs */
+  brokenError?: string;
 };
 
 const PROGRAMS = {
@@ -89,6 +93,19 @@ const PROGRAMS = {
     broken: 'fn main() { x }',
     spawn: 'fn main() { std::process::Command::new("ls").status().unwrap(); println!("started"); }',
   },
+  sql: {
+    sum: 'SELECT a + b FROM numbers; -- the tables are the input',
+    loop: 'WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT count(*) FROM n;',
+    memory:
+      'CREATE TABLE big AS WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT randomblob(1000000) FROM n;',
+    broken: 'SELEC 1;',
+    spawn: ".shell echo started\nSELECT 'started';",
+    inputs: ['19, 23', '40, -50'].map(
+      (row) =>
+        `CREATE TABLE numbers(a INTEGER, b INTEGER);\nINSERT INTO numbers VALUES (${row});\n`,
+    ),
+    brokenError: 'near "SELEC": syntax error',
+  },
   typescript: {
     sum: 'import { readFileSync } from "fs";\nenum Base { Ten = 10 }\nconst name: number[] = readFileSync(0, "utf8").split(" ").map((x) => parseInt(x, Base.Ten)); console.log(name[0] + name[1]);',
     loop: 'for (;;);',
@@ -143,7 +160,12 @@ for (const [language, programs] of Object.entries(PROGRAMS) as [Language, Progra
 
     test('solves a problem, and is stopped at the limits', async () => {
       const [sums, loop, memory, broken, spawned] = await Promise.all([
-        executeMany(programs.sum, { ...LIMITS, language }, {}, ['19 23\n', '40 -50\n']),
+        executeMany(
+          programs.sum,
+          { ...LIMITS, language },
+          {},
+          programs.inputs ?? ['19 23\n', '40 -50\n'],
+        ),
         execute(programs.loop, { ...LIMITS, language }),
         execute(programs.memory, { ...LIMITS, language, maxCpuTime: 5 }),
         execute(programs.broken, { ...LIMITS, language }),
@@ -158,7 +180,7 @@ for (const [language, programs] of Object.entries(PROGRAMS) as [Language, Progra
       expect(memory.ok).toBe(false);
       expect(memory.stderr).toContain('Memory limit exceeded (256MB)');
       expect(broken.ok).toBe(false);
-      expect(broken.stderr).toContain('Compilation error');
+      expect(broken.stderr).toContain(programs.brokenError ?? 'Compilation error');
       expect(spawned.ok).toBe(false);
       expect(spawned.stdout).not.toContain('started');
     });
@@ -194,6 +216,41 @@ test('java runs the class that has main, whatever it is called', async () => {
     programs.map((code) => execute(code, { ...LIMITS, language: 'java' })),
   );
   expect(runs.map((run) => [run.stdout, run.stderr])).toEqual(programs.map(() => ['ok\n', '']));
+});
+
+test('sql prints rows, keeps to its tables and says whose mistake it was', async () => {
+  skipWithoutImage('sql');
+  const tables =
+    "CREATE TABLE staff(id INTEGER, name TEXT, boss INTEGER, pay REAL);\nINSERT INTO staff VALUES (1, 'Ana; a', NULL, 900), (2, 'Čedo', 1, 700.5);";
+  const request = { ...LIMITS, language: 'sql' } as const;
+  const query = `-- the best paid first
+SELECT s.name, b.name, s.pay, rank() OVER (ORDER BY s.pay DESC)
+FROM staff s LEFT JOIN staff b ON b.id = s.boss ORDER BY s.pay DESC;
+DELETE FROM staff; SELECT count(*) FROM staff`;
+  // The second test case gets its tables anew
+  const runs = await executeMany(query, request, {}, [tables, tables, 'CREATE TABL staff;']);
+  const rows = 'Ana; a|NULL|900.0|1\nČedo|Ana; a|700.5|2\n0\n';
+  expect(runs.map((run) => [run.stdout, run.ok])).toEqual([
+    [rows, true],
+    [rows, true],
+    ['', false],
+  ]);
+  expect(runs[2].stderr).toContain('Please tell the organizers');
+
+  const refused = {
+    "ATTACH '/exc/program/main.sql' AS x": 'not authorized',
+    "VACUUM INTO '/tmp/copy'": 'authorization denied',
+    "SELECT load_extension('x')": 'not authorized',
+    "SELECT readfile('/etc/passwd')": 'no such function',
+    'SELECT "nmae" FROM staff': 'should this be a string literal in single-quotes',
+  };
+  const attempts = await Promise.all(
+    Object.keys(refused).map((code) => execute(code, request, {}, tables)),
+  );
+  Object.values(refused).forEach((reason, i) => {
+    expect(attempts[i].ok).toBe(false);
+    expect(attempts[i].stderr).toContain(reason);
+  });
 });
 
 test('memory that is not counted as memory of the program is refused', async () => {
@@ -237,7 +294,7 @@ test.describe('languages in the platform', () => {
         expect([run.stdout.trim(), run.stderr, run.ok]).toEqual(['42', '', true]);
       });
     }
-    for (const language of ['c', 'go', 'rust', 'typescript', 'zig'] as const) {
+    for (const language of ['c', 'go', 'rust', 'sql', 'typescript', 'zig'] as const) {
       test(`is a program that runs in ${language}`, async () => {
         skipWithoutImage(language);
         const run = await execute(getScaffold(language, problem).visible, { ...LIMITS, language });
@@ -313,6 +370,45 @@ pub fn main() !void {
         expect(memory.ok).toBe(false);
         expect(memory.stderr).toContain('Memory limit exceeded (256MB)');
       });
+    }
+  });
+
+  test('an SQL problem is judged next to C++ problems', { tag: '@stack' }, async () => {
+    skipWithoutImage('sql');
+    const admin = await createAdminSession();
+    const world = new World(admin.api);
+    try {
+      const student = await loginUser('student');
+      const sql = await world.language({
+        name: 'SQL (e2e)',
+        codeName: 'sql',
+        entrypoint: 'main.sql',
+      });
+      const eventId = await world.liveEvent('sql', await world.language());
+      const table = (rows: string) => `CREATE TABLE t(a INTEGER);\nINSERT INTO t VALUES ${rows};`;
+      const problemId = await world.problem({
+        title: 'Largest first',
+        eventId,
+        languages: [sql],
+        tests: [
+          { input: table('(1), (3), (2)'), output: '3\n2\n1' },
+          { input: table('(5), (NULL)'), output: '5\nNULL', hidden: true },
+        ],
+      });
+      await world.register('student', eventId);
+      const passed = async (code: string) =>
+        (await submitAndWait(student.api, problemId, sql, code)).executions
+          .map((execution) => execution.passed)
+          .sort();
+      expect(await passed('SELECT a FROM t ORDER BY a DESC')).toEqual([true, true]);
+      expect(await passed('SELECT 3 UNION SELECT 2 UNION SELECT 1 ORDER BY 1 DESC')).toEqual([
+        false,
+        true,
+      ]);
+      expect(await passed('SELECT a FROM t')).toEqual([false, true]);
+    } finally {
+      await world.dispose();
+      await admin.dispose();
     }
   });
 

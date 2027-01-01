@@ -14,6 +14,7 @@ export function getEditorLanguage(codeName: string | undefined): string {
     go: 'go',
     golang: 'go',
     rust: 'rust',
+    sql: 'sql',
   };
 
   return languageMap[codeName] ?? 'plaintext';

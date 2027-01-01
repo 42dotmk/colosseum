@@ -683,6 +683,7 @@ export interface ApiProblemProblem extends Struct.CollectionTypeSchema {
           localized: true;
         };
       }>;
+    supportedLanguages: Schema.Attribute.Relation<'manyToMany', 'api::language.language'>;
     testCases: Schema.Attribute.Relation<'oneToMany', 'api::test-case.test-case'>;
     title: Schema.Attribute.String &
       Schema.Attribute.SetPluginOptions<{

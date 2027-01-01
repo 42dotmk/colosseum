@@ -83,6 +83,7 @@ export class World {
     description?: string;
     maxCpuTime?: number;
     maxMemory?: number;
+    languages?: string[];
   }) {
     const res = await this.admin.post('/api/problems?status=published', {
       data: {
@@ -91,6 +92,7 @@ export class World {
         points: opts.points ?? 100,
         maxCpuTime: opts.maxCpuTime,
         maxMemory: opts.maxMemory,
+        supportedLanguages: opts.languages,
         ...(opts.eventId ? { event: opts.eventId } : {}),
         ...(opts.interactive
           ? {

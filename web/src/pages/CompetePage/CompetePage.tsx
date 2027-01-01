@@ -160,11 +160,11 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
         const problemData = await readJson<{ data?: Problem } | Problem>(problemRes);
         const languagesData = await readJson<{ data?: Language[] } | Language[]>(languagesRes);
         const loadedProblem = unwrapData(problemData);
-        const eventLanguages = loadedProblem.event?.supportedLanguages ?? [];
-        const loadedLanguages = unwrapList(languagesData).filter(
-          (language) =>
-            eventLanguages.length === 0 ||
-            eventLanguages.some(({ documentId }) => documentId === language.documentId),
+        const supportedLanguages = loadedProblem.supportedLanguages ?? [];
+        const loadedLanguages = unwrapList(languagesData).filter((language) =>
+          supportedLanguages.length > 0
+            ? supportedLanguages.some(({ documentId }) => documentId === language.documentId)
+            : language.codeName !== 'sql',
         );
 
         setProblem(loadedProblem);
@@ -186,15 +186,17 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
         }
 
         const [latest] = await loadSubmissions();
-        if (latest?.code && !initialCodeLoadedRef.current) {
+        // The problem may not allow its language any more
+        const isAllowed = loadedLanguages.some(
+          ({ documentId }) => documentId === latest?.language?.documentId,
+        );
+        if (latest?.code && isAllowed && !initialCodeLoadedRef.current) {
           initialCodeLoadedRef.current = true;
           setCode(
             latest.metadata?.userCode ??
-              getScaffold(latest.language?.codeName, loadedProblem).extract(latest.code),
+              getScaffold(latest.language.codeName, loadedProblem).extract(latest.code),
           );
-          if (latest.language?.documentId) {
-            setCurrentLanguage(latest.language.documentId);
-          }
+          setCurrentLanguage(latest.language.documentId);
         }
       } catch (err) {
         console.error('Failed to load problem:', err);

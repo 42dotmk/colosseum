@@ -87,6 +87,7 @@ updates:
       - /executioner/runtimes/languages/nodejs
       - /executioner/runtimes/languages/python
       - /executioner/runtimes/languages/rust
+      - /executioner/runtimes/languages/sql
       - /executioner/runtimes/languages/zig
       - /lsp-proxy
       - /senatus

@@ -20,10 +20,11 @@ export interface Problem {
   checkerSource?: string;
   testCases?: TestCase[];
   starterCodes?: StarterCode[];
+  /** All standard (non-SQL) languages when empty. */
+  supportedLanguages?: Language[];
   event?: {
     documentId: string;
     title: string;
     end: string;
-    supportedLanguages?: Language[];
   } | null;
 }

@@ -9,6 +9,7 @@ const EMPTY_PROGRAMS: Record<string, string> = {
   go: 'package main\n\nfunc main() {\n\t// Write your solution here\n}\n',
   golang: 'package main\n\nfunc main() {\n\t// Write your solution here\n}\n',
   rust: 'fn main() {\n    // Write your solution here\n}\n',
+  sql: '-- Write your query here\n',
   zig: 'const std = @import("std");\n\npub fn main() !void {\n    // Write your solution here\n}\n',
 };
 

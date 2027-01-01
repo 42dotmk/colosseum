@@ -40,6 +40,11 @@
       "target": "api::test-case.test-case",
       "mappedBy": "problem"
     },
+    "supportedLanguages": {
+      "type": "relation",
+      "relation": "manyToMany",
+      "target": "api::language.language"
+    },
     "title": {
       "type": "string",
       "pluginOptions": {
