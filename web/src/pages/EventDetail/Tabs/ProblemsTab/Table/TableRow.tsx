@@ -1,6 +1,5 @@
 import { useNavigate } from 'react-router-dom';
 import { TableCell, TableRow } from '@/components/ui/table';
-import type { ProblemStatus } from '@/components/ProblemStatusIndicator';
 import { Problem } from '@/pages/EventDetail/types';
 import { ChevronRight } from 'lucide-react';
 import ProblemName from './ProblemName';
@@ -11,7 +10,6 @@ type TableRowProps = {
   index: number;
   isRegisteredForEvent: boolean;
   isViewOnlyEvent: boolean;
-  problemStatus: ProblemStatus | undefined;
 };
 
 export default function TableRowComponent({
@@ -19,7 +17,6 @@ export default function TableRowComponent({
   index,
   isRegisteredForEvent,
   isViewOnlyEvent,
-  problemStatus,
 }: TableRowProps) {
   const navigate = useNavigate();
 
@@ -53,8 +50,8 @@ export default function TableRowComponent({
       <ProblemStats
         points={problem.points}
         difficulty={problem.difficulty}
-        problemStatus={problemStatus}
-        lastSubmission={problem.lastSubmission}
+        bestSubmission={problem.bestSubmission}
+        solved={problem.solved}
       />
       <TableCell>
         <ChevronRight

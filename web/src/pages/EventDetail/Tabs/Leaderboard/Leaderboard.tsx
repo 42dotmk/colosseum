@@ -9,6 +9,9 @@ import { REST_URL } from '@/config';
 import { Trophy } from 'lucide-react';
 import { authHeaders, readJson } from '@/lib/http';
 
+/** How often an open leaderboard is loaded again until the server says that the contest has ended. */
+const REFRESH_INTERVAL_MS = 30_000;
+
 type LeaderboardProps = {
   activeTab: string;
   eventId: string | undefined;
@@ -46,6 +49,7 @@ export default function Leaderboard({ activeTab, eventId }: LeaderboardProps) {
         if (!cancelled) {
           setLeaderboard(data);
           setLeaderboardError(null);
+          if (data.event.eventEnded) window.clearInterval(timer);
         }
       } catch (err) {
         console.error('Failed to load leaderboard:', err);
@@ -59,9 +63,11 @@ export default function Leaderboard({ activeTab, eventId }: LeaderboardProps) {
       }
     };
 
+    const timer = window.setInterval(() => void fetchLeaderboard(), REFRESH_INTERVAL_MS);
     void fetchLeaderboard();
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, [eventId, activeTab, reloadKey]);
 
@@ -69,7 +75,7 @@ export default function Leaderboard({ activeTab, eventId }: LeaderboardProps) {
     <TabsContent value="leaderboard" className="mt-0">
       {leaderboardLoading ? (
         <TableSkeleton rows={5} columns={5} />
-      ) : leaderboardError ? (
+      ) : leaderboardError && !leaderboard ? (
         <PageErrorState message={leaderboardError} onRetry={retryLeaderboard} />
       ) : leaderboard?.leaderboardAvailable === false ? (
         <div className="rounded-md border border-border bg-card px-6 py-16 text-center">

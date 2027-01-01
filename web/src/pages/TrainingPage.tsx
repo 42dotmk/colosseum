@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ChevronRight, Search, Trophy, X } from 'lucide-react';
 import { PageBand, PageContainer } from '@/components/PageBand';
 import { PageErrorState, TableSkeleton } from '@/components/PageState';
-import { ProblemStatusIndicator, type ProblemStatus } from '@/components/ProblemStatusIndicator';
+import { getProblemStatus, ProblemStatusIndicator } from '@/components/ProblemStatusIndicator';
 import { REST_URL } from '@/config';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -44,16 +44,6 @@ const DIFFICULTY_BADGE_CLASSES: Record<string, string> = {
   medium: 'border-warning/30 text-warning',
   hard: 'border-destructive/30 text-destructive',
 };
-
-function getProblemStatus({ bestSubmission, solved }: EventItem): ProblemStatus {
-  if (solved) {
-    return 'full';
-  }
-  if (!bestSubmission) {
-    return 'not_tried';
-  }
-  return bestSubmission.score > 0 ? 'partial' : 'zero';
-}
 
 export default function TrainingPage() {
   const navigate = useNavigate();

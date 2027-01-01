@@ -7,7 +7,10 @@ import { useToast } from '@/components/ui/use-toast';
 import { Event, RegistrationStatus } from './types';
 import EventDetailHeader from './Header/Header';
 import EventDetailTabs from './Tabs/EventDetailTabs';
-import { authHeaders, readJson, unwrapData } from '@/lib/http';
+import { errorMessage, authHeaders, readJson, readJsonOr, unwrapData } from '@/lib/http';
+
+/** How often the page checks whether the contest has started or ended. */
+const CHECK_INTERVAL_MS = 10_000;
 
 export default function EventDetailPage() {
   const { eventId } = useParams();
@@ -19,13 +22,14 @@ export default function EventDetailPage() {
   const [isRegistering, setIsRegistering] = useState(false);
 
   const [registrationStatus, setRegistrationStatus] = useState<RegistrationStatus | null>(null);
-  const [registrationLoading, setRegistrationLoading] = useState(false);
   const [registrationError, setRegistrationError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [now, setNow] = useState(() => new Date());
 
-  const retryEvent = useCallback(() => {
+  const retry = useCallback(() => {
     setLoading(true);
     setError(null);
+    setRegistrationError(null);
     setReloadKey((prev) => prev + 1);
   }, []);
 
@@ -69,9 +73,6 @@ export default function EventDetailPage() {
 
     let cancelled = false;
     const fetchRegistrationStatus = async () => {
-      setRegistrationLoading(true);
-      setRegistrationError(null);
-
       try {
         const response = await fetch(`${REST_URL}/events/${eventId}/registration-status`, {
           headers: authHeaders(),
@@ -84,15 +85,12 @@ export default function EventDetailPage() {
         const data = await readJson<RegistrationStatus>(response);
         if (!cancelled) {
           setRegistrationStatus(data);
+          setRegistrationError(null);
         }
       } catch (err) {
         console.error('Failed to load registration status:', err);
         if (!cancelled) {
           setRegistrationError('Could not load registration status');
-        }
-      } finally {
-        if (!cancelled) {
-          setRegistrationLoading(false);
         }
       }
     };
@@ -102,6 +100,22 @@ export default function EventDetailPage() {
       cancelled = true;
     };
   }, [eventId, reloadKey]);
+
+  useEffect(() => {
+    if (!event) return;
+
+    const start = new Date(event.start);
+    const end = new Date(event.end);
+    const timer = window.setInterval(() => {
+      const next = new Date();
+      // The clock of the server may be behind this one: ask until it has reached the start or end as well
+      if ((start <= next && !event.started) || (end <= next && !event.ended)) {
+        setReloadKey((prev) => prev + 1);
+      }
+      setNow(next);
+    }, CHECK_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [event]);
 
   const handleRegister = async () => {
     if (!eventId || !registrationStatus?.canRegister) {
@@ -117,7 +131,8 @@ export default function EventDetailPage() {
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+        const body = await readJsonOr<{ error?: { message?: string } }>(response, {});
+        throw new Error(body.error?.message ?? 'Please try again.');
       }
 
       setRegistrationStatus((prev) =>
@@ -130,6 +145,9 @@ export default function EventDetailPage() {
           : prev,
       );
 
+      // Also replaces a request for the status that was sent before
+      setReloadKey((prev) => prev + 1);
+
       toast({
         title: 'Registered',
         description: 'You are now registered for this event.',
@@ -138,7 +156,7 @@ export default function EventDetailPage() {
       console.error('Failed to register for event:', err);
       toast({
         title: 'Registration failed',
-        description: 'Could not register for this event. Please try again.',
+        description: errorMessage(err, 'Please try again.'),
         variant: 'destructive',
       });
     } finally {
@@ -146,7 +164,8 @@ export default function EventDetailPage() {
     }
   };
 
-  if (loading) {
+  // Trying again keeps the page too, with what is typed into it
+  if (loading && !event) {
     return (
       <PageContainer>
         <TableSkeleton rows={4} columns={4} />
@@ -154,12 +173,13 @@ export default function EventDetailPage() {
     );
   }
 
-  if (error || !event) {
+  // A failed refresh in the background keeps the page that is already shown
+  if (!event) {
     return (
       <PageContainer>
         <PageErrorState
           message={error ?? 'Failed to load event.'}
-          onRetry={retryEvent}
+          onRetry={retry}
           backTo="/"
           backLabel="Back to contests"
         />
@@ -169,20 +189,17 @@ export default function EventDetailPage() {
 
   const startDate = new Date(event.start);
   const endDate = new Date(event.end);
-  const now = new Date();
   const isActive = now >= startDate && now <= endDate;
   const isUpcoming = startDate > now;
   const isEnded = endDate < now;
   const problems = event.problems ?? [];
   const visibleProblems = isUpcoming ? [] : problems;
   const isViewOnlyEvent = isEnded;
-  const isRegisteredForEvent = registrationStatus?.isRegistered ?? false;
 
   return (
     <>
       <PageBand>
         <EventDetailHeader
-          registrationLoading={registrationLoading}
           registrationError={registrationError}
           registrationStatus={registrationStatus}
           handleRegister={handleRegister}
@@ -200,13 +217,14 @@ export default function EventDetailPage() {
       <PageContainer>
         <EventDetailTabs
           eventId={eventId}
-          isRegisteredForEvent={isRegisteredForEvent}
+          registrationStatus={registrationStatus}
+          registrationError={registrationError}
+          onRetry={retry}
           supportedLanguages={event.supportedLanguages}
           description={event.description}
           visibleProblems={visibleProblems}
           isViewOnlyEvent={isViewOnlyEvent}
           isUpcoming={isUpcoming}
-          isEnded={isEnded}
         />
       </PageContainer>
     </>

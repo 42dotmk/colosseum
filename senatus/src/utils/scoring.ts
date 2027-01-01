@@ -68,7 +68,7 @@ export const shouldUseTestCaseInLiveScore = (
   return !testCase.hidden && !testCase.locked;
 };
 
-type ScoredSubmission = { score: number; maxScore: number };
+type ScoredSubmission = { score: number; maxScore: number; solved: boolean };
 
 export const calculateSubmissionScore = (
   problem: ProblemLike,
@@ -125,30 +125,14 @@ export const calculateSubmissionScore = (
   };
 };
 
+/** How a participant did on a problem. The best submission counts, as on the leaderboard. */
 export const calculateProblemSubmissionStats = (submissions: ScoredSubmission[]) => {
-  if (submissions.length === 0) {
-    return {
-      lastSubmission: null,
-      bestSubmission: null,
-    };
-  }
-  const lastSubmission = submissions[submissions.length - 1];
-  let bestSubmission = submissions[0];
-  for (const submission of submissions) {
-    if (bestSubmission.score < submission.score) bestSubmission = submission;
-  }
+  const best = submissions.reduce<ScoredSubmission | null>(
+    (current, submission) => (current && current.score >= submission.score ? current : submission),
+    null,
+  );
   return {
-    lastSubmission: lastSubmission
-      ? {
-          score: lastSubmission.score,
-          maxScore: lastSubmission.maxScore,
-        }
-      : null,
-    bestSubmission: bestSubmission
-      ? {
-          score: bestSubmission.score,
-          maxScore: bestSubmission.maxScore,
-        }
-      : null,
+    bestSubmission: best && { score: best.score, maxScore: best.maxScore },
+    solved: submissions.some(({ solved }) => solved),
   };
 };

@@ -1,6 +1,7 @@
+import { errorMessage } from '@/lib/http';
 import type { SubmitEvent } from 'react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, type Location } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/components/ui/use-toast';
 
@@ -11,6 +12,8 @@ export const useLoginForm = () => {
   const [isLoading, setIsLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  // ProtectedRoute says which page asked for the login
+  const { state } = useLocation() as { state: { from?: Location } | null };
   const { toast } = useToast();
 
   const setIdentifier = (value: string) => {
@@ -42,9 +45,9 @@ export const useLoginForm = () => {
         title: 'Welcome back!',
         description: 'Successfully logged in.',
       });
-      void navigate('/');
+      void navigate(state?.from ?? '/', { replace: true });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Invalid credentials';
+      const message = errorMessage(error, 'Invalid credentials');
       setFormError(message);
       toast({
         title: 'Login failed',

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TutorialListItem } from '../types/TutorialListItem';
 import { REST_URL } from '@/config';
-import { authHeaders, readJson, unwrapList } from '@/lib/http';
+import { authHeaders, fetchAllPages } from '@/lib/http';
 
 export default function useTutorials() {
   const [tutorials, setTutorials] = useState<TutorialListItem[]>([]);
@@ -30,19 +30,12 @@ export default function useTutorials() {
         params.append('populate[relatedProblem][fields][1]', 'title');
         params.append('sort', 'publishedAt:desc');
 
-        const response = await fetch(`${REST_URL}/tutorials?${params.toString()}`, {
-          headers: authHeaders(),
-        });
-
-        if (!response.ok) {
-          throw new Error(`HTTP error! status: ${response.status}`);
-        }
-
-        const payload = await readJson<{ data?: TutorialListItem[] } | TutorialListItem[]>(
-          response,
+        const loaded = await fetchAllPages<TutorialListItem>(
+          `${REST_URL}/tutorials?${params.toString()}`,
+          { headers: authHeaders() },
         );
         if (!cancelled) {
-          setTutorials(unwrapList(payload));
+          setTutorials(loaded);
         }
       } catch (err) {
         console.error('Failed to load tutorials:', err);

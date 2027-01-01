@@ -112,6 +112,8 @@ export const submissionView = (submission: any, score: { score: number; maxScore
   language: languageView(submission.language),
   problem: problemSummaryView(submission.problem),
   event: eventSummaryView(submission.event),
+  // False when it was saved but never reached the judge
+  judged: (submission.executions ?? []).length > 0,
   // Also counts the locked test cases, which are not in the list
   running: (submission.executions ?? []).some((execution: any) => !execution.processed),
   executions: executionViews(submission.executions),

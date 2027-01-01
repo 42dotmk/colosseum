@@ -23,6 +23,9 @@ type LeftPanelProps = {
   setActiveTab: React.Dispatch<React.SetStateAction<'description' | 'testcases' | 'results'>>;
 
   submissions: Submission[];
+  loadFailed: boolean;
+  onReload: () => void;
+  onRetry: ((submissionId: string) => void) | undefined;
 
   isTrainingMode: boolean;
   previousProblem: EventProblem | null;
@@ -36,6 +39,9 @@ export default function LeftPanel({
   activeTab,
   setActiveTab,
   submissions,
+  loadFailed,
+  onReload,
+  onRetry,
   isTrainingMode,
   previousProblem,
   nextProblem,
@@ -86,6 +92,9 @@ export default function LeftPanel({
 
           <ProblemResultsTab
             submissions={submissions}
+            loadFailed={loadFailed}
+            onReload={onReload}
+            onRetry={onRetry}
             isInteractiveProblem={isInteractiveProblem}
           />
         </div>

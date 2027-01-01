@@ -247,6 +247,159 @@ test.describe('pages and forms in the browser', () => {
     await expect(page.getByText(/^2\s*problems$/).first()).toBeVisible();
   });
 
+  test('an open contest page follows the start and the end of the contest', async ({ page }) => {
+    const start = Date.now() + HOUR;
+    let now = Date.now();
+    let requests = 0;
+    await page.clock.install();
+    await page.route('**/api/events/soon?*', (route) => {
+      requests++;
+      // The clock of the server is half a minute behind the one of the browser
+      const started = now - 30_000 >= start;
+      const ended = now - 30_000 >= start + HOUR;
+      return route.fulfill({
+        json: {
+          data: {
+            documentId: 'soon',
+            title: 'Starts soon',
+            start: new Date(start).toISOString(),
+            end: new Date(start + HOUR).toISOString(),
+            started,
+            ended,
+            problems: started
+              ? [
+                  {
+                    documentId: 'p',
+                    title: 'First',
+                    points: 10,
+                    bestSubmission: { score: ended ? 4 : 10, maxScore: 10 },
+                  },
+                ]
+              : [],
+          },
+        },
+      });
+    });
+    await page.route('**/api/events/soon/registration-status', (route) =>
+      route.fulfill({ json: { isRegistered: true } }),
+    );
+    const wait = async (ms: number) => {
+      now += ms;
+      await page.clock.runFor(ms);
+    };
+
+    await login(page, 'student');
+    await page.goto('/event/soon');
+    await expect(page.getByText('Problems will be revealed when the contest starts')).toBeVisible();
+    now = Date.now();
+    await page.clock.fastForward(HOUR);
+    now += HOUR;
+    await wait(20_000);
+    await expect(page.getByText('LIVE', { exact: true })).toBeVisible();
+    await wait(40_000);
+    await expect(page.getByRole('link', { name: 'First' })).toHaveAttribute('href', '/compete/p');
+    const duringContest = requests;
+    await wait(60_000);
+    expect(requests).toBe(duringContest);
+    await page.clock.fastForward(HOUR - 60_000);
+    now += HOUR - 60_000;
+    await wait(10_000);
+    await expect(page.getByText('Ended', { exact: true })).toBeVisible();
+    await wait(40_000);
+    // The final score, with the hidden tests
+    await expect(page.getByText('4 / 10')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'First' })).toHaveAttribute('href', /mode=view/);
+  });
+
+  test('a problem shows the best submission, not the last one', async ({ page }) => {
+    const event = await world.liveEvent('best', cpp);
+    const problem = await world.problem({ title: 'Best (e2e)', eventId: event, tests: SUM_TESTS });
+    await world.register('student', event);
+    const { api } = await loginUser('student');
+    await submitAndWait(api, problem, cpp, SOLUTIONS.sum);
+    await submitAndWait(api, problem, cpp, 'int main(){}');
+
+    await login(page, 'student');
+    await page.goto(`/event/${event}`);
+    const row = page.getByRole('row', { name: /Best \(e2e\)/ });
+    await expect(row).toContainText('100 / 100');
+    await expect(row).toContainText('Solved');
+  });
+
+  test('a submission that never reached the judge says so and can be judged', async ({ page }) => {
+    const problem = await world.problem({ title: 'Lost (e2e)', eventId, tests: SUM_TESTS });
+    const { api } = await loginUser('student');
+    await api.post('/api/submissions', {
+      data: { problem, language: cpp, code: SOLUTIONS.sum },
+    });
+
+    await login(page, 'student');
+    await page.goto(`/compete/${problem}`);
+    await page.getByRole('tab', { name: /Results/ }).click();
+    await expect(page.getByText('Not judged')).toBeVisible();
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByText('Score: 100 / 100 pts')).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText('Not judged')).toHaveCount(0);
+  });
+
+  test('signing in leads back to the page, also after the session expired', async ({ page }) => {
+    const signIn = async () => {
+      await expect(page).toHaveURL(/\/login$/);
+      await page.locator('input').nth(0).fill(USERS.student.email);
+      await page.locator('input[type=password]').fill(USERS.student.password);
+      await page.getByRole('button', { name: /sign in/i }).click();
+      await expect(page).toHaveURL(new RegExp(`/event/${eventId}$`));
+    };
+    await page.goto(`/event/${eventId}`);
+    await signIn();
+
+    await page.evaluate(() => localStorage.setItem('jwt', 'expired'));
+    await page.reload();
+    await expect(page.getByText('Session expired', { exact: true })).toBeVisible();
+    await signIn();
+  });
+
+  test('a question that is being written survives a look at another tab, and new answers appear', async ({
+    page,
+  }) => {
+    let answers = 0;
+    await page.clock.install();
+    await page.route(`**/api/events/${eventId}/questions`, (route) =>
+      route.fulfill({
+        json: {
+          data: answers ? [{ documentId: 'q', question: 'Is it?', answer: 'It is.' }] : [],
+        },
+      }),
+    );
+    await login(page, 'student');
+    await page.goto(`/event/${eventId}`);
+    await page.getByRole('tab', { name: /Q&A/ }).click();
+    await page.getByLabel('Ask organizers a question').fill('Half a ques');
+    await page.getByRole('tab', { name: 'Problems' }).click();
+    await expect(page.getByLabel('Ask organizers a question')).toBeHidden();
+    await page.getByRole('tab', { name: /Q&A/ }).click();
+    await expect(page.getByLabel('Ask organizers a question')).toHaveValue('Half a ques');
+
+    await expect(page.getByText('No answered questions yet.')).toBeVisible();
+    answers = 1;
+    await page.clock.runFor(31_000);
+    await expect(page.getByText('It is.')).toBeVisible();
+  });
+
+  test('a failed registration check is not shown as missing registration', async ({ page }) => {
+    let fail = true;
+    await page.route('**/registration-status', (route) =>
+      fail ? route.fulfill({ status: 500, json: {} }) : route.continue(),
+    );
+    await login(page, 'student');
+    await page.goto(`/event/${eventId}`);
+    await expect(page.getByText('Could not load registration status')).toBeVisible();
+    await expect(page.getByText('Registration required')).toHaveCount(0);
+    fail = false;
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByRole('table')).toBeVisible();
+  });
+
   test('the timer does not cover the contest title on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await login(page, 'student');

@@ -3,7 +3,7 @@ import { Label } from '@/components/ui/label';
 import { toast } from '@/components/ui/use-toast';
 import { REST_URL } from '@/config';
 import { useState } from 'react';
-import { authHeaders, readJsonOr } from '@/lib/http';
+import { errorMessage, authHeaders, readJsonOr } from '@/lib/http';
 
 type AskFieldProps = {
   eventId: string | undefined;
@@ -48,7 +48,7 @@ export default function AskField({ eventId, isRegisteredForEvent }: AskFieldProp
     } catch (err) {
       toast({
         title: 'Failed to submit question',
-        description: err instanceof Error ? err.message : 'Please try again',
+        description: errorMessage(err, 'Please try again'),
         variant: 'destructive',
       });
     } finally {

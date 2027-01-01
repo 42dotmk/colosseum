@@ -164,6 +164,9 @@ const toEventResponse = (event: EventLike, isPlayable: boolean) => {
   const canReadStatements = isPlayable || hasEventEnded(event);
   return {
     ...eventView(event),
+    // By this clock, which decides about the problems and scores. The one of the participant may differ
+    started: hasEventStarted(event),
+    ended: hasEventEnded(event),
     problems: hasEventStarted(event)
       ? (event.problems ?? []).map((problem: any) => ({
           ...problemSummaryView(problem),
@@ -308,7 +311,11 @@ export default factories.createCoreController('api::event.event', ({ strapi }) =
             submission.executions || [],
             hasEventEnded(event),
           );
-          return { score: result.score, maxScore: result.problemMaxScore };
+          return {
+            score: result.score,
+            maxScore: result.problemMaxScore,
+            solved: result.solved,
+          };
         });
       return {
         ...problem,

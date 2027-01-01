@@ -130,12 +130,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         requestUrl.includes('/auth/reset-password');
 
       if (!isAuthEndpoint && localStorage.getItem('jwt')) {
-        clearAuthState();
         sessionStorage.setItem('auth:sessionExpired', '1');
-
-        if (window.location.pathname !== '/login') {
-          window.location.assign('/login');
-        }
+        // ProtectedRoute then opens the login page, which leads back to this one
+        clearAuthState();
       }
 
       return response;
