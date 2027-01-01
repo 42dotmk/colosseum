@@ -76,7 +76,6 @@ test.describe('submission rules, zero-point problems and unpublished changes', (
     const { problemId } = await liveProblem('error statuses');
     expect((await student.api.post('/api/submissions/submit')).status).toBe(400);
     expect((await student.api.post('/api/submissions/submit?id=doesnotexist')).status).toBe(404);
-    expect((await student.api.get('/api/submissions/executions')).status).toBe(400);
     expect((await createSubmission(problemId, 'no-such-language')).status).toBe(400);
   });
 

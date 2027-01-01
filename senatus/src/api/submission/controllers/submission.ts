@@ -10,7 +10,7 @@ import {
 } from '../../../utils/event-registration';
 import { getCurrentUser, isApiTokenRequest } from '../../../utils/current-user';
 import { findParticipantPage } from '../../../utils/participant-query';
-import { executionViews, submissionView } from '../../../utils/participant-view';
+import { submissionView } from '../../../utils/participant-view';
 import {
   claimSubmission,
   findExecutionIds,
@@ -499,56 +499,5 @@ export default factories.createCoreController('api::submission.submission', ({ s
       }
       throw error;
     }
-  },
-
-  async getExecutions(ctx) {
-    const user = await getCurrentUser(strapi, ctx);
-    if (!user) {
-      return ctx.unauthorized('Authentication required');
-    }
-
-    const ids = ctx.request.query.ids as string;
-    if (!ids) {
-      return ctx.badRequest('No execution ids provided');
-    }
-
-    const executionIds = ids.split(',').map((id) => id.trim());
-
-    const executions = await strapi.documents('api::execution.execution').findMany({
-      filters: {
-        documentId: { $in: executionIds },
-      },
-      populate: ['testCase', 'submission', 'submission.user'],
-    });
-
-    const ownedExecutions = (executions || []).filter((execution: any) =>
-      isOwnedByUser(execution?.submission?.user, user),
-    );
-
-    const sanitizedExecutions = executionViews(ownedExecutions) as any[];
-
-    const allProcessed = sanitizedExecutions.every((exec) => exec.processed);
-    const results = sanitizedExecutions
-      .filter((exec: any) => !!exec?.testCase?.documentId)
-      .map((exec) => ({
-        id: exec.documentId,
-        processed: exec.processed,
-        passed: exec.passed,
-        executionTime: exec.executionTime,
-        stdout: exec.stdout,
-        stderr: exec.stderr,
-        testCase: {
-          id: exec.testCase.documentId,
-          input: exec.testCase.input,
-          output: exec.testCase.output,
-          hidden: !!exec.testCase.hidden,
-          locked: !!exec.testCase.locked,
-        },
-      }));
-
-    ctx.body = {
-      complete: allProcessed,
-      executions: results,
-    };
   },
 }));

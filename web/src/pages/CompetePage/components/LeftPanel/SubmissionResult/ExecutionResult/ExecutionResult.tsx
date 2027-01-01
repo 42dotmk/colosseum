@@ -11,16 +11,14 @@ type ExecutionResultProps = {
   execution: Execution;
   index: number;
   isInteractiveProblem: boolean;
-  isExecutionPassed: (exec: Execution) => boolean;
 };
 
 export default function ExecutionResult({
   execution,
   index,
   isInteractiveProblem,
-  isExecutionPassed,
 }: ExecutionResultProps) {
-  const isPassed = isExecutionPassed(execution);
+  const isPassed = execution.processed && !!execution.passed;
   const isFailed = execution.processed && !isPassed;
   const isRunning = !execution.processed;
   const detailsVisible = !execution.testCase?.hidden && !execution.testCase?.locked;

@@ -57,9 +57,7 @@ const saveResult = async (strapi: StrapiInstance, executionId: string, result: E
         // The test case is gone when an organizer deleted it
         passed: !!existing.testCase && isResultPassed(result, existing.testCase.output),
         processedAt: new Date(),
-        publishedAt: new Date(),
       },
-      status: 'published',
     });
 
   try {

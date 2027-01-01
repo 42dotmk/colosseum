@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect, useRef, useMemo } from 'react';
+import { lazy, Suspense, useCallback, useState, useEffect, useRef, useMemo } from 'react';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
@@ -14,7 +14,6 @@ import {
 
 import type { Problem } from './types/Problem';
 import type { Submission } from './types/Submission';
-import type { Execution } from './types/Execution';
 import type { EventItem } from './types/EventItem';
 import type { EventProblem } from './types/EventProblem';
 import type Language from './types/Language';
@@ -27,28 +26,9 @@ import ProblemMode from './components/ProblemMode/ProblemMode';
 import LeftPanel from './components/LeftPanel/LeftPanel';
 import { DEFAULT_CODE, getScaffold } from './starterTemplates';
 import { useCodeDrafts } from './hooks/useCodeDrafts';
+import { useSubmissions } from './hooks/useSubmissions';
 
 const RightPanel = lazy(() => import('./components/RightPanel/RightPanel'));
-
-interface RawTestCase {
-  id?: string;
-  documentId?: string;
-  input?: string;
-  output?: string;
-  hidden?: boolean;
-  locked?: boolean;
-}
-
-interface RawExecution {
-  id?: string;
-  documentId?: string;
-  stdout?: string;
-  stderr?: string;
-  executionTime?: number;
-  processed?: boolean;
-  passed?: boolean;
-  testCase?: RawTestCase;
-}
 
 type ApiResult<T> = T & { error?: { message?: string }; message?: string };
 
@@ -81,16 +61,8 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
   const [activeTab, setActiveTab] = useState<'description' | 'testcases' | 'results'>(
     'description',
   );
-  const [submissions, setSubmissions] = useState<Submission[]>([]);
-  const [executionIdsBySubmission, setExecutionIdsBySubmission] = useState<
-    Record<string, string[]>
-  >({});
-  const [executionOverrides, setExecutionOverrides] = useState<Record<string, Execution[]>>({});
-
   const initialCodeLoadedRef = useRef(false);
   const starterAppliedRef = useRef(false);
-  const problemRef = useRef<Problem | null>(null);
-  const pollingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const [events, setEvents] = useState<EventItem[]>([]);
 
@@ -145,193 +117,27 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
     flushDrafts,
   ]);
 
-  const getSubmissionExecutions = (submission: Submission) =>
-    executionOverrides[submission.documentId]?.length
-      ? (executionOverrides[submission.documentId] ?? [])
-      : (submission.executions ?? []);
-
-  const isExecutionPassed = (exec: Execution) => {
-    if (!exec.processed) return false;
-
-    if (typeof exec.passed === 'boolean') {
-      return exec.passed;
-    }
-
-    return exec.stdout?.trim() === exec.testCase?.output?.trim();
-  };
-
-  const fetchExecutionResults = async (ids: string[]): Promise<Execution[]> => {
-    if (!ids.length) return [];
-
-    try {
-      const headers = authHeaders();
-
-      const response = await fetch(`${REST_URL}/submissions/executions?ids=${ids.join(',')}`, {
-        headers,
+  const showFinished = useCallback(
+    ({ executions, score, maxScore }: Submission) => {
+      const passed = executions.filter((execution) => execution.passed).length;
+      // Locked test cases are not in the list, so it can be empty
+      const isListed = executions.length > 0;
+      const isSolved = isListed ? passed === executions.length : score === maxScore;
+      toast({
+        title: 'Execution Complete',
+        description: isListed
+          ? `${passed}/${executions.length} test cases passed`
+          : `Score: ${score} / ${maxScore} pts`,
+        variant: isSolved ? 'default' : 'destructive',
       });
-
-      if (!response.ok) {
-        return [];
-      }
-
-      const data = await readJson<{ executions?: RawExecution[] }>(response);
-      const executions = data.executions ?? [];
-
-      return executions.map((exec) => ({
-        id: exec.id,
-        documentId: exec.id ?? '',
-        stdout: exec.stdout ?? '',
-        stderr: exec.stderr ?? '',
-        executionTime: typeof exec.executionTime === 'number' ? exec.executionTime : -1,
-        processed: !!exec.processed,
-        passed: typeof exec.passed === 'boolean' ? exec.passed : undefined,
-        testCase: exec.testCase
-          ? {
-              documentId: exec.testCase.id ?? '',
-              input: exec.testCase.input ?? '',
-              output: exec.testCase.output ?? '',
-              hidden: !!exec.testCase.hidden,
-              locked: !!exec.testCase.locked,
-            }
-          : undefined,
-      }));
-    } catch (err) {
-      console.error('Failed to fetch execution results:', err);
-      return [];
-    }
-  };
-
-  const fetchExecutionsForSubmission = async (submissionId: string): Promise<Execution[]> => {
-    if (!submissionId) return [];
-
-    try {
-      const headers = authHeaders();
-
-      const response = await fetch(
-        `${REST_URL}/executions?filters[submission][documentId][$eq]=${submissionId}&populate[testCase]=true&sort=createdAt:asc`,
-        { headers },
-      );
-
-      if (!response.ok) {
-        return [];
-      }
-
-      const data = await readJson<{ data?: RawExecution[] } | RawExecution[]>(response);
-
-      return unwrapList(data).map((exec) => ({
-        id: exec.documentId,
-        documentId: exec.documentId ?? '',
-        stdout: exec.stdout ?? '',
-        stderr: exec.stderr ?? '',
-        executionTime: typeof exec.executionTime === 'number' ? exec.executionTime : -1,
-        processed: !!exec.processed,
-        passed: typeof exec.passed === 'boolean' ? exec.passed : undefined,
-        testCase: exec.testCase
-          ? {
-              documentId: exec.testCase.documentId ?? '',
-              input: exec.testCase.input ?? '',
-              output: exec.testCase.output ?? '',
-              hidden: !!exec.testCase.hidden,
-              locked: !!exec.testCase.locked,
-            }
-          : undefined,
-      }));
-    } catch (err) {
-      console.error('Failed to fetch executions for submission:', err);
-      return [];
-    }
-  };
-
-  const fetchSubmissions = async (loadCodeFromSubmission = false): Promise<Submission[]> => {
-    try {
-      const headers = authHeaders();
-
-      const submissionsRes = await fetch(
-        `${REST_URL}/submissions?filters[problem][documentId][$eq]=${problemId}&populate[language]=*&populate[executions][populate][testCase][fields][0]=documentId&populate[executions][populate][testCase][fields][1]=input&populate[executions][populate][testCase][fields][2]=output&populate[executions][populate][testCase][fields][3]=hidden&populate[executions][populate][testCase][fields][4]=locked&sort=createdAt:desc&pagination[pageSize]=100`,
-        { headers },
-      );
-
-      if (!submissionsRes.ok) {
-        return [];
-      }
-
-      const submissionsData = await readJson<{ data?: Submission[] } | Submission[]>(
-        submissionsRes,
-      );
-      const submissionsArray = unwrapList(submissionsData);
-
-      const filteredSubmissions = submissionsArray.filter((submission) => {
-        const mode = submission?.metadata?.mode;
-        if (isTrainingMode) {
-          return mode === 'practice';
-        }
-        return mode !== 'practice';
-      });
-
-      setSubmissions(filteredSubmissions);
-
-      const submissionsWithoutExecutions = filteredSubmissions.filter(
-        (submission: Submission) => !submission.executions || submission.executions.length === 0,
-      );
-
-      if (submissionsWithoutExecutions.length > 0) {
-        const fallbackResults = await Promise.all(
-          submissionsWithoutExecutions.map(async (submission: Submission) => {
-            const executions = await fetchExecutionsForSubmission(submission.documentId);
-            return { submissionId: submission.documentId, executions };
-          }),
-        );
-
-        const nextOverrides: Record<string, Execution[]> = {};
-        const nextExecutionIds: Record<string, string[]> = {};
-
-        for (const result of fallbackResults) {
-          if (!result.executions.length) continue;
-
-          nextOverrides[result.submissionId] = result.executions;
-          nextExecutionIds[result.submissionId] = result.executions
-            .map((exec: Execution) => exec.documentId)
-            .filter(Boolean);
-        }
-
-        if (Object.keys(nextOverrides).length > 0) {
-          setExecutionOverrides((prev) => ({
-            ...prev,
-            ...nextOverrides,
-          }));
-        }
-
-        if (Object.keys(nextExecutionIds).length > 0) {
-          setExecutionIdsBySubmission((prev) => ({
-            ...prev,
-            ...nextExecutionIds,
-          }));
-        }
-      }
-
-      const latestSubmission = filteredSubmissions[0];
-      if (loadCodeFromSubmission && latestSubmission?.code && !initialCodeLoadedRef.current) {
-        const storedUserCode = (latestSubmission.metadata as { userCode?: string } | undefined)
-          ?.userCode;
-        const submissionScaffold = getScaffold(
-          latestSubmission.language?.codeName,
-          problemRef.current,
-        );
-
-        initialCodeLoadedRef.current = true;
-        setCode(storedUserCode ?? submissionScaffold.extract(latestSubmission.code));
-
-        if (latestSubmission.language?.documentId) {
-          setCurrentLanguage(latestSubmission.language.documentId);
-        }
-      }
-
-      return filteredSubmissions;
-    } catch (err) {
-      console.error('Failed to fetch submissions:', err);
-      return [];
-    }
-  };
+    },
+    [toast],
+  );
+  const { submissions, loadSubmissions, refreshSubmission, follow } = useSubmissions(
+    problemId,
+    isTrainingMode,
+    showFinished,
+  );
 
   useEffect(() => {
     const fetchData = async () => {
@@ -357,7 +163,6 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
             eventLanguages.some(({ documentId }) => documentId === language.documentId),
         );
 
-        problemRef.current = loadedProblem;
         setProblem(loadedProblem);
         setLanguages(loadedLanguages);
 
@@ -376,7 +181,21 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
           setCode(restoredCode ?? restoredScaffold.visible);
         }
 
-        await fetchSubmissions(true);
+        // The problem can be solved without the earlier submissions
+        const [latest] = await loadSubmissions().catch((err: unknown) => {
+          console.error('Failed to load submissions:', err);
+          return [];
+        });
+        if (latest?.code && !initialCodeLoadedRef.current) {
+          initialCodeLoadedRef.current = true;
+          setCode(
+            latest.metadata?.userCode ??
+              getScaffold(latest.language?.codeName, loadedProblem).extract(latest.code),
+          );
+          if (latest.language?.documentId) {
+            setCurrentLanguage(latest.language.documentId);
+          }
+        }
       } catch (err) {
         console.error('Failed to load problem:', err);
         setError('Failed to load problem');
@@ -386,7 +205,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
     };
 
     fetchData();
-  }, [problemId, isTrainingMode, draftStorageKey, getLastLanguage, getDraft]);
+  }, [problemId, loadSubmissions, draftStorageKey, getLastLanguage, getDraft]);
 
   useEffect(() => {
     if (starterAppliedRef.current || initialCodeLoadedRef.current || !selectedLanguageObject) {
@@ -468,70 +287,6 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
     return () => window.removeEventListener('keydown', handleTrainingNavigation);
   }, [isTrainingMode, previousProblem, nextProblem, navigate]);
 
-  useEffect(() => {
-    if (submissions.length === 0) {
-      if (pollingIntervalRef.current) {
-        clearInterval(pollingIntervalRef.current);
-        pollingIntervalRef.current = null;
-      }
-      return;
-    }
-
-    const hasUnprocessed = submissions.some((sub) =>
-      getSubmissionExecutions(sub).some((exec) => !exec.processed),
-    );
-
-    if (!hasUnprocessed) {
-      if (pollingIntervalRef.current) {
-        clearInterval(pollingIntervalRef.current);
-        pollingIntervalRef.current = null;
-      }
-      return;
-    }
-
-    const pollSubmissions = async () => {
-      const latestSubmissions = await fetchSubmissions();
-
-      // State set here is only visible in the next render, so what was just loaded is kept at hand as well
-      const freshOverrides: Record<string, Execution[]> = {};
-      for (const [submissionId, ids] of Object.entries(executionIdsBySubmission)) {
-        const results = await fetchExecutionResults(ids);
-        if (results.length > 0) {
-          freshOverrides[submissionId] = results;
-        }
-      }
-      setExecutionOverrides((prev) => ({ ...prev, ...freshOverrides }));
-
-      const getLatestExecutions = (submission: Submission) =>
-        freshOverrides[submission.documentId] ?? getSubmissionExecutions(submission);
-      const isFinished = latestSubmissions.every((submission) =>
-        getLatestExecutions(submission).every((exec) => exec.processed),
-      );
-
-      const latestExecutions = latestSubmissions[0]
-        ? getLatestExecutions(latestSubmissions[0])
-        : [];
-      if (isFinished && latestExecutions.length > 0) {
-        const passed = latestExecutions.filter((exec: Execution) => isExecutionPassed(exec)).length;
-
-        toast({
-          title: 'Execution Complete',
-          description: `${passed}/${latestExecutions.length} test cases passed`,
-          variant: passed === latestExecutions.length ? 'default' : 'destructive',
-        });
-      }
-    };
-
-    pollingIntervalRef.current = setInterval(pollSubmissions, 2000);
-
-    return () => {
-      if (pollingIntervalRef.current) {
-        clearInterval(pollingIntervalRef.current);
-        pollingIntervalRef.current = null;
-      }
-    };
-  }, [submissions, executionIdsBySubmission, executionOverrides, toast]);
-
   const handleLanguageChange = (nextLanguageId: string) => {
     if (!nextLanguageId || nextLanguageId === currentLanguage) {
       return;
@@ -580,6 +335,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
     }
 
     setIsSubmitting(true);
+    let submissionId: string | undefined;
 
     try {
       const headers = {
@@ -608,7 +364,7 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
         submissionRes,
         {},
       );
-      const submissionId = submissionData.data?.documentId;
+      submissionId = submissionData.data?.documentId;
 
       if (!submissionRes.ok || !submissionId) {
         const message =
@@ -617,14 +373,11 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
         throw new Error(message);
       }
 
-      await fetchSubmissions();
-      setActiveTab('results');
-
       const submitRes = await fetch(`${REST_URL}/submissions/submit?id=${submissionId}`, {
         headers,
       });
 
-      const submitData = await readJsonOr<ApiResult<{ executions?: string[] }>>(submitRes, {});
+      const submitData = await readJsonOr<ApiResult<object>>(submitRes, {});
 
       if (!submitRes.ok) {
         const message =
@@ -633,35 +386,17 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
         throw new Error(message);
       }
 
-      const executionIds = submitData.executions ?? [];
-      if (executionIds.length > 0) {
-        setExecutionIdsBySubmission((prev) => ({
-          ...prev,
-          [submissionId]: executionIds,
-        }));
-
-        const immediateResults = await fetchExecutionResults(executionIds);
-
-        if (immediateResults.length > 0) {
-          setExecutionOverrides((prev) => ({
-            ...prev,
-            [submissionId]: immediateResults,
-          }));
-        }
-
-        await fetchSubmissions();
-
-        toast({
-          title: 'Submitted!',
-          description: 'Your code is being executed...',
-        });
-      } else {
-        await fetchSubmissions();
-        throw new Error('No executions were queued');
-      }
-    } catch (err) {
-      await fetchSubmissions();
+      follow(submissionId);
       setActiveTab('results');
+      toast({
+        title: 'Submitted!',
+        description: 'Your code is being executed...',
+      });
+    } catch (err) {
+      if (submissionId) {
+        await refreshSubmission(submissionId).catch(console.error);
+        setActiveTab('results');
+      }
 
       toast({
         title: 'Submission failed',
@@ -719,8 +454,6 @@ function ProblemPage({ problemId }: { problemId: string | undefined }) {
           activeTab={activeTab}
           setActiveTab={setActiveTab}
           submissions={submissions}
-          executionOverrides={executionOverrides}
-          isExecutionPassed={isExecutionPassed}
           isTrainingMode={isTrainingMode}
           previousProblem={previousProblem}
           nextProblem={nextProblem}

@@ -85,12 +85,11 @@ const createExecutions = async (
         stdout: '',
         stderr: '',
         executionTime: -1,
-        testCase: testCase.id,
-        submission: submission.id,
+        // By documentId, so both are linked in their draft and published version. The status of a query picks one
+        testCase: { documentId: testCase.documentId },
+        submission: { documentId: submission.documentId },
         processed: false,
-        publishedAt: new Date(),
       },
-      status: 'published',
     });
     executionIds.push(execution.documentId);
   }

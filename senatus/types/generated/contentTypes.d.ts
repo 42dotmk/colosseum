@@ -563,7 +563,7 @@ export interface ApiExecutionExecution extends Struct.CollectionTypeSchema {
     singularName: 'execution';
   };
   options: {
-    draftAndPublish: true;
+    draftAndPublish: false;
   };
   attributes: {
     createdAt: Schema.Attribute.DateTime;
