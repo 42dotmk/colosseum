@@ -24,7 +24,7 @@ function validateAvatarUrlValue(value: string): string | null {
   if (!trimmed) {
     return null;
   }
-  if (!/^https?:\/\/\S+$/i.test(trimmed)) {
+  if (!/^https?:\/\/\S+$/i.test(trimmed) || !URL.canParse(trimmed)) {
     return 'Enter a valid http:// or https:// URL.';
   }
   if (trimmed.length > MAX_AVATAR_URL_LENGTH) {
@@ -86,6 +86,7 @@ export const useProfileForm = () => {
     }
 
     setIsSaving(true);
+    const token = localStorage.getItem('jwt');
     try {
       const response = await fetch(`${REST_URL}/users/${user.id}`, {
         method: 'PUT',
@@ -107,7 +108,10 @@ export const useProfileForm = () => {
       }
 
       const saved = await readJson<{ username: string; avatarUrl?: string | null }>(response);
+      // Signed out or switched accounts in the meantime: this is not the user on the screen
+      if (localStorage.getItem('jwt') !== token) return;
       updateUser({ username: saved.username, avatarUrl: saved.avatarUrl });
+      setUsernameState(saved.username);
       setAvatarUrlState(saved.avatarUrl ?? '');
 
       toast({
