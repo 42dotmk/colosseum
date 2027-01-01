@@ -94,7 +94,7 @@ export default function Leaderboard({ activeTab, eventId }: LeaderboardProps) {
           </p>
         </div>
       ) : (
-        <div className="overflow-hidden rounded-md border border-border bg-card">
+        <div className="overflow-hidden rounded-md border border-border bg-card max-sm:[&_td]:px-2 max-sm:[&_th]:px-2">
           <Table>
             <LeaderboardHeader />
             <TableBody>
