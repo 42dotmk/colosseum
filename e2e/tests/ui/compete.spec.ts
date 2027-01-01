@@ -36,7 +36,7 @@ test.describe('participant experience in the browser', () => {
     problemId = await world.problem({
       title: 'Sum (ui e2e)',
       eventId,
-      tests: SUM_TESTS,
+      tests: SUM_TESTS.map((t) => ({ ...t, group: 'sums' })),
       description: '# Sum (ui e2e)\n\nAdd the two numbers. SECRET-STATEMENT-MARKER',
       maxCpuTime: 1.5, // the memory limit is the one of the language
     });
@@ -61,9 +61,10 @@ test.describe('participant experience in the browser', () => {
     await expect(page.getByText('SECRET-STATEMENT-MARKER')).toBeVisible();
     await expect(page.getByText('Time limit: 1.5s')).toBeVisible();
     await expect(page.getByText('Memory limit: 256MB')).toBeVisible();
+    await expect(page.getByText('only give points if all of them pass')).toBeVisible();
 
     await page.getByRole('tab', { name: /^Tests/ }).click();
-    await expect(page.getByText('Test 1')).toBeVisible();
+    await expect(page.getByText('Test 1 · Group sums')).toBeVisible();
     await expect(page.getByText('1 2', { exact: false }).first()).toBeVisible();
     await expect(page.getByText('Test 2')).toHaveCount(0); // hidden and locked tests are not listed
     await expect(page.getByText('10 20')).toHaveCount(0);
@@ -74,6 +75,7 @@ test.describe('participant experience in the browser', () => {
     await page.getByRole('tab', { name: /^Results/ }).click();
     // visible + hidden test (the locked one is never counted for the participant)
     await expect(page.getByText('2/2').first()).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByText('Hidden Test 2 · Group sums')).toBeVisible();
   });
 
   test('a failing solution shows failures without exposing hidden inputs', async ({ page }) => {

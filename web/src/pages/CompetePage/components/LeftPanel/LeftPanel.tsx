@@ -86,6 +86,7 @@ export default function LeftPanel({
             limits={limits}
             testCasesLength={testCases.length}
             publicTestCasesLength={publicTestCases.length}
+            hasGroups={testCases.some((tc) => !!tc.group)}
           />
 
           <TestCasesTab

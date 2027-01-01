@@ -35,6 +35,7 @@ export default function ExecutionResult({
         <span className="font-mono text-xs font-medium tabular-nums">
           {execution.testCase?.hidden ? 'Hidden ' : ''}
           Test {index + 1}
+          {execution.testCase?.group && ` · Group ${execution.testCase.group}`}
         </span>
 
         <ExecutionStatusIcon isRunning={isRunning} isFailed={isFailed} isPassed={isPassed} />

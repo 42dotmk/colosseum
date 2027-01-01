@@ -26,6 +26,7 @@ type ProblemLike = {
     hidden?: boolean;
     locked?: boolean;
     weight?: number;
+    group?: string;
     explanation?: string;
   }>;
   event?: {
@@ -157,6 +158,7 @@ const createProblemSnapshot = async (
         hidden: testCase.hidden,
         locked: testCase.locked,
         weight: testCase.weight,
+        group: testCase.group,
         explanation: testCase.explanation,
         problem: createdProblem.documentId,
         publishedAt: now,

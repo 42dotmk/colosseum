@@ -12,6 +12,7 @@ export default function PublicTestCase({ tc, index, isInteractiveProblem }: Publ
     <div className="space-y-2 rounded-md border border-border bg-band/40 p-3">
       <div className="font-mono text-xs font-medium tabular-nums text-muted-foreground">
         Test {index + 1}
+        {tc.group && ` · Group ${tc.group}`}
       </div>
 
       <div>

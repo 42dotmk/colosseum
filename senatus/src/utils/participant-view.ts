@@ -34,6 +34,7 @@ export const testCaseView = (testCase: any) => {
     'hidden',
     'locked',
     'weight',
+    'group',
     ...(testCase.hidden ? [] : ['input', 'output', 'explanation']),
   ]);
 };

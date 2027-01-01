@@ -12,5 +12,6 @@ export interface Execution {
     output: string;
     hidden: boolean;
     locked?: boolean;
+    group?: string | null;
   };
 }

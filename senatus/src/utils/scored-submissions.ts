@@ -63,6 +63,8 @@ export const findScoredSubmissions = (
 };
 
 /** What scores depend on, without the inputs and outputs: those can be megabytes. */
-export const SCORED_TEST_CASE: { fields: ('documentId' | 'hidden' | 'locked' | 'weight')[] } = {
-  fields: ['documentId', 'hidden', 'locked', 'weight'],
+export const SCORED_TEST_CASE: {
+  fields: ('documentId' | 'hidden' | 'locked' | 'weight' | 'group')[];
+} = {
+  fields: ['documentId', 'hidden', 'locked', 'weight', 'group'],
 };

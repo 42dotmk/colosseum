@@ -5,6 +5,8 @@ export type TestCaseLike = {
   hidden?: boolean;
   locked?: boolean;
   weight?: number;
+  /** Test cases with the same group give their points together, or none when one of them fails. */
+  group?: string | null;
 };
 
 export type ExecutionLike = {
@@ -63,34 +65,30 @@ export const calculateSubmissionScore = (
     shouldUseTestCaseInLiveScore(problem, testCase, eventEnded),
   );
 
-  const totalWeight = scopedCases.reduce(
-    (sum, testCase) => sum + getSafeWeight(testCase.weight),
-    0,
-  );
-
   const executionMap = new Map(
     (executions || [])
       .filter((execution) => execution.testCase?.documentId)
       .map((execution) => [execution.testCase!.documentId, execution]),
   );
 
-  let passedWeight = 0;
-  let passedCount = 0;
+  // A test case without a group is one of its own
+  const groups = new Map<string, { weight: number; passed: boolean }>();
   let totalExecutionTime = 0;
   let allProcessed = true;
 
   for (const testCase of scopedCases) {
     const execution = executionMap.get(testCase.documentId);
+    const name = testCase.group?.trim();
+    const key = name ? `group:${name}` : testCase.documentId;
+    const group = groups.get(key) ?? { weight: 0, passed: true };
+    groups.set(key, {
+      weight: group.weight + getSafeWeight(testCase.weight),
+      passed: group.passed && !!execution?.processed && !!execution.passed,
+    });
+
     if (!execution?.processed) {
       allProcessed = false;
       continue;
-    }
-
-    const testWeight = getSafeWeight(testCase.weight);
-
-    if (execution.passed) {
-      passedWeight += testWeight;
-      passedCount += 1;
     }
 
     if (typeof execution.executionTime === 'number' && execution.executionTime >= 0) {
@@ -98,12 +96,17 @@ export const calculateSubmissionScore = (
     }
   }
 
+  const sumWeights = (scored: { weight: number }[]) =>
+    scored.reduce((sum, { weight }) => sum + weight, 0);
+  const allGroups = [...groups.values()];
+  const passedGroups = allGroups.filter(({ passed }) => passed);
+  const totalWeight = sumWeights(allGroups);
   const problemMaxScore = getProblemPoints(problem);
-  const rawScore = totalWeight > 0 ? (passedWeight / totalWeight) * problemMaxScore : 0;
+  const rawScore = totalWeight > 0 ? (sumWeights(passedGroups) / totalWeight) * problemMaxScore : 0;
   return {
     score: round2(rawScore),
     problemMaxScore,
-    solved: scopedCases.length > 0 && passedCount === scopedCases.length,
+    solved: allGroups.length > 0 && passedGroups.length === allGroups.length,
     totalExecutionTime,
     allProcessed,
   };

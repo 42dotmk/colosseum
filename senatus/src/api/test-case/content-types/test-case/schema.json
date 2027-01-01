@@ -27,6 +27,9 @@
     "weight": {
       "type": "float"
     },
+    "group": {
+      "type": "string"
+    },
     "problem": {
       "type": "relation",
       "relation": "manyToOne",
