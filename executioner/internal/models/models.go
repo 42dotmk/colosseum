@@ -1,7 +1,13 @@
 // Package models describes the messages on the queue.
 package models
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"errors"
+)
+
+// ErrInvalidJob: the job itself is wrong, so running it again does not help.
+var ErrInvalidJob = errors.New("invalid job")
 
 type File struct {
 	Filename string          `json:"filename"`

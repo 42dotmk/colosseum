@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"slices"
@@ -37,6 +38,10 @@ type Worker struct {
 	Publisher Publisher
 	// Served reports whether a connected server has a language enabled
 	Served func(language string) bool
+	// Closed when the server stops: a job that cannot run then goes back to the queue
+	Stopping <-chan struct{}
+	// A job that cannot run because of this server, for example without Docker, is tried again every RetryDelay for RetryFor
+	RetryDelay, RetryFor time.Duration
 }
 
 // Handle runs a job and publishes its result. An error means that the job is still to be done.
@@ -55,13 +60,39 @@ func (w *Worker) Handle(ctx context.Context, body []byte) error {
 
 	log.Printf("[%s] running job", name)
 	started := time.Now()
-	results, err := w.Executor.Execute(ctx, job)
-	if err != nil {
+	results, err := w.execute(ctx, job)
+	switch {
+	case errors.Is(err, errStopping):
+		return err
+	case errors.Is(err, models.ErrInvalidJob):
 		log.Printf("[%s] job failed: %v", name, err)
 		return w.fail(ctx, job, fmt.Sprintf("Execution worker error: %v", err))
+	case err != nil:
+		log.Printf("[%s] giving up on a job: %v", name, err)
+		return w.fail(ctx, job, "The judge could not run this submission. Please tell the organizers.")
 	}
 	log.Printf("[%s] job done in %s", name, time.Since(started).Round(time.Millisecond))
 	return w.publish(ctx, job, results)
+}
+
+var errStopping = errors.New("the server is stopping")
+
+// execute runs a job, and waits for this server to recover when it cannot. Meanwhile the job keeps its slot, so a broken
+// server does not empty the queue.
+func (w *Worker) execute(ctx context.Context, job models.Job) ([]models.Result, error) {
+	deadline := time.Now().Add(w.RetryFor)
+	for {
+		results, err := w.Executor.Execute(ctx, job)
+		if err == nil || errors.Is(err, models.ErrInvalidJob) || time.Now().After(deadline) {
+			return results, err
+		}
+		log.Printf("[%s] cannot run a job, trying again in %s: %v", w.Config.Caps.Name, w.RetryDelay, err)
+		select {
+		case <-w.Stopping:
+			return nil, errStopping
+		case <-time.After(w.RetryDelay):
+		}
+	}
 }
 
 // accepts: only take a job this server can do with exactly the limits it asks for. A weaker server passing it on is

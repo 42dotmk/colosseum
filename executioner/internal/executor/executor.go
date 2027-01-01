@@ -18,6 +18,10 @@ import (
 	"github.com/moby/moby/client"
 )
 
+// Seconds on top of the CPU limit that a test may take after the program only waited in an earlier test of the same job.
+// Otherwise a program that sleeps holds its slot for the full wall-clock limit of every test.
+const wallAfterWaiting = 2
+
 type Executor struct {
 	config config.Config
 	docker *client.Client
@@ -56,7 +60,7 @@ func filesOf(job models.Job) ([]file, error) {
 	var files []file
 	add := func(directory, name, content string) error {
 		if !plainFilename.MatchString(name) {
-			return fmt.Errorf("invalid file name: %q", name)
+			return fmt.Errorf("%w: file name %q", models.ErrInvalidJob, name)
 		}
 		files = append(files, file{directory + "/" + name, content})
 		return nil
@@ -72,7 +76,7 @@ func filesOf(job models.Job) ([]file, error) {
 		}
 	}
 	if !plainFilename.MatchString(job.Options.EntrypointFile) {
-		return nil, fmt.Errorf("invalid file name: %q", job.Options.EntrypointFile)
+		return nil, fmt.Errorf("%w: file name %q", models.ErrInvalidJob, job.Options.EntrypointFile)
 	}
 	if job.Options.Interactive == "1" {
 		if job.Options.InteractorSource != "" {
@@ -89,7 +93,7 @@ func filesOf(job models.Job) ([]file, error) {
 func (e *Executor) Execute(ctx context.Context, job models.Job) ([]models.Result, error) {
 	language, ok := languages.Find(job.Options.Language)
 	if !ok {
-		return nil, fmt.Errorf("Language %s is not supported", job.Options.Language)
+		return nil, fmt.Errorf("%w: language %s is not supported", models.ErrInvalidJob, job.Options.Language)
 	}
 	files, err := filesOf(job)
 	if err != nil {
@@ -107,13 +111,15 @@ func (e *Executor) Execute(ctx context.Context, job models.Job) ([]models.Result
 
 	// See runtimes/shared/entrypoint.sh. EXECUTION_TIMEOUT is the CPU time limit on this server (scaled for its speed),
 	// TIME_LIMIT_DISPLAY is the limit the participant is told about.
+	wall := enforcedTime*e.config.WallFactor + e.config.WallSlackSeconds
 	env := []string{
 		"LANGUAGE=" + language,
 		"SOLUTION_FILE=" + job.Options.EntrypointFile,
 		"EXECUTION_TIMEOUT=" + number(enforcedTime),
 		"TIME_LIMIT_DISPLAY=" + number(limits.TimeSeconds),
 		"MEMORY_LIMIT_MB=" + number(limits.MemoryMB),
-		"WALL_TIMEOUT=" + number(enforcedTime*e.config.WallFactor+e.config.WallSlackSeconds),
+		"WALL_TIMEOUT=" + number(wall),
+		"WALL_TIMEOUT_AFTER_WAITING=" + number(min(wall, enforcedTime+wallAfterWaiting)),
 		"COMPILE_TIMEOUT=" + number(e.config.CompileTimeout),
 		"OUTPUT_LIMIT_MB=" + strconv.FormatInt(e.config.OutputLimitMB, 10),
 	}
@@ -143,7 +149,10 @@ func number(value float64) string {
 func results(inputs []models.File, run *run) []models.Result {
 	results := make([]models.Result, 0, len(inputs))
 	for _, input := range inputs {
-		output := func(kind string) string { return run.output[input.Filename+"."+kind] }
+		// The database cannot store null bytes
+		output := func(kind string) string {
+			return strings.ReplaceAll(run.output[input.Filename+"."+kind], "\x00", "\uFFFD")
+		}
 		result := models.Result{
 			Stdout:   output("stdout"),
 			Stderr:   output("stderr"),

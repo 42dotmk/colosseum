@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"colosseum/internal/config"
 	"colosseum/internal/executor"
@@ -81,7 +82,8 @@ func work(ctx context.Context, settings config.Config, docker *executor.Executor
 	}
 	go docker.KeepRemovingLeftovers(ctx)
 	rabbit := queue.New(settings.RabbitURL, settings.Prefetch, []string{worker.JobQueue, worker.ResultQueue}, settings.Languages)
-	jobs := worker.Worker{Config: settings, Executor: docker, Publisher: rabbit, Served: rabbit.Present}
+	jobs := worker.Worker{Config: settings, Executor: docker, Publisher: rabbit, Served: rabbit.Present,
+		Stopping: ctx.Done(), RetryDelay: 5 * time.Second, RetryFor: 10 * time.Minute}
 	rabbit.Consume(ctx, worker.JobQueue, jobs.Handle)
 	log.Print("Stopped")
 	return nil

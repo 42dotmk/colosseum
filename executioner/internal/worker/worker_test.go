@@ -15,6 +15,7 @@ import (
 
 type fake struct {
 	executed int
+	failures int // how often Execute returns err, 0 for always
 	err      error
 	queue    string
 	message  string
@@ -28,7 +29,11 @@ func (f *fake) Execute(_ context.Context, job models.Job) ([]models.Result, erro
 	if f.results != nil {
 		return f.results, nil
 	}
-	return []models.Result{{Stdout: "ok", OK: true, Metadata: job.Input[0].Metadata}}, f.err
+	err := f.err
+	if f.failures > 0 && f.executed > f.failures {
+		err = nil
+	}
+	return []models.Result{{Stdout: "ok", OK: true, Metadata: job.Input[0].Metadata}}, err
 }
 
 func (f *fake) Publish(_ context.Context, queue string, body []byte) error {
@@ -98,10 +103,37 @@ func TestGivesUpAfterTheWait(t *testing.T) {
 }
 
 func TestReportsErrors(t *testing.T) {
-	f := &fake{err: errors.New("no docker")}
-	handle(t, f, job("cpp", "", ""))
-	if f.queue != ResultQueue || !strings.Contains(f.message, "Execution worker error: no docker") || !strings.Contains(f.message, `"ok":false`) {
-		t.Errorf("got %+v", f)
+	for message, err := range map[string]error{
+		"invalid job: no such language": fmt.Errorf("%w: no such language", models.ErrInvalidJob),
+		"The judge could not run":       errors.New("no docker"),
+	} {
+		f := &fake{err: err}
+		handle(t, f, job("cpp", "", ""))
+		if f.executed != 1 || f.queue != ResultQueue || !strings.Contains(f.message, message) || !strings.Contains(f.message, `"ok":false`) {
+			t.Errorf("got %+v", f)
+		}
+	}
+}
+
+func TestWaitsUntilTheServerRecovers(t *testing.T) {
+	f := &fake{err: errors.New("no docker"), failures: 2}
+	worker := Worker{Executor: f, Publisher: f, RetryDelay: time.Millisecond, RetryFor: time.Minute, Config: config.Config{
+		Languages: []string{"cpp"},
+		Caps:      config.Caps{MaxTimeSeconds: 2, MaxMemoryMB: 64},
+		Defaults:  config.Limits{TimeSeconds: 1, MemoryMB: 32},
+	}}
+	message := []byte(job("cpp", "", ""))
+	if err := worker.Handle(context.Background(), message); err != nil || f.executed != 3 || !strings.Contains(f.message, `"ok":true`) {
+		t.Errorf("got %v, %+v", err, f)
+	}
+
+	// A server that stops gives the job back instead of failing it
+	stopping := make(chan struct{})
+	close(stopping)
+	f = &fake{err: errors.New("no docker")}
+	worker.Executor, worker.Publisher, worker.Stopping, worker.RetryDelay = f, f, stopping, time.Minute
+	if err := worker.Handle(context.Background(), message); err == nil || f.queue != "" {
+		t.Errorf("got %v, %+v", err, f)
 	}
 }
 

@@ -124,6 +124,18 @@ test.describe('time limits', () => {
     expect(r.wallMs).toBeLessThan(40_000);
   });
 
+  test('a program that waits in every test does not hold the judge for the full limit each time', async () => {
+    const runs = await executeMany(
+      PROGRAMS.sleepFor(60_000),
+      { maxCpuTime: 0.5, maxMemory: 256 },
+      { ...REF, WALL_FACTOR: '1', WALL_SLACK_SECONDS: '10' },
+      ['1', '2', '3', '4'],
+    );
+    for (const run of runs) expect(run.stderr).toContain('kept waiting');
+    // 10.5 s for the first test and 2.5 s for each other one, instead of 42 s
+    expect(runs[0].wallMs).toBeLessThan(35_000);
+  });
+
   test('a program waiting for input that is not there does not hang the job', async () => {
     const r = await execute(PROGRAMS.readsInput, { maxCpuTime: 3, maxMemory: 256 }, REF, '');
     expect(r.wallMs).toBeLessThan(30_000);
