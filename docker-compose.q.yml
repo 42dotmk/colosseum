@@ -28,7 +28,7 @@ services:
         LANGUAGES: ${LANGUAGES:-cpp}
     init: true
     environment:
-      LSP_ALLOWED_ORIGINS: http://localhost:1338
+      LSP_ALLOWED_ORIGINS: http://localhost:1338,http://127.0.0.1:1338
     ports:
       - 127.0.0.1:3030:3030
 volumes:

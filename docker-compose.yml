@@ -56,12 +56,14 @@ services:
     image: ghcr.io/42dotmk/colosseum-lsp-proxy:${IMAGE_TAG:-latest}
     environment:
       LSP_ALLOWED_ORIGINS: ${LSP_ALLOWED_ORIGINS:-}
+      LSP_IDLE_TIMEOUT_MS: ${LSP_IDLE_TIMEOUT_MS:-}
+      LSP_MEMORY: ${LSP_MEMORY:-}
     read_only: true
     tmpfs:
       - /tmp:uid=1000,gid=1000
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    pids_limit: 4096
+    pids_limit: 4096 # about 15 for each editor. lsp-proxy itself stops when there are none left
     mem_limit: ${LSP_MEMORY_LIMIT:-6g}
     cpu_shares: 256 # a quarter of what other containers get when the CPU is busy
     init: true

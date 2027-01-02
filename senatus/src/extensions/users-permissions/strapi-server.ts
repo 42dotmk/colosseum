@@ -91,6 +91,11 @@ export default (plugin: any) => {
         return withUniqueUsername(ctx, controller.update, ctx.state.user.id);
       }),
       findOne: onlySelf(controller.findOne),
+      me: async (ctx: RequestContext) => {
+        await controller.me(ctx);
+        // The web server limits the open editors of each user, and can only read headers
+        if (ctx.state.user) ctx.set('X-User-Id', String(ctx.state.user.id));
+      },
     };
   };
 

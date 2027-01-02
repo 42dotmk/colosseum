@@ -45,6 +45,7 @@ const check = (language, [marked, expected]) =>
     const position = { line: before.length - 1, character: before.at(-1).length };
     const ws = new WebSocket(
       `ws://127.0.0.1:${process.env.PORT || 3030}/?language=${encodeURIComponent(language)}`,
+      { headers: { Origin: process.env.LSP_ALLOWED_ORIGINS?.split(',')[0] ?? '' } },
     );
     const fail = (reason) => {
       clearTimeout(timeout);
@@ -92,12 +93,13 @@ const check = (language, [marked, expected]) =>
           return;
         }
         console.log(`${language}: suggestions after ${Date.now() - started} ms`);
-        step = 'an error';
+        step = 'the end of a right program';
         setTimeout(() => {
           if (errors.length > 0) {
             fail(`reports an error in a right program: ${errors[0].message}`);
             return;
           }
+          step = 'an error';
           send({
             method: 'textDocument/didChange',
             params: { textDocument: { uri, version: 2 }, contentChanges: [{ text: broken }] },

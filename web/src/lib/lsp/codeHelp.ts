@@ -100,6 +100,15 @@ export const startCodeHelp = (options: Options): (() => void) => {
     endLineNumber: end.line + 1 - hiddenLines,
     endColumn: end.character + 1,
   });
+  /** Null when there is no answer, or when the lines have moved in the meantime. */
+  const ask = async <T>(method: string, uri: string, position: Monaco.Position) => {
+    const askedWith = hiddenLines;
+    const answer = await client.request<T>(method, {
+      textDocument: { uri },
+      position: toPosition(position),
+    });
+    return hiddenLines === askedWith ? answer : null;
+  };
   const isVisible = ({ startLineNumber, endLineNumber }: Monaco.IRange) =>
     startLineNumber >= 1 && endLineNumber <= model.getLineCount();
 
@@ -152,14 +161,14 @@ export const startCodeHelp = (options: Options): (() => void) => {
       range: range ? toRange(range) : wordRange,
       filterText: item.filterText,
       sortText: item.sortText,
-      additionalTextEdits: item.additionalTextEdits
-        ?.map(({ range: editRange, newText }) => ({ range: toRange(editRange), text: newText }))
-        .filter((additional) => isVisible(additional.range)),
+      additionalTextEdits: item.additionalTextEdits?.map((additional) => ({
+        range: toRange(additional.range),
+        text: additional.newText,
+      })),
     };
   };
 
   const register = ({ uri, completionTriggers = [], signatureTriggers = [] }: Ready) => {
-    const textDocument = { uri };
     const languageId = model.getLanguageId();
 
     client.notify('textDocument/didOpen', {
@@ -178,10 +187,7 @@ export const startCodeHelp = (options: Options): (() => void) => {
         triggerCharacters: completionTriggers.filter((character) => character.trim()),
         provideCompletionItems: async (target, position) => {
           if (target !== model) return null;
-          const result = await client.request<CompletionResult>('textDocument/completion', {
-            textDocument,
-            position: toPosition(position),
-          });
+          const result = await ask<CompletionResult>('textDocument/completion', uri, position);
           if (!result) return null;
           const { startColumn } = model.getWordUntilPosition(position);
           const wordRange = Monaco.Range.fromPositions(position).setStartPosition(
@@ -190,7 +196,12 @@ export const startCodeHelp = (options: Options): (() => void) => {
           );
           const items = Array.isArray(result) ? result : result.items;
           return {
-            suggestions: items.map((item) => toSuggestion(item, wordRange)),
+            suggestions: items
+              .map((item) => toSuggestion(item, wordRange))
+              // Without an import that belongs in the hidden code it would not work
+              .filter(({ additionalTextEdits = [] }) =>
+                additionalTextEdits.every(({ range }) => isVisible(Monaco.Range.lift(range))),
+              ),
             incomplete: !Array.isArray(result) && result.isIncomplete,
           };
         },
@@ -198,10 +209,7 @@ export const startCodeHelp = (options: Options): (() => void) => {
       Monaco.languages.registerHoverProvider(languageId, {
         provideHover: async (target, position) => {
           if (target !== model) return null;
-          const result = await client.request<Hover>('textDocument/hover', {
-            textDocument,
-            position: toPosition(position),
-          });
+          const result = await ask<Hover>('textDocument/hover', uri, position);
           return (
             result && {
               contents: [result.contents].flat().map(toMarkdown),
@@ -214,10 +222,7 @@ export const startCodeHelp = (options: Options): (() => void) => {
         signatureHelpTriggerCharacters: signatureTriggers,
         provideSignatureHelp: async (target, position) => {
           if (target !== model) return null;
-          const result = await client.request<SignatureHelp>('textDocument/signatureHelp', {
-            textDocument,
-            position: toPosition(position),
-          });
+          const result = await ask<SignatureHelp>('textDocument/signatureHelp', uri, position);
           if (!result?.signatures.length) return null;
           const signatures = result.signatures.map(({ label, documentation, parameters = [] }) => ({
             label,

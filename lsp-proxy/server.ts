@@ -24,7 +24,11 @@ const PORT = Number(process.env.PORT) || 3030;
 const IDLE_TIMEOUT_MS = Number(process.env.LSP_IDLE_TIMEOUT_MS) || 30 * 60_000;
 const MAX_MESSAGE_BYTES = 1024 * 1024;
 // Comma-separated origins (https://example.com) that may connect. Empty: any
-const ALLOWED_ORIGINS = (process.env.LSP_ALLOWED_ORIGINS ?? '').split(',').filter(Boolean);
+const ALLOWED_ORIGINS = (process.env.LSP_ALLOWED_ORIGINS ?? '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+const MAX_EDITORS_PER_USER = 3;
 
 /** What the servers may use together, in MB: LSP_MEMORY, otherwise the limit of the container without a reserve. */
 const getMemory = () => {
@@ -38,6 +42,7 @@ const getMemory = () => {
 };
 const MEMORY = getMemory();
 let usedMemory = 0;
+const editorsByUser = new Map<string, number>();
 
 // A language server can run any program. The editor only needs these, and only for its own file
 const ALLOWED_METHODS = new Set([
@@ -61,6 +66,16 @@ const CAPABILITIES = {
   },
 };
 
+/** Undefined for anything but a JSON object. */
+const parseMessage = (text: string): Message | undefined => {
+  try {
+    const message = JSON.parse(text);
+    return message && typeof message === 'object' ? message : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 const isInstalled = ({ command: [name] }: LanguageServer) =>
   name.includes('/')
     ? fs.existsSync(name)
@@ -76,8 +91,15 @@ const getLanguage = (request: http.IncomingMessage) => {
   return Object.hasOwn(installed, name) ? installed[name] : undefined;
 };
 
-/** Calls back with every message in the output of a language server. */
-const readMessages = (stream: NodeJS.ReadableStream, onMessage: (message: Message) => void) => {
+/** Set by nginx, which asks Senatus who it is. Nobody is signed in during development. */
+const getUser = (request: http.IncomingMessage) => String(request.headers['x-user-id'] ?? '');
+
+/** Calls back with every message in the output of a language server, or once it writes something else. */
+const readMessages = (
+  stream: NodeJS.ReadableStream,
+  onMessage: (message: Message) => void,
+  onInvalid: () => void,
+) => {
   // Bytes, not text: Content-Length counts bytes, and a chunk can end in the middle of a character
   let buffer: Buffer = Buffer.alloc(0);
   stream.on('data', (chunk: Buffer) => {
@@ -89,13 +111,18 @@ const readMessages = (stream: NodeJS.ReadableStream, onMessage: (message: Messag
         /Content-Length: *(\d+)/i.exec(buffer.toString('latin1', 0, start))?.[1],
       );
       if (buffer.length < start + length) return;
-      onMessage(JSON.parse(buffer.toString('utf8', start, start + length)));
+      const message = parseMessage(buffer.toString('utf8', start, start + length));
+      if (!message) {
+        stream.removeAllListeners('data');
+        return onInvalid();
+      }
       buffer = buffer.subarray(start + length);
+      onMessage(message);
     }
   });
 };
 
-const connect = (ws: WebSocket, language: LanguageServer) => {
+const connect = (ws: WebSocket, language: LanguageServer, user: string) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'editor-'));
   const temporary = path.join(directory, 'tmp');
   const project = path.join(directory, 'solution');
@@ -116,6 +143,7 @@ const connect = (ws: WebSocket, language: LanguageServer) => {
     detached: true,
   });
   usedMemory += language.memory;
+  editorsByUser.set(user, (editorsByUser.get(user) ?? 0) + 1);
 
   const send = (message: Message) => {
     const body = JSON.stringify({ jsonrpc: '2.0', ...message });
@@ -127,7 +155,7 @@ const connect = (ws: WebSocket, language: LanguageServer) => {
     (section?.split('.') ?? []).reduce<any>((value, key) => value?.[key], language.settings) ??
     null;
 
-  readMessages(server.stdout, ({ id, method, params, result, error }) => {
+  const onMessage = ({ id, method, params, result, error }: Message) => {
     if (method && id !== undefined) {
       const isSettings = method === 'workspace/configuration';
       send({
@@ -156,6 +184,10 @@ const connect = (ws: WebSocket, language: LanguageServer) => {
     } else if (id !== undefined) {
       ws.send(JSON.stringify({ id, result, error }));
     }
+  };
+  readMessages(server.stdout, onMessage, () => {
+    console.error(`${command} wrote something that is not a message`);
+    ws.close(1011);
   });
 
   send({
@@ -175,12 +207,8 @@ const connect = (ws: WebSocket, language: LanguageServer) => {
 
   ws.on('message', (data) => {
     idleTimer.refresh();
-    let message: Message;
-    try {
-      message = JSON.parse(data.toString());
-    } catch {
-      return ws.close(1007);
-    }
+    const message = parseMessage(data.toString());
+    if (!message) return ws.close(1007);
     const { id, method, params } = message;
     if (!method || !ALLOWED_METHODS.has(method) || params?.textDocument?.uri !== uri) {
       return ws.close(1008);
@@ -213,6 +241,9 @@ const connect = (ws: WebSocket, language: LanguageServer) => {
     if (code) console.error(`${command} stopped with code ${code}`);
     ws.close(1011);
     usedMemory -= language.memory;
+    const editors = (editorsByUser.get(user) ?? 1) - 1;
+    if (editors > 0) editorsByUser.set(user, editors);
+    else editorsByUser.delete(user);
     fs.rm(directory, { recursive: true, force: true, maxRetries: 3 }, () => {});
   });
 };
@@ -227,6 +258,8 @@ const sockets = new WebSocketServer({
       done(false, 403);
     } else if (!language) {
       done(false, 404);
+    } else if (getUser(req) && (editorsByUser.get(getUser(req)) ?? 0) >= MAX_EDITORS_PER_USER) {
+      done(false, 429);
     } else if (usedMemory + language.memory > MEMORY) {
       console.error(`No memory left for ${language.command[0]}`);
       done(false, 503);
@@ -235,7 +268,15 @@ const sockets = new WebSocketServer({
     }
   },
 });
-sockets.on('connection', (ws, request) => connect(ws, getLanguage(request)!));
+sockets.on('connection', (ws, request) => {
+  try {
+    connect(ws, getLanguage(request)!, getUser(request));
+  } catch (error) {
+    // For example when /tmp is full
+    console.error(error);
+    ws.close(1011);
+  }
+});
 
 fs.mkdirSync(path.join(os.tmpdir(), 'home'), { recursive: true });
 const limit = MEMORY === Infinity ? 'no memory limit' : `${Math.round(MEMORY)} MB`;

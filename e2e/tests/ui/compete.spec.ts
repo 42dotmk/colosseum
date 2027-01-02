@@ -1,5 +1,4 @@
 import { test, expect, type Page } from '@playwright/test';
-import net from 'node:net';
 import { createAdminSession, loginUser } from '../../helpers/api';
 import { login } from '../../helpers/browser';
 import { DAY, SOLUTIONS, SUM_TESTS, World } from '../../helpers/world';
@@ -15,11 +14,12 @@ const setEditorCode = async (page: Page, code: string) => {
   await expect(page.locator('.monaco-editor .view-lines').first()).toContainText(code.slice(0, 12));
 };
 
-const portOpen = (port: number) =>
+const hasLanguageServer = (language: string) =>
   new Promise<boolean>((resolve) => {
-    const s = net.connect(port, '127.0.0.1');
-    s.on('connect', () => (s.destroy(), resolve(true)));
-    s.on('error', () => resolve(false));
+    const headers = { Origin: 'http://localhost:1338' };
+    const socket = new WebSocket(`ws://127.0.0.1:3030/?language=${language}`, { headers } as any);
+    socket.onopen = () => (socket.close(), resolve(true));
+    socket.onerror = () => resolve(false);
   });
 
 test.describe('participant experience in the browser', () => {
@@ -171,7 +171,7 @@ test.describe('participant experience in the browser', () => {
       );
 
     test.beforeEach(async () => {
-      test.skip(!(await portOpen(3030)), 'lsp-proxy is not running on :3030');
+      test.skip(!(await hasLanguageServer('cpp')), 'lsp-proxy is not running on :3030');
     });
 
     test('C++ gets errors and suggestions, by the rules of the judge', async ({ page }) => {
@@ -192,6 +192,7 @@ test.describe('participant experience in the browser', () => {
     });
 
     test('Python knows the code around the solution', async ({ page }) => {
+      test.skip(!(await hasLanguageServer('python')), 'lsp-proxy has no Python (see LANGUAGES)');
       const python = await world.language({
         name: 'Python (e2e)',
         codeName: 'python',

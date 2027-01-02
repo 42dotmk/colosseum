@@ -39,7 +39,7 @@ To add one, install its server in the `Dockerfile`, add it to `languages.ts`, `c
 | `PORT`                | `3030`                                 |                                                                   |
 
 `LSP_MEMORY_LIMIT` in the compose file is the limit of the container (6 GB). Only signed-in participants can connect, each with
-three editors at most: nginx asks Senatus.
+three editors at most: nginx asks Senatus who it is.
 
 ## Development
 
