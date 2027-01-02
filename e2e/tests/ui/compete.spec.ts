@@ -1,5 +1,4 @@
 import { test, expect, type Page } from '@playwright/test';
-import net from 'node:net';
 import { createAdminSession, loginUser } from '../../helpers/api';
 import { login } from '../../helpers/browser';
 import { DAY, SOLUTIONS, SUM_TESTS, World } from '../../helpers/world';
@@ -15,11 +14,12 @@ const setEditorCode = async (page: Page, code: string) => {
   await expect(page.locator('.monaco-editor .view-lines').first()).toContainText(code.slice(0, 12));
 };
 
-const portOpen = (port: number) =>
+const hasLanguageServer = (language: string) =>
   new Promise<boolean>((resolve) => {
-    const s = net.connect(port, '127.0.0.1');
-    s.on('connect', () => (s.destroy(), resolve(true)));
-    s.on('error', () => resolve(false));
+    const headers = { Origin: 'http://localhost:1338' };
+    const socket = new WebSocket(`ws://127.0.0.1:3030/?language=${language}`, { headers } as any);
+    socket.onopen = () => (socket.close(), resolve(true));
+    socket.onerror = () => resolve(false);
   });
 
 test.describe('participant experience in the browser', () => {
@@ -161,32 +161,67 @@ test.describe('participant experience in the browser', () => {
     await expect(page.getByText('SECRET-STATEMENT-MARKER')).toHaveCount(0);
   });
 
-  test('C++ autocomplete: clangd connects, flags a syntax error and completes code', async ({
-    page,
-  }) => {
-    test.skip(!(await portOpen(3030)), 'lsp-proxy is not running on :3030');
-    await login(page, 'student');
-    await page.goto(`/compete/${problemId}`);
-    await page.locator('.monaco-editor').first().waitFor({ state: 'visible', timeout: 30_000 });
-    await page.waitForTimeout(2000);
-    await page
-      .getByText(/clangd/)
-      .first()
-      .click();
-    await expect(page.getByRole('button', { name: 'clangd', exact: true })).toBeVisible({
-      timeout: 20_000,
+  test.describe('help while typing', () => {
+    const markers = (page: Page) => page.locator('.monaco-editor .squiggly-error');
+    const ready = (page: Page) =>
+      expect(page.getByRole('button', { name: 'Code help' })).toHaveAttribute(
+        'title',
+        /^Suggestions/,
+        { timeout: 30_000 },
+      );
+
+    test.beforeEach(async () => {
+      test.skip(!(await hasLanguageServer('cpp')), 'lsp-proxy is not running on :3030');
     });
-    await setEditorCode(
-      page,
-      '// Збир на два броја\n#include <iostream>\nint main() { return збир; }\n',
-    );
-    await expect(page.locator('.squiggly-error, .cdr.squiggly-error').first()).toBeVisible({
-      timeout: 20_000,
+
+    test('C++ gets errors and suggestions, by the rules of the judge', async ({ page }) => {
+      await login(page, 'student');
+      await page.goto(`/compete/${problemId}`);
+      // C++20, which the judge compiles
+      await setEditorCode(
+        page,
+        '// Збир на два броја\n#include <bits/stdc++.h>\nusing namespace std;\nint main() { vector<int> v; ranges::sort(v); return збир; }\n',
+      );
+      await ready(page);
+      await expect(markers(page)).toHaveCount(1, { timeout: 20_000 });
+      await setEditorCode(page, '#include <vector>\nint main() { std::vec');
+      await page.keyboard.press('Control+Space');
+      await expect(page.locator('.suggest-widget').getByText('vector').first()).toBeVisible({
+        timeout: 20_000,
+      });
     });
-    await setEditorCode(page, '#include <vector>\nint main() { std::vec');
-    await page.keyboard.press('Control+Space');
-    await expect(page.locator('.suggest-widget').getByText('vector').first()).toBeVisible({
-      timeout: 20_000,
+
+    test('Python knows the code around the solution', async ({ page }) => {
+      test.skip(!(await hasLanguageServer('python')), 'lsp-proxy has no Python (see LANGUAGES)');
+      const python = await world.language({
+        name: 'Python (e2e)',
+        codeName: 'python',
+        entrypoint: 'main.py',
+      });
+      const id = await world.problem({
+        title: 'Hidden code',
+        eventId,
+        languages: [python],
+        tests: [{ input: '{"a": 1, "b": 2}', output: '3' }],
+      });
+      await login(page, 'student');
+      await page.goto(`/compete/${id}`);
+      // json is imported in the part participants do not see
+      await setEditorCode(page, 'def solve(a, b):\n    json.dumps(a)\n    return nothing\n');
+      await ready(page);
+      await expect(page.locator('.monaco-editor .squiggly-warning')).toHaveCount(1, {
+        timeout: 20_000,
+      });
+      const name = await page.getByText('nothing', { exact: false }).last().boundingBox();
+      const line = await page.locator('.monaco-editor .squiggly-warning').boundingBox();
+      expect(Math.abs((name?.y ?? 0) - (line?.y ?? 100))).toBeLessThan(10);
+
+      await setEditorCode(page, 'def solve(a, b):\n    v = [a, b]\n    v');
+      await page.keyboard.press('End');
+      await page.keyboard.type('.');
+      await expect(page.locator('.suggest-widget').getByText('append').first()).toBeVisible({
+        timeout: 20_000,
+      });
     });
   });
 

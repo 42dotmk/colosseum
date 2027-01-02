@@ -3,12 +3,14 @@ import { ToastAction } from '@/components/ui/toast';
 import { useToast } from '@/components/ui/use-toast';
 import { Editor, loader } from '@monaco-editor/react';
 import { RotateCcw } from 'lucide-react';
-import { useCppLsp } from '@/lib/lsp/useCppLsp';
+import { CODE_HELP_LANGUAGES } from '@/lib/lsp/codeHelp';
+import { useCodeHelp } from '@/lib/lsp/useCodeHelp';
 import { useTheme } from '@/contexts/ThemeContext';
 
 import { getEditorLanguage } from '../../editorLanguage';
 import type Language from '../../types/Language';
-import ClangdBadge from './ClangdBadge';
+import type { Scaffold } from '../../starterTemplates';
+import CodeHelpToggle from './CodeHelpToggle';
 import * as Monaco from 'monaco-editor';
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
 import TypeScriptWorker from 'monaco-editor/language/typescript/ts.worker.js?worker';
@@ -24,11 +26,13 @@ loader.config({ monaco: Monaco });
 // Tab indents in the editor. This shortcut of Monaco switches it to moving on, as everywhere else on the page
 const LEAVE_EDITOR_KEYS = navigator.userAgent.includes('Mac') ? 'Ctrl+Shift+M' : 'Ctrl+M';
 
+const CODE_HELP_KEY = 'code-help';
+
 type RightPanelProps = {
   selectedLanguageObject: Language | undefined;
   code: string;
   setCode: React.Dispatch<React.SetStateAction<string>>;
-  defaultCode: string;
+  scaffold: Scaffold;
   handleSubmit: () => Promise<void>;
 };
 
@@ -36,33 +40,38 @@ export default function RightPanel({
   selectedLanguageObject,
   code,
   setCode,
-  defaultCode,
+  scaffold,
   handleSubmit,
 }: RightPanelProps) {
-  const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
-  const monacoRef = useRef<typeof Monaco | null>(null);
+  const [editor, setEditor] = useState<Monaco.editor.IStandaloneCodeEditor | null>(null);
   // The editor registers its shortcut once, so it has to reach the current handler through a ref
   const handleSubmitRef = useRef(handleSubmit);
   const resetToastRef = useRef<{ dismiss: () => void } | null>(null);
 
   const languageId = selectedLanguageObject?.documentId;
-  const isCpp = selectedLanguageObject?.codeName === 'cpp';
+  const defaultCode = scaffold.visible;
   const { theme } = useTheme();
   const { toast } = useToast();
-  const [lspEnabled, setLspEnabled] = useState(false);
-  const { lspState, attachLsp, detachLsp } = useCppLsp(isCpp && lspEnabled);
+
+  const codeHelpLanguage = CODE_HELP_LANGUAGES.find(
+    (codeName) => codeName === selectedLanguageObject?.codeName,
+  );
+  const [codeHelpEnabled, setCodeHelpEnabled] = useState(
+    () => localStorage.getItem(CODE_HELP_KEY) !== 'off',
+  );
+  const codeHelpState = useCodeHelp(
+    editor,
+    codeHelpEnabled ? codeHelpLanguage : undefined,
+    scaffold.getHiddenCode,
+  );
+  const toggleCodeHelp = () => {
+    localStorage.setItem(CODE_HELP_KEY, codeHelpEnabled ? 'off' : 'on');
+    setCodeHelpEnabled(!codeHelpEnabled);
+  };
 
   useEffect(() => {
     handleSubmitRef.current = handleSubmit;
   }, [handleSubmit]);
-
-  useEffect(() => {
-    if (isCpp && lspEnabled && editorRef.current && monacoRef.current) {
-      void attachLsp(editorRef.current, monacoRef.current);
-    } else {
-      detachLsp();
-    }
-  }, [isCpp, lspEnabled, attachLsp, detachLsp]);
 
   // Undo must not write into another language or problem
   useEffect(() => {
@@ -73,7 +82,6 @@ export default function RightPanel({
   }, [languageId]);
 
   const replaceCode = (nextCode: string) => {
-    const editor = editorRef.current;
     const model = editor?.getModel();
 
     if (!editor || !model) {
@@ -122,11 +130,11 @@ export default function RightPanel({
       <div className="relative z-20 flex flex-wrap items-center gap-2 rounded-t-md border-b border-border bg-band px-4 py-2">
         <span className="text-xs font-medium text-muted-foreground">Editor</span>
 
-        {isCpp && (
-          <ClangdBadge
-            enabled={lspEnabled}
-            state={lspState}
-            onToggle={() => setLspEnabled((prev) => !prev)}
+        {codeHelpLanguage && (
+          <CodeHelpToggle
+            enabled={codeHelpEnabled}
+            state={codeHelpState}
+            onToggle={toggleCodeHelp}
           />
         )}
 
@@ -167,17 +175,11 @@ export default function RightPanel({
             tabSize: 2,
             padding: { top: 12 },
           }}
-          onMount={(editor, monaco) => {
-            editorRef.current = editor;
-            monacoRef.current = monaco;
-
-            editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
+          onMount={(mounted, monaco) => {
+            setEditor(mounted);
+            mounted.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
               void handleSubmitRef.current();
             });
-
-            if (isCpp && lspEnabled) {
-              void attachLsp(editor, monaco);
-            }
           }}
         />
       </div>

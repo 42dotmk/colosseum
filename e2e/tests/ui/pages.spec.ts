@@ -88,14 +88,18 @@ test.describe('pages and forms in the browser', () => {
     await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
   });
 
-  test('clangd can be turned off after a failed connection', async ({ page }) => {
-    await page.routeWebSocket(/:3030|\/lsp$/, (ws) => ws.close());
+  test('the editor works without help, which can stay turned off', async ({ page }) => {
+    await page.routeWebSocket(/:3030|\/lsp\?/, (ws) => ws.close());
     await openEditor(page);
-    const badge = page.getByRole('button', { name: /clangd/ });
-    await badge.click();
-    await expect(badge).toHaveText('clangd error');
-    await badge.click();
-    await expect(badge).toHaveText('clangd off');
+    const toggle = page.getByRole('button', { name: /code help/i });
+    await expect(toggle).toHaveText('Code help');
+    await page.locator('.monaco-editor').first().click();
+    await expect(toggle).toHaveText('No code help');
+    await typeAndReset(page);
+    await toggle.click();
+    await expect(toggle).toHaveText('Code help off');
+    await page.reload();
+    await expect(toggle).toHaveText('Code help off', { timeout: 15_000 });
   });
 
   test('signing out during a password change does not sign in again', async ({ page }) => {

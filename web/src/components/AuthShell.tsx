@@ -12,7 +12,7 @@ interface AuthShellProps {
 
 const PLATFORM_STATS = [
   { value: 'Sandboxed', label: 'Isolated Docker judge' },
-  { value: 'C++ LSP', label: 'Live clangd analysis' },
+  { value: 'Code help', label: 'Errors and suggestions as you type' },
   { value: 'Real-time', label: 'Per-case verdicts' },
 ] as const;
 
