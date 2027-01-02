@@ -9,7 +9,7 @@ type Incoming = { id?: number; method?: string; params?: unknown; result?: unkno
 /** Talks to one language server through `lsp-proxy`. */
 export class LspClient {
   private readonly socket: WebSocket;
-  private readonly pending = new Map<number, (result: unknown) => void>();
+  private readonly pending = new Map<number, { resolve: (result: unknown) => void }>();
   private nextId = 1;
 
   constructor(url: string, protocols: string[], { onMessage, onClose }: Handlers) {
@@ -19,12 +19,12 @@ export class LspClient {
       if (method) {
         onMessage(method, params);
       } else if (id !== undefined) {
-        this.pending.get(id)?.(result);
+        this.pending.get(id)?.resolve(result);
         this.pending.delete(id);
       }
     };
     this.socket.onclose = () => {
-      this.pending.forEach((resolve) => resolve(null));
+      this.pending.forEach(({ resolve }) => resolve(null));
       this.pending.clear();
       onClose();
     };
@@ -35,7 +35,7 @@ export class LspClient {
     if (this.socket.readyState !== WebSocket.OPEN) return Promise.resolve(null);
     const id = this.nextId++;
     return new Promise((resolve) => {
-      this.pending.set(id, (result) => resolve((result ?? null) as T | null));
+      this.pending.set(id, { resolve: (result) => resolve((result ?? null) as T | null) });
       this.socket.send(JSON.stringify({ id, method, params }));
     });
   }
@@ -48,7 +48,7 @@ export class LspClient {
 
   close(): void {
     this.socket.onclose = null;
-    this.pending.forEach((resolve) => resolve(null));
+    this.pending.forEach(({ resolve }) => resolve(null));
     this.socket.close();
   }
 }
